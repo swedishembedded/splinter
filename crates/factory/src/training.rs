@@ -36,7 +36,7 @@ mod monitoring;
 mod params;
 mod regimes;
 
-pub use measure::TokenCount;
+pub use measure::{RenderedLine, TokenCount};
 pub use monitoring::MIN_VALIDATION_FOR_PATIENCE;
 use regimes::Regime;
 
@@ -167,6 +167,26 @@ pub trait Trainer: Send + Sync {
     ) -> Result<Vec<Result<TokenCount, String>>, TrainError> {
         self.measure_tokens(target, lines)
             .map(|counts| counts.into_iter().map(Ok).collect())
+    }
+
+    /// Each of `lines`, a chat record, rendered by the trainer for `target`
+    /// (as a run that keeps reasoning when `thinking`): its token counts and
+    /// each example's runs of one loss-mask value, or why the trainer refused
+    /// it.
+    ///
+    /// # Errors
+    /// The trainer renders no records, or the check itself fails.
+    fn render_lines(
+        &self,
+        target: &ModelRef,
+        lines: &[String],
+        thinking: bool,
+    ) -> Result<Vec<Result<RenderedLine, String>>, TrainError> {
+        let _ = (target, lines, thinking);
+        Err(TrainError(format!(
+            "{} renders no records with their chat template",
+            self.identity()
+        )))
     }
 
     /// What the trainer says of `request` before it is queued: every check
@@ -441,6 +461,15 @@ impl Trainer for BrainTrainer {
         lines: &[String],
     ) -> Result<Vec<Result<TokenCount, String>>, TrainError> {
         measure::checked_lines(&self.endpoints, target, lines)
+    }
+
+    fn render_lines(
+        &self,
+        target: &ModelRef,
+        lines: &[String],
+        thinking: bool,
+    ) -> Result<Vec<Result<RenderedLine, String>>, TrainError> {
+        measure::rendered_lines(&self.endpoints, target, lines, thinking)
     }
 
     fn validate(&self, request: &TrainRequest<'_>) -> Result<TrainCheck, TrainError> {

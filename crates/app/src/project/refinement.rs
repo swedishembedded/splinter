@@ -254,10 +254,7 @@ fn summary(refinement: &Refinement, record: &ProjectedRecord, width: u16, out: &
         ),
         Tone::Plain,
     );
-    say(
-        format!("per-token mask: {}", record.template_unavailable),
-        Tone::Dim,
-    );
+    rendering(record, &mut say);
     let (evidence, tone) = match record.evidence.as_str() {
         "verified-derived" => (
             "verified by a replay the task's verifier passed",
@@ -316,4 +313,42 @@ fn summary(refinement: &Refinement, record: &ProjectedRecord, width: u16, out: &
         );
     }
     say(String::new(), Tone::Plain);
+}
+
+/// The record as brain rendered it, each run of one loss-mask value on its
+/// own line (`s` supervised, `c` context, its tokens, its text); or why it
+/// was not rendered.
+fn rendering(record: &ProjectedRecord, say: &mut impl FnMut(String, Tone)) {
+    if let Some(why) = &record.template_unavailable {
+        say(format!("per-token mask: {why}"), Tone::Dim);
+    }
+    for (index, runs) in record.rendered.iter().enumerate() {
+        let count = |trained: bool| -> usize {
+            runs.iter()
+                .filter(|r| r.trained == trained)
+                .map(|r| r.tokens)
+                .sum()
+        };
+        let example = if record.rendered.len() > 1 {
+            format!(" (example {})", index + 1)
+        } else {
+            String::new()
+        };
+        say(
+            format!(
+                "per-token mask from brain's chat template{example}: {} tokens, {} supervised",
+                count(true) + count(false),
+                count(true)
+            ),
+            Tone::Accent,
+        );
+        for run in runs {
+            let (mark, tone) = if run.trained {
+                ("s", Tone::Good)
+            } else {
+                ("c", Tone::Dim)
+            };
+            say(format!("  {mark} {}  {}", run.tokens, run.text), tone);
+        }
+    }
 }

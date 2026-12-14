@@ -591,9 +591,63 @@ pub struct FakeTrainer {
     pub refuses_lines_containing: Option<String>,
     /// Every line it was asked the length of, in order.
     pub measured: Mutex<Vec<String>>,
+    /// Render records as brain does, each message one run of its loss-mask
+    /// value with a token for every four bytes of its text; off, it renders
+    /// none, as a trainer without a chat template.
+    pub renders: bool,
+    /// Every reasoning mode it rendered records in, in order.
+    pub rendered_thinking: Mutex<Vec<bool>>,
 }
 
 impl Trainer for FakeTrainer {
+    fn render_lines(
+        &self,
+        target: &ModelRef,
+        lines: &[String],
+        thinking: bool,
+    ) -> Result<Vec<Result<splinter_factory::training::RenderedLine, String>>, TrainError> {
+        use splinter_model::served_train::{RenderedExample, RenderedSegment};
+        if !self.renders {
+            return Err(TrainError("fake-trainer 1 renders no records".into()));
+        }
+        let _ = target;
+        self.rendered_thinking.lock().unwrap().push(thinking);
+        Ok(lines
+            .iter()
+            .map(|line| {
+                let record: serde_json::Value =
+                    serde_json::from_str(line).map_err(|e| e.to_string())?;
+                let segments: Vec<RenderedSegment> = record["messages"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|m| RenderedSegment {
+                        text: m.to_string(),
+                        tokens: m.to_string().len().div_ceil(4),
+                        trained: m["train"] == true,
+                        weight: None,
+                    })
+                    .collect();
+                let count = |trained: bool| {
+                    segments
+                        .iter()
+                        .filter(|s| s.trained == trained)
+                        .map(|s| s.tokens as u64)
+                        .sum::<u64>()
+                };
+                Ok(splinter_factory::training::RenderedLine {
+                    tokens: splinter_factory::training::TokenCount {
+                        total: count(true) + count(false),
+                        context: Some(count(false)),
+                        supervised: Some(count(true)),
+                    },
+                    examples: vec![RenderedExample { segments }],
+                    omitted_bytes: None,
+                })
+            })
+            .collect())
+    }
+
     fn identity(&self) -> String {
         "fake-trainer 1".into()
     }

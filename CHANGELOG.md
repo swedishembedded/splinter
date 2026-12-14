@@ -12,6 +12,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Added (a previewed record rendered by brain, token by token)
+- `splinter trajectories preview` and the workbench's projected record (`P` in the conversation viewer, reached from the dataset builder's `:record` too) show the record as brain trains on it: rendered by brain's dataset check (`render`) with the target's chat template and tokenizer in the dataset's reasoning mode, each example's runs of one loss-mask value with their text and tokens, which expand to the trainer's exact per-token mask (`Preview::rendered`). Without a brain service, or from one that renders nothing, `template_unavailable` says why and the mask is the per-message one. `splinter_factory::training::Trainer::render_lines` is the seam.
+
 ### Added (brain checks a training run before it is queued)
 - `splinter dataset train`, the workbench's training form and `curation train-decision-model` ask brain about the run as its training stage would send it (`train` with `validate_only`, the datasets published to the artifact store first): brain's answer (steps, row, rank, cards, what the base is held in, the bytes a card would be charged, its footprint, each dataset's records, examples, longest example and supervised tokens) is in the plan (`validation` in `--json`), and a refusal is shown in brain's words, a record named by its dataset and line. A method other than `lora` is refused there: `model.train` trains adapters. `splinter_factory::training::Trainer::validate` is the seam; `splinter_model::served_train::validate_fine_tune` (and the preference, feedback and policy-gradient forms) send the check.
 - `--checkpoint-every N` on `dataset train` (`checkpoint_every` in the training form and in `model.train` params): the optimiser steps between the saved states an interrupted supervised run continues from.

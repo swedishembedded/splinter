@@ -44,7 +44,7 @@ use splinter_core::factory::product::TrialResult;
 pub use list::{list, RefinementState, TrajectoryFilter, TrajectoryRow, FILTER_KEYS};
 pub use preview::{
     preview, Preview, PreviewCall, PreviewError, PreviewMessage, PreviewRequest, PreviewSettings,
-    Subject, TokenCounts, Validation, TEMPLATE_UNAVAILABLE,
+    Subject, TokenCounts, Validation,
 };
 pub use replay::{check_replay, replay, ReplayRequest, Replayed};
 

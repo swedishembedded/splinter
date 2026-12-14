@@ -7,11 +7,13 @@
 // procure our services by sending an email to info@swedishembedded.com.
 
 //! A record's length in a target's tokens, as brain's dataset check counts
-//! it: in all, as context, and supervised.
+//! it: in all, as context, and supervised; and, rendered, its examples as
+//! brain's chat template and tokenizer make them, in runs of one loss-mask
+//! value.
 
 use serde::{Deserialize, Serialize};
 use splinter_model::endpoint::BrainEndpoints;
-use splinter_model::served_train::{check_dataset, CheckSpec, DatasetReport};
+use splinter_model::served_train::{check_dataset, CheckSpec, DatasetReport, RenderedExample};
 
 use super::{error, TrainError};
 use crate::recipe::ModelRef;
@@ -46,6 +48,18 @@ impl TokenCount {
     pub fn lengths(counts: &[Self]) -> Vec<u64> {
         counts.iter().map(|c| c.total).collect()
     }
+}
+
+/// One record as brain renders it for a target.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct RenderedLine {
+    /// Its length in the target's tokens (its longest example).
+    pub tokens: TokenCount,
+    /// Each example it trains as, in runs of one loss-mask value; empty when
+    /// its rendering was too large to return.
+    pub examples: Vec<RenderedExample>,
+    /// The bytes its rendering would take, when it was too large to return.
+    pub omitted_bytes: Option<u64>,
 }
 
 /// Each of `lines`, a chat record, counted in `target`'s tokens by the
@@ -84,6 +98,38 @@ pub(super) fn checked_lines(
     )?;
     Ok((0..lines.len())
         .map(|record| counted(&report, record))
+        .collect())
+}
+
+/// Each of `lines`, a chat record, rendered by brain's dataset check for
+/// `target` (as a run that keeps reasoning when `thinking`): its counts and
+/// its examples' runs of one loss-mask value, or why brain refused it.
+///
+/// # Errors
+/// The check itself fails.
+pub(super) fn rendered_lines(
+    endpoints: &BrainEndpoints,
+    target: &ModelRef,
+    lines: &[String],
+    thinking: bool,
+) -> Result<Vec<Result<RenderedLine, String>>, TrainError> {
+    let mut spec = CheckSpec::chat(&target.model, thinking, true);
+    spec.render = true;
+    let report = checked(endpoints, lines, &spec)?;
+    Ok((0..lines.len())
+        .map(|record| {
+            let tokens = counted(&report, record)?;
+            let rendered = report
+                .rendered
+                .iter()
+                .find(|r| r.line == record + 1)
+                .ok_or_else(|| "brain returned no rendering of it".to_owned())?;
+            Ok(RenderedLine {
+                tokens,
+                examples: rendered.examples.clone(),
+                omitted_bytes: rendered.omitted_bytes,
+            })
+        })
         .collect())
 }
 

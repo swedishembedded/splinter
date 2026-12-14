@@ -457,6 +457,23 @@ impl Report for Previewed {
             }
             (None, None) => {}
         }
+        if let Some(why) = &p.template_unavailable {
+            let _ = writeln!(out, "per-token mask: not rendered ({why})");
+        }
+        for (index, example) in p.rendered.iter().flat_map(|r| &r.examples).enumerate() {
+            let mask = example.loss_mask();
+            let _ = writeln!(
+                out,
+                "rendered example {}: {} tokens, {} supervised (s supervised, c context):",
+                index + 1,
+                mask.len(),
+                mask.iter().filter(|t| **t).count()
+            );
+            for run in &example.segments {
+                let mark = if run.trained { "s" } else { "c" };
+                let _ = writeln!(out, "  {mark} {:>5}  {:?}", run.tokens, run.text);
+            }
+        }
         out.push_str(&validation_text(&p.validation));
         for (reason, detail) in &p.exclusions {
             let _ = writeln!(out, "the dataset would exclude it: {reason} ({detail})");

@@ -42,6 +42,17 @@ pub struct ReplayLine {
     pub detail: String,
 }
 
+/// A run of tokens of one loss-mask value in a record brain rendered.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RenderedRun {
+    /// The run's tokens decoded, on one line.
+    pub text: String,
+    /// How many tokens it holds.
+    pub tokens: usize,
+    /// Whether they are supervised.
+    pub trained: bool,
+}
+
 /// A record's length in the target's tokens, as brain counted it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Tokens {
@@ -108,8 +119,11 @@ pub struct ProjectedRecord {
     pub line: String,
     /// For each message, whether it is in the loss.
     pub loss_mask: Vec<bool>,
-    /// Why the rendered template and its per-token mask are not shown.
-    pub template_unavailable: String,
+    /// The record as brain renders it with the target's chat template: per
+    /// example, its runs of one loss-mask value; empty when not rendered.
+    pub rendered: Vec<Vec<RenderedRun>>,
+    /// Why the record was not rendered, when it was not.
+    pub template_unavailable: Option<String>,
     /// Its structural problems, in words.
     pub structural: Vec<String>,
     /// Its causal findings, in words: which changed step a later kept one

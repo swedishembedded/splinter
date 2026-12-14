@@ -133,6 +133,10 @@ impl Project {
     }
 
     fn preview(&self, subject: Subject) -> trajectories::Preview {
+        self.preview_with(subject, &self.trainer)
+    }
+
+    fn preview_with(&self, subject: Subject, trainer: &FakeTrainer) -> trajectories::Preview {
         let resolved = resolved(&self.repo, &self.recipe);
         let settings = PreviewSettings::of_dataset(&resolved, "sft").unwrap();
         preview(
@@ -143,7 +147,7 @@ impl Project {
                 subject,
                 settings,
             },
-            Some(&self.trainer),
+            Some(trainer),
         )
         .unwrap()
     }
@@ -265,6 +269,43 @@ fn a_refined_trajectory_previews_as_the_build_writes_it_and_never_changes_the_or
     assert!(tokens.projected > 0 && tokens.original > 0);
     // The fake trainer counts no context and supervised tokens apart: absent, never 0.
     assert_eq!(tokens.supervised, None);
+    // It renders no record either: the mask is the record's by message, and why.
+    assert!(draft.rendered.is_none());
+    assert!(
+        draft
+            .template_unavailable
+            .as_deref()
+            .is_some_and(|why| why.contains("renders no records")),
+        "{:?}",
+        draft.template_unavailable
+    );
+    // A trainer that renders gives the record as it trains on it: per token,
+    // in the dataset's reasoning mode, the supervised runs the messages in the loss.
+    let rendering = crate::fakes::FakeTrainer {
+        renders: true,
+        ..crate::fakes::FakeTrainer::default()
+    };
+    let rendered = p.preview_with(Subject::Draft, &rendering);
+    let shown = rendered.rendered.as_ref().expect("the record rendered");
+    let mask = shown.examples[0].loss_mask();
+    let trained = mask.iter().filter(|t| **t).count() as u64;
+    let counted = rendered.tokens.unwrap();
+    assert_eq!(
+        (trained, mask.len() as u64),
+        (counted.supervised.unwrap(), counted.projected)
+    );
+    let runs = &shown.examples[0].segments;
+    assert_eq!(
+        runs.iter().filter(|r| r.trained).count(),
+        rendered.supervised_messages,
+        "{runs:?}"
+    );
+    assert_eq!(rendered.template_unavailable, None);
+    assert_eq!(
+        rendered.line, draft.line,
+        "the same record line as the build"
+    );
+    assert_eq!(*rendering.rendered_thinking.lock().unwrap(), vec![false]);
 
     // Committed: a derived trajectory, the recorded trace untouched; the
     // build writes the line the preview showed, byte for byte.

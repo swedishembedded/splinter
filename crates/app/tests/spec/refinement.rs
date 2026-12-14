@@ -37,7 +37,7 @@ use splinter_app::ids::{Pane, RowId, View};
 use splinter_app::input::Hit;
 use splinter_app::input::{Key, MouseAction};
 use splinter_app::model::{
-    Disposition, Marking, ProjectedMessage, ProjectedRecord, Refinement, TrialKey,
+    Disposition, Marking, ProjectedMessage, ProjectedRecord, Refinement, RenderedRun, TrialKey,
 };
 use splinter_app::project::cells::Tone;
 use splinter_app::project::conversation_view;
@@ -90,7 +90,8 @@ fn record(derived: Option<&str>, replay_required: bool) -> ProjectedRecord {
         tokens_unavailable: Some("no brain service is configured".into()),
         line: "{\"messages\":[]}".into(),
         loss_mask: vec![false, false, true, false],
-        template_unavailable: "the chat template is rendered by brain".into(),
+        rendered: Vec::new(),
+        template_unavailable: Some("no brain service is configured to render it".into()),
         structural: Vec::new(),
         causal: vec!["step 4 changes the environment: vim".into()],
         replay_required,
@@ -282,8 +283,45 @@ fn the_recorded_and_the_projected_record_show_what_the_sdk_projected() {
     assert!(has("causal: step 4 changes the environment"));
     assert!(has("#1 assistant  context  from step 2  [context only]"));
     assert!(has("record line, as the dataset writes it"));
+    assert!(has(
+        "per-token mask: no brain service is configured to render it"
+    ));
     s.keys(&[Key::ch('P')]);
     assert!(!s.state.projected);
+}
+
+#[test]
+fn the_projected_record_shows_brains_rendering_with_its_per_token_mask() {
+    let mut refined = refinement(None, false);
+    if let Ok(record) = refined.record.as_mut() {
+        record.template_unavailable = None;
+        record.rendered = vec![vec![
+            RenderedRun {
+                text: "<|im_start|>user correct cot to cat<|im_end|>".into(),
+                tokens: 9,
+                trained: false,
+            },
+            RenderedRun {
+                text: "<|im_start|>assistant done<|im_end|>".into(),
+                tokens: 4,
+                trained: true,
+            },
+        ]];
+    }
+    let mut s = session(refined);
+    s.keys(&[Key::ch('P')]);
+    let text: Vec<String> = conversation_view(&s.state, &s.model)
+        .into_iter()
+        .map(|l| l.text)
+        .collect();
+    let has = |needle: &str| text.iter().any(|l| l.contains(needle));
+    assert!(
+        has("per-token mask from brain's chat template: 13 tokens, 4 supervised"),
+        "{text:#?}"
+    );
+    assert!(has("c 9  <|im_start|>user correct cot to cat"), "{text:#?}");
+    assert!(has("s 4  <|im_start|>assistant done"), "{text:#?}");
+    assert!(!has("per-token mask: "), "{text:#?}");
 }
 
 #[test]

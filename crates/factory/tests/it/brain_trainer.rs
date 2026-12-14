@@ -513,3 +513,34 @@ fn a_variant_is_checked_by_brain_as_its_run_would_be_sent_and_nothing_trains() {
     let refused = trainer.validate(&full).unwrap_err().to_string();
     assert!(refused.contains("full"), "{refused}");
 }
+
+/// A record is rendered by brain for its target: each run of one loss-mask
+/// value with its text and tokens, which expand to the counts brain gives.
+#[test]
+fn a_record_is_rendered_by_brain_with_its_per_token_mask() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = dir.path().join("artifacts");
+    std::fs::create_dir_all(&store).unwrap();
+    let service = ScriptedEndpoint::start(vec![Card::base("Qwen/Toy")])
+        .with_training(JobScript::over(store.clone()));
+    let endpoints = BrainEndpoints::new(vec![service.url()], SCRIPTED_KEY)
+        .unwrap()
+        .with_artifact_store(ArtifactStore::open(&store).unwrap());
+    let trainer = BrainTrainer::new(endpoints, dir.path().join("models"));
+    let line = json!({"messages": [
+        {"role": "user", "content": "edit", "train": false},
+        {"role": "assistant", "content": "done", "train": true}
+    ], "tools": []})
+    .to_string();
+    let rendered = trainer
+        .render_lines(&"brain:Qwen/Toy".parse().unwrap(), &[line], false)
+        .unwrap();
+    let record = rendered[0].as_ref().unwrap();
+    assert_eq!(
+        (record.tokens.context, record.tokens.supervised),
+        (Some(4), Some(4))
+    );
+    let mask = record.examples[0].loss_mask();
+    assert_eq!(mask, [vec![false; 4], vec![true; 4]].concat());
+    assert_eq!(service.jobs().checks().last().unwrap()["render"], true);
+}

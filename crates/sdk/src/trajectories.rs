@@ -50,12 +50,14 @@ pub use splinter_factory::trajectories::{
     refinement_status, AnnotateRequest, CommitRequest, Committed, Preview, PreviewCall,
     PreviewError, PreviewMessage, PreviewRequest, PreviewSettings, RefineError, RefinementState,
     RefinementStatus, ReplayRequest, Replayed, Subject, TokenCounts, TrajectoryAnnotations,
-    TrajectoryFilter, TrajectoryRow, TrialName, Validation, FILTER_KEYS, TEMPLATE_UNAVAILABLE,
+    TrajectoryFilter, TrajectoryRow, TrialName, Validation, FILTER_KEYS,
 };
 
 pub use splinter_core::factory::execution::SlotKey;
 use splinter_factory::recipe::ModelRef;
 use splinter_factory::resolve::Resolved;
+pub use splinter_factory::training::RenderedLine;
+pub use splinter_model::served_train::{RenderedExample, RenderedSegment};
 
 use crate::jobs::{JobSubmission, Jobs};
 use crate::project::{discover, ControllerCommand, Project};
@@ -220,8 +222,10 @@ pub fn preview_settings(
 
 /// The preview of `subject` of the trial `trial` under `dataset`, through
 /// the dataset build's own projection: the run resolved again, the project
-/// the working directory of `config`, the tokens counted by the configured
-/// brain service (absent, with why, when none is configured).
+/// the working directory of `config`, the record rendered by the configured
+/// brain service with the target's chat template and its per-token loss mask
+/// (absent, with why, when none is configured or it renders nothing: the
+/// mask is then per message), and its tokens counted.
 ///
 /// # Errors
 /// The run does not resolve; the settings are refused; the trial, the

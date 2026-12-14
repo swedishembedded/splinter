@@ -381,8 +381,11 @@ changed. `splinter trajectories` and the workbench do it through `splinter_sdk::
   dataset writes it, each message's supervision (the loss mask, per message), the counts of original, omitted,
   supervised and context messages, the original and projected record's tokens and the projected record's
   supervised and context tokens by the target's tokenizer (brain's dataset check; absent when not counted),
-  the validation, the evidence class, and what the dataset would exclude it for. The chat template's rendered
-  text and per-token mask are brain's, and its dataset check does not return them.
+  the validation, the evidence class, and what the dataset would exclude it for. With a brain service the record
+  is also rendered by brain's dataset check (`render`) with the target's chat template and tokenizer, in the
+  dataset's reasoning mode: `rendered.examples`, each example's runs of one loss-mask value (`text`, `tokens`,
+  `trained`, `weight` where the record sets one), which expand to the trainer's exact per-token mask. Without one,
+  or from a brain that does not render, `template_unavailable` says why and the mask is the per-message one.
 
 ```bash
 splinter trajectories annotate runs/vim --stage local --slot local/train/001-first/0 \

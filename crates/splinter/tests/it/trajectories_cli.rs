@@ -11,8 +11,9 @@
 //! command line: a disposition by step, refused where it cannot apply; the
 //! draft previewed through the run's own dataset settings; committed as a
 //! derived trajectory that previews as the draft did and validates; the run
-//! it came from left as it was. Tokens are not counted without a brain
-//! service, and say so.
+//! it came from left as it was. Tokens are not counted and the record not
+//! rendered without a brain service, and say so; with one, the record comes
+//! rendered by its chat template with its per-token loss mask.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -21,6 +22,8 @@ use std::process::Command;
 
 use serde_json::Value;
 use splinter_app::demo;
+use splinter_model::scripted::endpoint::{Card, ScriptedEndpoint, SCRIPTED_KEY};
+use splinter_model::scripted::jobs::JobScript;
 
 /// `splinter --json args...` in `root` with `home` as the home directory:
 /// its exit code and stdout as JSON.
@@ -158,7 +161,46 @@ fn a_trajectory_is_refined_previewed_and_committed_from_the_command_line() {
     assert_eq!(context["supervised"], false);
     assert!(draft["tokens"].is_null());
     assert!(draft["tokens_unavailable"].is_string());
+    // Without a brain the record is not rendered: absent, with why.
+    assert!(draft["rendered"].is_null());
+    assert!(draft["template_unavailable"].is_string(), "{draft}");
     assert_eq!(draft["validation"]["evidence"], "original");
+    // With one, brain renders the same record line with its per-token mask.
+    let store = dir.path().join("artifacts");
+    std::fs::create_dir_all(&store).unwrap();
+    let brain = ScriptedEndpoint::start(vec![Card::base("Qwen/Qwen3-4B")])
+        .with_training(JobScript::over(store.clone()));
+    let key = dir.path().join("brain.key");
+    std::fs::write(&key, SCRIPTED_KEY).unwrap();
+    let (code, rendered) = run(&[
+        &[
+            "--brain-endpoint",
+            &brain.url(),
+            "--brain-key-file",
+            key.to_str().unwrap(),
+            "--brain-artifact-store",
+            store.to_str().unwrap(),
+            "trajectories",
+            "preview",
+            demo::RUN,
+        ][..],
+        &trial,
+        &["--draft", "--dataset", "sft"],
+    ]
+    .concat());
+    assert_eq!(code, 0, "{rendered}");
+    assert_eq!(rendered["line"], draft["line"]);
+    assert!(rendered["template_unavailable"].is_null(), "{rendered}");
+    let segments = rendered["rendered"]["examples"][0]["segments"]
+        .as_array()
+        .unwrap();
+    let supervised: u64 = segments
+        .iter()
+        .filter(|s| s["trained"] == true)
+        .map(|s| s["tokens"].as_u64().unwrap())
+        .sum();
+    assert_eq!(rendered["tokens"]["supervised"], supervised, "{rendered}");
+    assert_eq!(brain.jobs().checks().last().unwrap()["render"], true);
 
     let (code, committed) = run(&[&["trajectories", "commit", demo::RUN][..], &trial].concat());
     assert_eq!(code, 0, "{committed}");

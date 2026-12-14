@@ -634,7 +634,9 @@ of dispositions not committed yet, or committed as a derived trajectory (its con
 - **The projected record.** `P` shows the record the run's own dataset writes of the trajectory (the latest commit when
   it holds every disposition since, else the draft): which dataset's settings and model it is projected for, its
   messages (recorded, omitted, supervised, context), its length in the target's tokens (original, projected,
-  supervised, context; not counted, with why, without a brain service), the loss mask by message, its structural
+  supervised, context; not counted, with why, without a brain service), the loss mask by message, then the record as
+  brain renders it with the target's chat template (each run of one loss-mask value on its line, `s` supervised or `c`
+  context, with its tokens and text; why it is not, without a brain service that renders), its structural
   problems, the causal findings (which changed step a later kept one depends on), its evidence class, its revisions and
   replays, then each message with its supervision and where it came from, and the record line exactly as the dataset
   writes it. `P` again shows the recorded trajectory.
@@ -694,9 +696,8 @@ of dispositions not committed yet, or committed as a derived trajectory (its con
 │messages: 13 of 15 recorded, 2 omitted, 5 supervised, 8 context                                   │
 │tokens: not counted (no brain service is configured to count the target's tokens)                 │
 │loss mask by message (s supervised, c context): c c c c s c s c s c s c s                         │
-│per-token mask: the chat template is rendered by brain, whose dataset check returns a record's    │
-│context and supervised token counts but not the rendered text or a per-token mask; the mask is    │
-│given per message                                                                                 │
+│per-token mask: no brain service is configured to render the record with the target's chat        │
+│template; the mask is given per message                                                           │
 │evidence: unverified-synthetic (unverified: it needs a replay (@ replays it))                     │
 │structure: sound                                                                                  │
 │causal: step 7 changes the environment: it ran vim-vim and is omitted                             │
@@ -715,6 +716,7 @@ of dispositions not committed yet, or committed as a derived trajectory (its con
 │  created, before ending your turn.                                                               │
 │                                                                                                  │
 │  ## Project Context                                                                              │
+│  Project root: `/workspace/repo`                                                                 │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
  NORMAL    the projected record, as the dataset writes it Enter open  C-o back  m menu  + new run ~
 ```

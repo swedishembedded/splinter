@@ -48,7 +48,7 @@ pub use project::{
 };
 pub use refinement::{
     disposition_word, marking_word, Disposition, HistoryLine, Marking, MessageId, ProjectedMessage,
-    ProjectedRecord, Refinement, ReplayLine, Tokens,
+    ProjectedRecord, Refinement, RenderedRun, ReplayLine, Tokens,
 };
 pub use reviews::{standing, standing_word, Decision, ReviewMark, Reviewed};
 pub use trajectories::{TrajectoriesAt, TrajectoryPage, TrajectoryRow};

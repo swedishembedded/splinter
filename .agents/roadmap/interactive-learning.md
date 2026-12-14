@@ -179,10 +179,17 @@ In order; each is usable on its own and ends in its acceptance.
   (`splinter/it/tui_refinement`: a failed action context only, a check
   omitted, the projected record with tokens and loss mask inspected,
   committed, replayed as a detached job on a stand-in worker, verified
-  derived, the recorded run unchanged). What remains: the
-  template-rendered record and per-token mask (a brain gap, in
-  `api-only-brain.md`); the acceptance run on a served model and the real
-  worker; branching and generated corrections from the editor.
+  derived, the recorded run unchanged). The preview renders the record
+  through brain's `check_dataset` with `render` (target's chat template and
+  tokenizer, the dataset's reasoning mode, the build's own line): per
+  example, its runs of one loss-mask value, shown by `P` (so also by the
+  dataset builder's `:record`) and `splinter trajectories preview`; without
+  a brain, or from one that renders nothing, the per-message mask with why
+  (`Trainer::render_lines`; `splinter-factory/it/trajectory_refinement`,
+  `brain_trainer`, the app's refinement spec, `splinter/it/trajectories_cli`
+  against the stand-in brain). What remains: the acceptance run on a
+  served model and the real worker; branching and generated corrections
+  from the editor.
 - **IL-4 Graded, calibrated curation.** Grading policies apart from task
   verification; curation examples and policies; a structured decision
   model; calibration on a separate labelled collection (false acceptance and

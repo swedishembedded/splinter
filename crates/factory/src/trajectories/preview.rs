@@ -18,9 +18,12 @@
 //! previewed: a preview of a dataset that builds a control is refused.
 //!
 //! The rendered chat template and its per-token loss mask are brain's: its
-//! dataset check counts a record's context and supervised tokens, which the
-//! preview reports, and does not return the rendered text or the mask, so
-//! the mask is reported per message ([`TEMPLATE_UNAVAILABLE`]).
+//! dataset check renders the record with the target's chat template and
+//! tokenizer in the dataset's reasoning mode and returns, per example, its
+//! runs of one loss-mask value ([`Preview::rendered`]), which expand to the
+//! trainer's exact per-token mask. A trainer that renders nothing (no brain
+//! configured, or one that predates rendering) leaves the mask per message,
+//! with why ([`Preview::template_unavailable`]).
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -39,12 +42,7 @@ use crate::refine::{
 use crate::resolve::Resolved;
 use crate::run::dataset::trial_record::{project_trial, Attempted, Refining, Settings};
 use crate::run::dataset::RunPlan;
-use crate::training::Trainer;
-
-/// Why the rendered template and its token mask are not in a preview.
-pub const TEMPLATE_UNAVAILABLE: &str = "the chat template is rendered by brain, whose dataset \
-    check returns a record's context and supervised token counts but not the rendered text or a \
-    per-token mask; the mask is given per message";
+use crate::training::{RenderedLine, Trainer};
 
 /// Which trajectory of a trial is previewed.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -244,8 +242,13 @@ pub struct Preview {
     pub line: String,
     /// For each message, whether it is in the loss.
     pub loss_mask: Vec<bool>,
-    /// Why the rendered template is not given ([`TEMPLATE_UNAVAILABLE`]).
-    pub template_unavailable: String,
+    /// The projected record as the trainer trains on it, rendered by the
+    /// target's chat template and tokenizer: each example's runs of one
+    /// loss-mask value; absent when not rendered.
+    pub rendered: Option<RenderedLine>,
+    /// Why the record was not rendered, when it was not: the mask is then
+    /// `loss_mask`, per message.
+    pub template_unavailable: Option<String>,
     /// Its validation.
     pub validation: Validation,
     /// What the dataset would exclude it for (`reason`, `detail`); empty
@@ -416,30 +419,7 @@ pub fn preview(
         RecordBody::Chat { messages, .. } => messages.len(),
         _ => 0,
     };
-    let (tokens, tokens_unavailable) = match trainer {
-        None => (
-            None,
-            Some("no brain service is configured to count the target's tokens".to_owned()),
-        ),
-        Some(trainer) => {
-            match trainer.measure_tokens(&settings.target, &[before_line, line.clone()]) {
-                Ok(counts) if counts.len() == 2 => (
-                    Some(TokenCounts {
-                        original: counts[0].total,
-                        projected: counts[1].total,
-                        supervised: counts[1].supervised,
-                        context: counts[1].context,
-                    }),
-                    None,
-                ),
-                Ok(_) => (
-                    None,
-                    Some("the trainer counted another number of records".into()),
-                ),
-                Err(e) => (None, Some(e.to_string())),
-            }
-        }
-    };
+    let measured = measured(trainer, settings, before_line, &line);
     let (structural, causal, evidence) = match &projected.refined {
         Some(r) => (r.problems.clone(), r.causal.clone(), r.evidence),
         None => (Vec::new(), CausalReport::default(), EvidenceClass::Original),
@@ -464,7 +444,7 @@ pub fn preview(
             format!("its evidence class is {evidence}"),
         ));
     }
-    if let (Some(limit), Some(counted)) = (settings.max_block, tokens) {
+    if let (Some(limit), Some(counted)) = (settings.max_block, measured.tokens) {
         if counted.projected > limit {
             exclusions.push((
                 "longer_than_max_block".to_owned(),
@@ -489,10 +469,11 @@ pub fn preview(
             .collect(),
         original_messages,
         omitted_messages,
-        tokens,
-        tokens_unavailable,
+        tokens: measured.tokens,
+        tokens_unavailable: measured.tokens_unavailable,
         line,
-        template_unavailable: TEMPLATE_UNAVAILABLE.to_owned(),
+        rendered: measured.rendered,
+        template_unavailable: measured.template_unavailable,
         validation: Validation {
             structural,
             causal,
@@ -501,4 +482,92 @@ pub fn preview(
         },
         exclusions,
     })
+}
+
+/// What the trainer measured of a previewed record: its tokens and its
+/// rendering, each absent with why when not had.
+struct Measured {
+    tokens: Option<TokenCounts>,
+    tokens_unavailable: Option<String>,
+    rendered: Option<RenderedLine>,
+    template_unavailable: Option<String>,
+}
+
+/// The record before the refinement (`before`) and the projected one
+/// (`line`) measured by `trainer` for the target of `settings`: rendered in
+/// the dataset's reasoning mode when the trainer renders (their counts then
+/// come with the rendering), else counted alone, the rendering's absence
+/// said.
+fn measured(
+    trainer: Option<&dyn Trainer>,
+    settings: &PreviewSettings,
+    before: String,
+    line: &str,
+) -> Measured {
+    let Some(trainer) = trainer else {
+        return Measured {
+            tokens: None,
+            tokens_unavailable: Some(
+                "no brain service is configured to count the target's tokens".to_owned(),
+            ),
+            rendered: None,
+            template_unavailable: Some(
+                "no brain service is configured to render the record with the target's chat \
+                 template; the mask is given per message"
+                    .to_owned(),
+            ),
+        };
+    };
+    let lines = [before, line.to_owned()];
+    let not_rendered = match trainer.render_lines(&settings.target, &lines, settings.thinking) {
+        Ok(rendered) => match <[_; 2]>::try_from(rendered) {
+            Ok([Ok(original), Ok(projected)]) => {
+                return Measured {
+                    tokens: Some(TokenCounts {
+                        original: original.tokens.total,
+                        projected: projected.tokens.total,
+                        supervised: projected.tokens.supervised,
+                        context: projected.tokens.context,
+                    }),
+                    tokens_unavailable: None,
+                    template_unavailable: projected.omitted_bytes.map(|bytes| {
+                        format!(
+                            "the rendering would take {bytes} bytes, more than brain returns; \
+                             the mask is given per message"
+                        )
+                    }),
+                    rendered: Some(projected).filter(|p| p.omitted_bytes.is_none()),
+                };
+            }
+            Ok([Err(why), _] | [_, Err(why)]) => why,
+            Err(_) => "the trainer rendered another number of records".to_owned(),
+        },
+        Err(e) => e.to_string(),
+    };
+    let template_unavailable = Some(format!("{not_rendered}; the mask is given per message"));
+    match trainer.measure_tokens(&settings.target, &lines) {
+        Ok(counts) if counts.len() == 2 => Measured {
+            tokens: Some(TokenCounts {
+                original: counts[0].total,
+                projected: counts[1].total,
+                supervised: counts[1].supervised,
+                context: counts[1].context,
+            }),
+            tokens_unavailable: None,
+            rendered: None,
+            template_unavailable,
+        },
+        Ok(_) => Measured {
+            tokens: None,
+            tokens_unavailable: Some("the trainer counted another number of records".into()),
+            rendered: None,
+            template_unavailable,
+        },
+        Err(e) => Measured {
+            tokens: None,
+            tokens_unavailable: Some(e.to_string()),
+            rendered: None,
+            template_unavailable,
+        },
+    }
 }

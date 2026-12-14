@@ -11,7 +11,8 @@ Decision (2026-11-13): brain's main job is serving many processes at once;
 Splinter has no in-process fallback, and a concurrency gap is fixed in brain.
 Done: generation, training (`sft`, `policy_gradient`, `dpo`, `full_train`,
 `merge`), a run checked before it is queued (`train` with `validate_only`),
-dataset checks (`check_dataset` with per-record counts), scoring
+dataset checks (`check_dataset` with per-record counts, and each record
+rendered by its chat template with the per-token loss mask), scoring
 (`/v1/run`), embeddings, speech (`/v1/audio/*`), the device inventory
 (`/v1/devices`) and toy checkpoints all go through a served brain, either
 given (`--brain-endpoint`) or started and owned by Splinter (`ManagedBrain`).
@@ -40,7 +41,3 @@ Nothing is open for the release.
   takes a checkpoint by digest and returns the file with its digest and
   format. Splinter's side is the merged checkpoint and its `merged.json`;
   an export action is called on it once brain offers one.
-- A chat record rendered by the target's template with its per-token loss
-  mask (brain gap): the dataset check counts a record's context and
-  supervised tokens but returns neither the rendered text nor the mask, so
-  the trajectory preview (IL-3) shows the mask per message.

@@ -18,8 +18,8 @@ use splinter_sdk::trajectories::{
 };
 
 use crate::model::{
-    marking_word, HistoryLine, ProjectedMessage, ProjectedRecord, Refinement, ReplayLine, Tokens,
-    TrialKey,
+    marking_word, HistoryLine, ProjectedMessage, ProjectedRecord, Refinement, RenderedRun,
+    ReplayLine, Tokens, TrialKey,
 };
 use crate::sanitize::{clean, clean_line};
 
@@ -157,7 +157,23 @@ fn record(dataset: &PreviewDataset, preview: &Preview) -> ProjectedRecord {
         tokens_unavailable: preview.tokens_unavailable.as_deref().map(clean_line),
         line: clean_line(&preview.line),
         loss_mask: preview.loss_mask.clone(),
-        template_unavailable: clean_line(&preview.template_unavailable),
+        rendered: preview
+            .rendered
+            .iter()
+            .flat_map(|r| &r.examples)
+            .map(|example| {
+                example
+                    .segments
+                    .iter()
+                    .map(|s| RenderedRun {
+                        text: clean_line(&s.text),
+                        tokens: s.tokens,
+                        trained: s.trained,
+                    })
+                    .collect()
+            })
+            .collect(),
+        template_unavailable: preview.template_unavailable.as_deref().map(clean_line),
         structural: validation
             .structural
             .iter()
