@@ -263,6 +263,7 @@ fn status(frame: &mut Frame<'_>, state: &State, size: (u16, u16)) {
                     format!("why {}", splinter_app::model::marking_word(marking))
                 }
                 ReasonFor::Note => "note".to_owned(),
+                ReasonFor::Counterfactual(kind) => format!("why a {kind}"),
             };
             let steps = reason.messages.len();
             (

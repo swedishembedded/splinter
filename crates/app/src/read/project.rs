@@ -217,7 +217,9 @@ impl ProjectServices for SdkServices {
         let projected =
             trajectories::preview_as_built(self.splinter.runtime().config(), trial, subject)
                 .map_err(|e| e.to_string());
-        Ok(super::refinement::refinement(&annotations, projected))
+        let mut refinement = super::refinement::refinement(&annotations, projected);
+        super::refinement::with_counterfactuals(&mut refinement, &self.project, trial)?;
+        Ok(refinement)
     }
 
     fn follow(&self, run: &Path, name: &str) -> Result<attempts::Follower, String> {

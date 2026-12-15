@@ -496,6 +496,12 @@ impl SdkControl {
                 trial,
                 derived,
             )?,
+            Request::Counterfactual(act) => super::counterfactual::perform(
+                self.config(),
+                &self.splinter.jobs(),
+                self.controller(),
+                act,
+            )?,
             Request::SaveView(to_save) => {
                 let super::ViewToSave {
                     name,

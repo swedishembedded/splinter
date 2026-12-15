@@ -123,6 +123,8 @@ fn command_of(cmd: RefineCmd) -> &'static str {
             "splinter trajectories commit"
         }
         RefineCmd::Replay => "splinter trajectories replay",
+        RefineCmd::Branch => "splinter trajectories branch",
+        RefineCmd::GenerateCorrection => "splinter trajectories correct",
         _ => "splinter trajectories annotate",
     }
 }
@@ -198,6 +200,18 @@ pub(super) fn run(
             }
         }
         RefineCmd::Replay => replay(state, model, now, effects),
+        RefineCmd::Branch => super::counterfactual::ask(
+            state,
+            model,
+            splinter_sdk::counterfactuals::TransformationKind::Branch,
+            now,
+        ),
+        RefineCmd::GenerateCorrection => super::counterfactual::ask(
+            state,
+            model,
+            splinter_sdk::counterfactuals::TransformationKind::GenerateCorrection,
+            now,
+        ),
         RefineCmd::CompareRevisions => compare(state, model, now, effects),
     }
 }
@@ -259,6 +273,9 @@ pub(super) fn submit_reason(
             reason: reason.text,
             undoing: false,
         })),
+        ReasonFor::Counterfactual(kind) => {
+            return super::counterfactual::submit(state, reason, kind, now, effects);
+        }
         ReasonFor::Note => Request::NoteMessages(Box::new(NoteAsk {
             trial: reason.trial,
             messages: reason.messages,

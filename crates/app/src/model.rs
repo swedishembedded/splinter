@@ -47,8 +47,9 @@ pub use project::{
     Share, StageProgress, TrainedLink, TrainingConfiguration, Verdict,
 };
 pub use refinement::{
-    disposition_word, marking_word, Disposition, HistoryLine, Marking, MessageId, ProjectedMessage,
-    ProjectedRecord, Refinement, RenderedRun, ReplayLine, Tokens,
+    disposition_word, marking_word, CounterfactualLine, Disposition, HistoryLine, Marking,
+    MessageId, ProjectedMessage, ProjectedRecord, ProposalLine, Refinement, RenderedRun,
+    ReplayLine, Tokens,
 };
 pub use reviews::{standing, standing_word, Decision, ReviewMark, Reviewed};
 pub use trajectories::{TrajectoriesAt, TrajectoryPage, TrajectoryRow};

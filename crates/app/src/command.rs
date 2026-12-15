@@ -12,6 +12,7 @@
 use crate::bindings::Cmd;
 use crate::control::CampaignRead;
 use crate::ids::View;
+use splinter_sdk::counterfactuals::{Trains, TransformationKind};
 
 /// A command typed on the command line.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -43,6 +44,8 @@ pub enum Command {
         /// The schema file.
         output_schema: String,
     },
+    /// A counterfactual of the trajectory in the conversation viewer.
+    Counterfactual(CounterfactualCmd),
     /// Correct the running attempt selected in the Attempts view: one line
     /// that steers the turn it runs.
     Steer(String),
@@ -144,7 +147,108 @@ fn publish(rest: &str) -> Result<ReleaseCmd, String> {
 }
 
 /// What every command is called, for the error that lists them.
-const NAMES: &str = "q, quit, help, new, task, config, view NAME, a view's name, sort COLUMN [asc|desc], filter [EXPR], search TEXT, save NAME, saved [NAME], compute, loop DIR, study STUDY DIR, probe RUN, accept-routine, batch, steer TEXT, correct TEACHER INSTRUCTION SCHEMA, dataset [FILE], snapshots [ID], snapshot-export ID DIR, record ID SPLIT LINE, release-export DIR, release-merge DIR, release-gguf TIER DIR, publish REPO [public] [license=SPDX] [token=FILE] [hub=URL], rollback ALIAS, back, forward, raw, axis";
+/// What a counterfactual command asks of the conversation on screen.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CounterfactualCmd {
+    /// The marked messages (else the selected one) transformed.
+    Transform {
+        /// The transformation.
+        kind: TransformationKind,
+        /// Why.
+        reason: String,
+    },
+    /// A counterfactual beside its source.
+    Compare {
+        /// Its digest or a prefix of its hex; the latest when none.
+        id: Option<String>,
+    },
+    /// Which side of a counterfactual trains.
+    Train {
+        /// What trains.
+        trains: Trains,
+        /// Its digest or a prefix of its hex; the latest when none.
+        id: Option<String>,
+        /// Why.
+        reason: String,
+    },
+    /// A model asked for proposals.
+    Propose {
+        /// The model reference the proposing role is bound to.
+        model: String,
+    },
+    /// A proposal accepted.
+    Accept {
+        /// Its digest or a prefix of its hex; the latest when none.
+        proposal: Option<String>,
+        /// The transformation, by its place; every one when none.
+        index: Option<usize>,
+    },
+}
+
+/// Whether `word` reads as a digest's hex prefix: eight or more hex digits.
+fn hex_prefix(word: &str) -> bool {
+    let hex = word.trim_start_matches("sha256:");
+    hex.len() >= 8 && hex.chars().all(|c| c.is_ascii_hexdigit())
+}
+
+/// The counterfactual command `name` with the argument `rest`.
+fn counterfactual(name: &str, rest: &str) -> Result<CounterfactualCmd, String> {
+    let words: Vec<&str> = rest.split_whitespace().collect();
+    let text = |from: usize| words.get(from..).unwrap_or_default().join(" ");
+    Ok(match name {
+        "transform" => match words.first() {
+            Some(kind) if words.len() > 1 => CounterfactualCmd::Transform {
+                kind: kind.parse()?,
+                reason: text(1),
+            },
+            _ => return Err("transform KIND REASON: the transformation and why".into()),
+        },
+        "cf-compare" => CounterfactualCmd::Compare {
+            id: words.first().map(|w| (*w).to_owned()),
+        },
+        "train" => {
+            let trains = match words.first() {
+                Some(&"original") => Trains::Original,
+                Some(&"derived") => Trains::Derived,
+                Some(&"both") => Trains::Both,
+                _ => return Err("train original|derived|both [ID] REASON".into()),
+            };
+            let id = words
+                .get(1)
+                .filter(|w| hex_prefix(w))
+                .map(|w| (*w).to_owned());
+            let reason = text(if id.is_some() { 2 } else { 1 });
+            if reason.is_empty() {
+                return Err("train original|derived|both [ID] REASON: say why".into());
+            }
+            CounterfactualCmd::Train { trains, id, reason }
+        }
+        "propose-transforms" => match words.as_slice() {
+            [model] => CounterfactualCmd::Propose {
+                model: (*model).to_owned(),
+            },
+            _ => return Err("propose-transforms MODEL: the model reference asked".into()),
+        },
+        _ => {
+            let mut accept = CounterfactualCmd::Accept {
+                proposal: None,
+                index: None,
+            };
+            if let CounterfactualCmd::Accept { proposal, index } = &mut accept {
+                for word in &words {
+                    match word.parse::<usize>() {
+                        Ok(n) if !hex_prefix(word) => *index = Some(n),
+                        _ if hex_prefix(word) => *proposal = Some((*word).to_owned()),
+                        _ => return Err("accept-transform [PROPOSAL] [N]".into()),
+                    }
+                }
+            }
+            accept
+        }
+    })
+}
+
+const NAMES: &str = "q, quit, help, new, task, config, view NAME, a view's name, sort COLUMN [asc|desc], filter [EXPR], search TEXT, save NAME, saved [NAME], compute, loop DIR, study STUDY DIR, probe RUN, accept-routine, batch, steer TEXT, correct TEACHER INSTRUCTION SCHEMA, transform KIND REASON, cf-compare [ID], train SIDE [ID] REASON, propose-transforms MODEL, accept-transform [PROPOSAL] [N], dataset [FILE], snapshots [ID], snapshot-export ID DIR, record ID SPLIT LINE, release-export DIR, release-merge DIR, release-gguf TIER DIR, publish REPO [public] [license=SPDX] [token=FILE] [hub=URL], rollback ALIAS, back, forward, raw, axis";
 
 /// `line` (without the `:`) as a command.
 ///
@@ -251,6 +355,9 @@ pub fn parse(line: &str) -> Result<Command, String> {
                 )
             }
         },
+        "transform" | "cf-compare" | "train" | "propose-transforms" | "accept-transform" => {
+            Command::Counterfactual(counterfactual(name, rest)?)
+        }
         "steer" if rest.is_empty() => {
             return Err("steer TEXT: the correction, one line".into());
         }

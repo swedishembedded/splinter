@@ -42,6 +42,38 @@ pub struct ReplayLine {
     pub detail: String,
 }
 
+/// A counterfactual of the trajectory, as its runs leave it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CounterfactualLine {
+    /// Its digest.
+    pub id: String,
+    /// The transformation's kind.
+    pub transformation: String,
+    /// The last recorded step it keeps, when it cuts the rest.
+    pub branch_point: Option<u64>,
+    /// Its run (the one that passed, else the latest) and whether its run
+    /// backs a pass of the task's verifier; none before it ran.
+    pub run: Option<(String, bool)>,
+    /// Its evidence class.
+    pub evidence: String,
+    /// Which side trains, when chosen.
+    pub trains: Option<String>,
+}
+
+/// A model's proposal about the trajectory.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProposalLine {
+    /// Its identity.
+    pub id: String,
+    /// The model that answered.
+    pub model: String,
+    /// Each transformation it proposes, by its place, in words, with the
+    /// counterfactual made when it was accepted.
+    pub transformations: Vec<String>,
+    /// Why its answer was refused, when it was.
+    pub problems: Vec<String>,
+}
+
 /// A run of tokens of one loss-mask value in a record brain rendered.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RenderedRun {
@@ -165,6 +197,10 @@ pub struct Refinement {
     /// Its current record (the latest commit when it is current, the draft
     /// otherwise), or why it cannot be projected.
     pub record: Result<Box<ProjectedRecord>, String>,
+    /// Its counterfactuals, in the order made.
+    pub counterfactuals: Vec<CounterfactualLine>,
+    /// The proposals a model made about it, in the order made.
+    pub proposals: Vec<ProposalLine>,
 }
 
 impl Refinement {

@@ -116,6 +116,8 @@ fn refinement(committed: Option<&str>, replay_required: bool) -> Refinement {
         committed_current: committed.is_some(),
         replays: Vec::new(),
         record: Ok(Box::new(record(committed, replay_required))),
+        counterfactuals: Vec::new(),
+        proposals: Vec::new(),
     }
 }
 

@@ -103,6 +103,8 @@ pub enum ReasonFor {
     Disposition(Marking),
     /// A note about the messages.
     Note,
+    /// A counterfactual of this kind at the message.
+    Counterfactual(splinter_sdk::counterfactuals::TransformationKind),
 }
 
 /// A disposition or a note of messages of one trial waiting for its text.

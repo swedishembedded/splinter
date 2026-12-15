@@ -20,6 +20,7 @@ mod attempts;
 mod capabilities;
 mod commands;
 mod control;
+mod counterfactual;
 mod curation;
 mod datasets;
 mod document;

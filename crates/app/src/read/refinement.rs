@@ -18,8 +18,8 @@ use splinter_sdk::trajectories::{
 };
 
 use crate::model::{
-    marking_word, HistoryLine, ProjectedMessage, ProjectedRecord, Refinement, RenderedRun,
-    ReplayLine, Tokens, TrialKey,
+    marking_word, CounterfactualLine, HistoryLine, ProjectedMessage, ProjectedRecord, ProposalLine,
+    Refinement, RenderedRun, ReplayLine, Tokens, TrialKey,
 };
 use crate::sanitize::{clean, clean_line};
 
@@ -212,6 +212,72 @@ fn record(dataset: &PreviewDataset, preview: &Preview) -> ProjectedRecord {
     }
 }
 
+/// `refinement` with the counterfactuals and proposals of `trial` of the
+/// project in `project`, sanitised; what detached batches committed is
+/// stored first, as the Curation view stores its batches as it reads.
+///
+/// # Errors
+/// The counterfactuals or proposals cannot be read.
+pub(crate) fn with_counterfactuals(
+    refinement: &mut Refinement,
+    project: &std::path::Path,
+    trial: &splinter_sdk::trajectories::TrialName,
+) -> Result<(), String> {
+    use splinter_sdk::counterfactuals;
+    let text = |e: splinter_sdk::trajectories::RefineError| clean_line(&e.to_string());
+    counterfactuals::import_batches(project).map_err(text)?;
+    refinement.counterfactuals = counterfactuals::counterfactuals(project, trial)
+        .map_err(text)?
+        .iter()
+        .map(|status| {
+            let made = status.derived.counterfactual.as_ref();
+            CounterfactualLine {
+                id: status.id.to_string(),
+                transformation: made
+                    .map(|c| c.transformation.kind().to_string())
+                    .unwrap_or_default(),
+                branch_point: made.and_then(|c| c.branch_point),
+                run: status.execution().map(|e| (clean_line(&e.run), e.verified)),
+                evidence: status.evidence.to_string(),
+                trains: status.trains.map(|t| t.as_str().to_owned()),
+            }
+        })
+        .collect();
+    refinement.proposals = counterfactuals::proposals(project, Some(trial))
+        .map_err(text)?
+        .iter()
+        .map(|status| {
+            let p = &status.proposal;
+            ProposalLine {
+                id: p.id.to_string(),
+                model: clean_line(&p.model),
+                transformations: p
+                    .transformations
+                    .iter()
+                    .zip(&status.accepted)
+                    .enumerate()
+                    .map(|(index, (t, made))| {
+                        let steps: Vec<String> =
+                            t.messages.iter().map(|m| m.step.to_string()).collect();
+                        let accepted = made
+                            .as_ref()
+                            .map(|id| format!(" (accepted as {})", short(&id.to_string())))
+                            .unwrap_or_default();
+                        clean_line(&format!(
+                            "{index}: {} at [{}]: {}{accepted}",
+                            t.kind,
+                            steps.join(", "),
+                            t.reason
+                        ))
+                    })
+                    .collect(),
+                problems: p.problems.iter().map(|w| clean_line(w)).collect(),
+            }
+        })
+        .collect();
+    Ok(())
+}
+
 /// The refinement of `annotations`, with the record its current subject
 /// projects to, or why it does not.
 #[must_use]
@@ -269,6 +335,8 @@ pub(crate) fn refinement(
         record: projected
             .map(|(dataset, preview)| Box::new(record(&dataset, &preview)))
             .map_err(|e| clean_line(&e)),
+        counterfactuals: Vec::new(),
+        proposals: Vec::new(),
     }
 }
 

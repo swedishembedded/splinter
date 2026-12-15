@@ -221,9 +221,26 @@ In order; each is usable on its own and ends in its acceptance.
   committed stored when it ends and before the next is planned, so a
   stopped batch continues without asking twice; a transformation that names
   no message is applied to each selected trajectory once. Verified with a
-  scripted proposer (`splinter-factory/it/counterfactual_batches`). What
-  remains: the acceptance run on a served model and the real worker; the
-  SDK and CLI verbs, and the editor's counterfactual actions.
+  scripted proposer (`splinter-factory/it/counterfactual_batches`).
+  `splinter_sdk::counterfactuals` and `splinter trajectories
+  branch|transform|correct|counterfactuals|compare|choose|propose|proposals|
+  accept|batch` (`splinter/it/counterfactuals_cli` on the demo with a
+  stand-in worker); in the message editor `>` branch, `!` generated
+  correction (the `teacher` role), `:transform`, `:propose-transforms`,
+  `:accept-transform`, `:cf-compare`, `:train`, each run as a detached job
+  and listed with its run, evidence and choice in `P` (app specs, the
+  guide's screens, the `splinter/it/tui_counterfactuals` pseudo-terminal
+  journey on the demo: a failed attempt branched and corrected by a
+  scripted teacher, both verified on a stand-in worker, a scripted model's
+  proposal accepted and run, compared, the derived side chosen, the
+  recorded run unchanged). What remains: the acceptance run on a served
+  model and the real worker; a written correct-action or replace-tool-call
+  from the editor's message form (today from `splinter trajectories
+  transform --message FILE`); a counterfactual batch over trajectories
+  marked in the Trajectories view (today `splinter trajectories batch
+  --filter`); the record of an injected fault shows its
+  notice as a user turn, since sven runs a kept call again and records
+  its real result.
 - **IL-4 Graded, calibrated curation.** Grading policies apart from task
   verification; curation examples and policies; a structured decision
   model; calibration on a separate labelled collection (false acceptance and

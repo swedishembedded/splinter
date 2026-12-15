@@ -30,6 +30,7 @@ mod pty;
 mod report_text;
 mod trajectories_cli;
 mod tui_authoring;
+mod tui_counterfactuals;
 mod tui_curation;
 mod tui_faults;
 mod tui_journey;

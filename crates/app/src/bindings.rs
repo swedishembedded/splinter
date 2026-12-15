@@ -154,6 +154,10 @@ pub enum RefineCmd {
     Replay,
     /// Compare the current revision with the one before.
     CompareRevisions,
+    /// Branch at the selected message: a counterfactual run from there.
+    Branch,
+    /// Have a teacher write a correction of the selected failed step.
+    GenerateCorrection,
 }
 
 /// Keys bound to a command.
@@ -627,6 +631,18 @@ pub const BINDINGS: &[Binding] = &[
         Cmd::Refine(RefineCmd::CompareRevisions),
         "Refine",
         "Compare this revision with the one before, message by message",
+    ),
+    b(
+        &[Key::ch('>')],
+        Cmd::Refine(RefineCmd::Branch),
+        "Refine",
+        "Branch at the message: a counterfactual that keeps the history up to it, run as a detached job",
+    ),
+    b(
+        &[Key::ch('!')],
+        Cmd::Refine(RefineCmd::GenerateCorrection),
+        "Refine",
+        "Have the teacher role correct this failed step; continued and verified as a detached job",
     ),
 ];
 

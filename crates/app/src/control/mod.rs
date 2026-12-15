@@ -18,6 +18,7 @@
 //! the workbench never stops work. The reducer only emits requests; the
 //! event loop performs them off its thread and hands each [`Outcome`] back.
 
+pub mod counterfactual;
 mod curation;
 pub mod datasets;
 mod derived;
@@ -281,6 +282,10 @@ pub enum Request {
         /// The derived trajectory's digest.
         derived: String,
     },
+    /// A counterfactual of a trial made and run, compared, chosen to train,
+    /// proposed or accepted (`splinter trajectories branch|transform|
+    /// correct|compare|choose|propose|accept`).
+    Counterfactual(Box<counterfactual::CounterfactualAct>),
     /// A decision appended to the project's review file.
     Review {
         /// The run it concerns.
@@ -362,6 +367,7 @@ impl Request {
                 format!("comparing revisions of {}", revisions.trial.label())
             }
             Request::Replay { trial, .. } => format!("replaying {}", trial.label()),
+            Request::Counterfactual(act) => act.what(),
         }
     }
 }

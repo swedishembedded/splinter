@@ -22,7 +22,8 @@
 //!   (`interactive: true`), with one session played.
 //!
 //! Its trajectories start as recorded; [`refine`] refines one of [`RUN`]'s
-//! ([`REFINED_SLOT`]) as the workbench guide shows it.
+//! ([`REFINED_SLOT`]) as the workbench guide shows it, and branches it at
+//! its failed action (a counterfactual not run yet).
 //!
 //! The repository also holds a recipe of the teacher's attempts alone,
 //! which needs no trainer, to start a new run from.
@@ -330,9 +331,22 @@ pub fn refine(root: &Path) -> Result<(), String> {
     trajectories::commit(
         root,
         &CommitRequest {
-            trial,
+            trial: trial.clone(),
             edits: Vec::new(),
             author: OWNER.into(),
+        },
+    )
+    .map_err(failed)?;
+    splinter_sdk::counterfactuals::derive(
+        root,
+        &splinter_sdk::counterfactuals::CounterfactualRequest {
+            trial,
+            transformation: splinter_sdk::counterfactuals::Transformation::Branch {
+                at: REFINED_STEPS[0].0,
+            },
+            reason: "go on again from the failed action".into(),
+            author: OWNER.into(),
+            proposal: None,
         },
     )
     .map(|_| ())

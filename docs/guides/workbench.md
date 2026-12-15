@@ -656,6 +656,19 @@ of dispositions not committed yet, or committed as a derived trajectory (its con
   refused, with why, before anything is committed, when nothing the refinement changed altered what ran, or when the
   run was started from another repository. When the task's verifier passes the replay, the projected record's evidence
   becomes verified derived execution.
+- **Counterfactuals.** `>` branches at the selected message and `!` has the teacher role write a correction of the
+  selected failed step, each after a reason is typed: a counterfactual is made (`splinter trajectories branch`,
+  `correct`) and its run started as a detached job, which restores the environment before the branch point by running
+  the kept steps' tool calls again, lets the agent go on through sven, and has the task's verifier grade the end; the
+  recorded trajectory is not changed. `:transform KIND REASON` makes any transformation of the marked messages (else
+  the selected one): `branch`, `remove-redundant`, `remove-instructions`, `alternative-solution` (no message),
+  `inject-fault`, `shorten` (the first and last action of a span) or `generate-correction`. The projected record (`P`)
+  lists each counterfactual with its transformation, branch point, run, evidence class and which side trains, and each
+  proposal a model made. `:propose-transforms MODEL` asks a model for proposals as a detached batch;
+  `:accept-transform [PROPOSAL] [N]` accepts the latest (or the one named, or one transformation of it), makes it and
+  runs it. `:cf-compare [ID]` sets the latest counterfactual (or the one named) beside the original: actions, messages,
+  tokens and verification of each. `:train original|derived|both [ID] REASON` chooses which trains, as decisions in
+  the project's review file; the derived side only once its run passed.
 
 <!-- screen: refinement -->
 ```text
@@ -709,6 +722,7 @@ of dispositions not committed yet, or committed as a derived trajectory (its con
 │the dataset leaves it out: not_admitted:unverified-synthetic: its evidence class is               │
 │unverified-synthetic                                                                              │
 │revisions: xxxxxxxxxxxx (latest)                                                                  │
+│counterfactual 61402b46104e branch at step 2: not run yet; evidence unverified-synthetic          │
 │                                                                                                  │
 │#0 system  context  from the projection                                                           │
 │  You are Sven, an autonomous software engineering agent working in a real development            │
@@ -720,7 +734,6 @@ of dispositions not committed yet, or committed as a derived trajectory (its con
 │  created, before ending your turn.                                                               │
 │                                                                                                  │
 │  ## Project Context                                                                              │
-│  Project root: `/workspace/repo`                                                                 │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
  NORMAL    the projected record, as the dataset writes it Enter open  C-o back  m menu  + new run ~
 ```

@@ -137,7 +137,11 @@ pub fn projected(refinement: Option<&Slot<Refinement>>, steps: &[Step], width: u
     };
     let record = match &refinement.record {
         Ok(record) => record,
-        Err(why) => return vec![notice(format!("no record is projected: {why}"), Tone::Bad)],
+        Err(why) => {
+            let mut out = vec![notice(format!("no record is projected: {why}"), Tone::Bad)];
+            counterfactual_lines(refinement, width, &mut out);
+            return out;
+        }
     };
     let mut out = Vec::new();
     summary(refinement, record, width, &mut out);
@@ -312,7 +316,53 @@ fn summary(refinement: &Refinement, record: &ProjectedRecord, width: u16, out: &
             if replay.passed { Tone::Good } else { Tone::Bad },
         );
     }
-    say(String::new(), Tone::Plain);
+    counterfactual_lines(refinement, width, out);
+    push(out, usize::MAX, LineKind::Notice, 0, "", Tone::Plain, width);
+}
+
+/// The trajectory's counterfactuals, each with its transformation, branch
+/// point, run, evidence and what trains, and the proposals a model made.
+fn counterfactual_lines(refinement: &Refinement, width: u16, out: &mut Vec<Line>) {
+    let mut say = |text: String, tone: Tone| {
+        push(out, usize::MAX, LineKind::Notice, 0, &text, tone, width);
+    };
+    for made in &refinement.counterfactuals {
+        let at = made
+            .branch_point
+            .map(|s| format!(" at step {s}"))
+            .unwrap_or_default();
+        let (ran, tone) = match &made.run {
+            Some((run, true)) => (format!("ran in {run}, passed"), Tone::Good),
+            Some((run, false)) => (format!("ran in {run}, not passed"), Tone::Bad),
+            None => ("not run yet".to_owned(), Tone::Dim),
+        };
+        let trains = made
+            .trains
+            .as_ref()
+            .map(|t| format!("; trains {t}"))
+            .unwrap_or_default();
+        say(
+            format!(
+                "counterfactual {} {}{at}: {ran}; evidence {}{trains}",
+                short(&made.id),
+                made.transformation,
+                made.evidence
+            ),
+            tone,
+        );
+    }
+    for proposal in &refinement.proposals {
+        say(
+            format!("proposal {} by {}", short(&proposal.id), proposal.model),
+            Tone::Accent,
+        );
+        for problem in &proposal.problems {
+            say(format!("  refused: {problem}"), Tone::Bad);
+        }
+        for line in &proposal.transformations {
+            say(format!("  {line}"), Tone::Plain);
+        }
+    }
 }
 
 /// The record as brain rendered it, each run of one loss-mask value on its
