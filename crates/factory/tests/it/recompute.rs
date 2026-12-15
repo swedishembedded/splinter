@@ -216,6 +216,7 @@ fn run(repo: &Repo, recipe: &str, dir: &Path) -> BTreeMap<String, (Digest, bool)
     };
     let trainer = FakeTrainer::default();
     let services = Services {
+        withdrawals: None,
         backend: &backend,
         trainer: Some(&trainer),
         models: None,

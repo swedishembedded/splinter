@@ -427,6 +427,7 @@ fn a_refined_trajectory_previews_as_the_build_writes_it_and_never_changes_the_or
     let out = tempfile::tempdir().unwrap();
     let replay_dir = out.path().join("replay");
     let services = || Services {
+        withdrawals: None,
         backend: &p.backend,
         trainer: Some(&p.trainer),
         models: None,
@@ -579,6 +580,7 @@ fn a_trajectory_of_an_agent_with_its_own_model_replays_under_its_profile() {
     .unwrap();
     let out = tempfile::tempdir().unwrap();
     let services = || Services {
+        withdrawals: None,
         backend: &p.backend,
         trainer: Some(&p.trainer),
         models: None,

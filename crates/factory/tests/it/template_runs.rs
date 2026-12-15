@@ -72,6 +72,7 @@ pub(crate) fn run_text(repo: &Path, text: &str, out: &Path, fakes: &Fakes) -> Ru
     let resolved =
         resolve(repo, text, connections()).unwrap_or_else(|e| panic!("the recipe resolves: {e:?}"));
     let services = Services {
+        withdrawals: None,
         backend: &fakes.backend,
         trainer: Some(&fakes.trainer),
         models: fakes.models.as_deref(),
@@ -315,6 +316,7 @@ fn learning_runs_as_written() {
     let backend = FakeBackend::with(Outcome::Pass);
     let trainer = FakeTrainer::default();
     let services = Services {
+        withdrawals: None,
         backend: &backend,
         trainer: Some(&trainer),
         models: Some(&Author),

@@ -43,6 +43,7 @@ fn the_tasks_a_model_passes_sometimes_are_kept_and_the_rest_say_why_not() {
     let resolved = resolve(&repo.root, RECIPE, connections()).unwrap();
     let dir = tempfile::tempdir().unwrap();
     let services = Services {
+        withdrawals: None,
         backend: &backend,
         trainer: None,
         models: None,

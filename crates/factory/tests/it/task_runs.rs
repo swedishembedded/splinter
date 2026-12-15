@@ -65,6 +65,7 @@ fn chosen_tasks_run_from_a_generated_recipe_that_pins_only_them() {
     let trainer = FakeTrainer::default();
     let run = root.join("runs/chosen");
     let services = Services {
+        withdrawals: None,
         backend: &backend,
         trainer: Some(&trainer),
         models: None,

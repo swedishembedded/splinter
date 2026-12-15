@@ -182,6 +182,7 @@ fn a_lineage_runs_generation_after_generation_each_a_fork_of_the_one_before() {
             fork(&runs[&(n - 1)], &dir).map_err(|e| e.to_string())?;
             let resolved = resolve(&repo.root, text, connections()).map_err(|e| e.0.join("; "))?;
             let services = Services {
+                withdrawals: None,
                 backend: &backend,
                 trainer: Some(&trainer),
                 models: None,

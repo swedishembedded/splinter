@@ -210,6 +210,7 @@ stages:
     let resolved = resolve(&repo.root, recipe, connections()).unwrap();
     let backend = FakeBackend::with(Outcome::Pass);
     let services = Services {
+        withdrawals: None,
         backend: &backend,
         trainer: None,
         models: Some(&models),
@@ -284,6 +285,7 @@ stages:
     let resolved = resolve(&repo.root, recipe, connections()).unwrap();
     let backend = FakeBackend::with(Outcome::Pass);
     let services = Services {
+        withdrawals: None,
         backend: &backend,
         trainer: None,
         models: Some(&models),

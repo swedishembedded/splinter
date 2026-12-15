@@ -106,6 +106,7 @@ fn repo() -> Repo {
 fn run(resolved: &Resolved, dir: &Path, models: &Fake) -> Result<(), RunError> {
     let backend = FakeBackend::with(Trial::Pass);
     let services = Services {
+        withdrawals: None,
         backend: &backend,
         trainer: None,
         models: Some(models),
@@ -197,6 +198,7 @@ fn a_run_without_models_is_refused_before_any_item_runs() {
     let resolved = resolve(&repo.root, RECIPE, connections()).unwrap();
     let backend = FakeBackend::with(Trial::Pass);
     let services = Services {
+        withdrawals: None,
         backend: &backend,
         trainer: None,
         models: None,
@@ -280,6 +282,7 @@ fn quick() -> ItemRetry {
 fn run_with(resolved: &Resolved, dir: &Path, models: &dyn Models) -> Result<(), RunError> {
     let backend = FakeBackend::with(Trial::Pass);
     let services = Services {
+        withdrawals: None,
         backend: &backend,
         trainer: None,
         models: Some(models),

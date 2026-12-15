@@ -51,6 +51,7 @@ fn run(
 ) -> Result<(), String> {
     let resolved = resolve(&repo.root, recipe, connections()).map_err(|e| e.to_string())?;
     let services = Services {
+        withdrawals: None,
         backend,
         trainer: None,
         models: None,

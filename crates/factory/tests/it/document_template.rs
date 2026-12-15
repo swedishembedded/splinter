@@ -555,6 +555,7 @@ fn document_learning_bound_to_stop_at_datasets_needs_no_trainer() {
     let backend = FakeBackend::with(Outcome::Fail);
     let resolved = resolve(repo.path(), &bound, connections()).unwrap();
     let services = Services {
+        withdrawals: None,
         backend: &backend,
         trainer: None,
         models: Some(&classroom),

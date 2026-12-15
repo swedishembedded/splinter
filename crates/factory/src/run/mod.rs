@@ -68,6 +68,7 @@ pub mod task_mutate;
 pub mod tasks;
 pub mod training;
 mod transmission;
+mod withdrawn;
 
 use std::collections::BTreeMap;
 use std::num::NonZeroUsize;
@@ -337,6 +338,9 @@ pub struct Services<'a> {
     /// executable), which the run pins when it starts and every stage that
     /// trains or evaluates records.
     pub build: &'a splinter_core::build::BuildInfo,
+    /// The withdrawals recorded where the run's sessions were taken in
+    /// (`withdrawn`); `None`: none known, nothing is left out or refused.
+    pub withdrawals: Option<&'a splinter_core::withdrawal::Withdrawals>,
 }
 
 /// One stage as the run recorded it.
@@ -521,6 +525,7 @@ impl<'a> Factory<'a> {
         revisions::pin(run, services.build, resolved.compiled.revisions)?;
         let served = revisions::served(resolved, &services)?;
         eval::check_services(resolved, &services)?;
+        withdrawn::permit_champions(services.withdrawals, &resolved.champions)?;
         // A variant the trainer would refuse is refused before any rollout
         // spends anything.
         if let Some(trainer) = services.trainer {

@@ -263,6 +263,7 @@ fn run_online(tasks: &Path, groups: u32, policy: fn(&Value) -> anyhow::Result<Va
         .expect("splinter-harbor-worker is on PATH (make worker/install)")
         .with_brain_key(Secret::new(SCRIPTED_KEY));
     let services = Services {
+        withdrawals: None,
         backend: &backend,
         trainer: Some(&trainer),
         models: None,

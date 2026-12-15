@@ -62,6 +62,7 @@ fn attempted(
     let backend = FakeBackend::with(Outcome::Pass);
     let trainer = FakeTrainer::default();
     let services = Services {
+        withdrawals: None,
         backend: &backend,
         trainer: Some(&trainer),
         models: None,

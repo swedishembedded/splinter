@@ -169,7 +169,9 @@ fn opened<T>(
             rollouts: eval_rollouts.iter().map(|r| r as _).collect(),
         });
     let host_models = HostModels::of(config);
+    let withdrawals = super::withdrawals_of(config).map_err(|e| refused(e.to_string()))?;
     let services = Services {
+        withdrawals: Some(&withdrawals),
         backend: backend.as_ref(),
         trainer: brain.as_ref().map(|b| b as _),
         models: Some(&host_models),

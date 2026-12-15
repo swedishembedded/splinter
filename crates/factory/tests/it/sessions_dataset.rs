@@ -124,9 +124,20 @@ pub(crate) fn attempt(
     recipe: &str,
     trainer: Option<&FakeTrainer>,
 ) -> (tempfile::TempDir, Result<(), String>) {
+    attempt_knowing(repo, recipe, trainer, None)
+}
+
+/// [`attempt`] by a controller that knows the withdrawals `withdrawals`.
+pub(crate) fn attempt_knowing(
+    repo: &Repo,
+    recipe: &str,
+    trainer: Option<&FakeTrainer>,
+    withdrawals: Option<&splinter_core::withdrawal::Withdrawals>,
+) -> (tempfile::TempDir, Result<(), String>) {
     let resolved = resolve(&repo.root, recipe, connections()).unwrap();
     let backend = FakeBackend::with(Outcome::Pass);
     let services = Services {
+        withdrawals,
         backend: &backend,
         trainer: trainer.map(|t| t as &dyn splinter_factory::training::Trainer),
         models: None,
@@ -136,8 +147,7 @@ pub(crate) fn attempt(
     };
     let dir = tempfile::tempdir().unwrap();
     let ran = Factory::open(&resolved, dir.path(), services, "test")
-        .unwrap()
-        .run()
+        .and_then(|mut factory| factory.run())
         .map(|_| ())
         .map_err(|e| e.to_string());
     (dir, ran)

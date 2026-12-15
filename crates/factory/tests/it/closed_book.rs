@@ -106,6 +106,7 @@ fn verdict(answer: &str) -> String {
     let backend = FakeBackend::with(Outcome::Pass);
     let student = Student(Arc::new(Answering(Mutex::new(answer.into()))));
     let services = Services {
+        withdrawals: None,
         backend: &backend,
         trainer: None,
         models: Some(&student),
@@ -207,6 +208,7 @@ fn graded(recipe: &str, document: &str, proposal: &Value, answer: &str, producer
         student: Arc::new(Answering(Mutex::new(answer.into()))),
     };
     let services = Services {
+        withdrawals: None,
         backend: &backend,
         trainer: None,
         models: Some(&classroom),
@@ -333,6 +335,7 @@ fn answered_tasks_give_a_retrieval_dataset_of_the_passages_they_rest_on() {
         )))),
     };
     let services = Services {
+        withdrawals: None,
         backend: &backend,
         trainer: None,
         models: Some(&classroom),
@@ -385,6 +388,7 @@ fn passed_answers_give_an_sft_dataset_of_the_question_and_the_answer() {
         student: Arc::new(Answering(Mutex::new(answer.clone()))),
     };
     let services = Services {
+        withdrawals: None,
         backend: &backend,
         trainer: None,
         models: Some(&classroom),
@@ -454,6 +458,7 @@ fn scenario_a_a_document_becomes_a_trained_sft_candidate() {
     };
     let trainer = crate::fakes::FakeTrainer::default();
     let services = Services {
+        withdrawals: None,
         backend: &backend,
         trainer: Some(&trainer),
         models: Some(&classroom),
@@ -486,6 +491,7 @@ fn answered(kinds: &str, proposal: &Value) -> (usize, Vec<String>) {
         student: Arc::new(Answering(Mutex::new("Any answer at all.".into()))),
     };
     let services = Services {
+        withdrawals: None,
         backend: &backend,
         trainer: None,
         models: Some(&classroom),

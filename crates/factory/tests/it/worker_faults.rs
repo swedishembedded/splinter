@@ -73,6 +73,7 @@ fn a_worker_killed_mid_attempt_records_no_success_leaves_its_attempts_gone_and_a
     let worker = HarborWorker::new(dying_worker(dir.path())).unwrap();
     let trainer = FakeTrainer::default();
     let services = Services {
+        withdrawals: None,
         backend: &worker,
         trainer: Some(&trainer),
         models: None,

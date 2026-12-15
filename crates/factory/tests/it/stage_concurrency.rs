@@ -285,6 +285,7 @@ pub(crate) fn bound(n: usize) -> NonZeroUsize {
 fn run_fan(resolved: &Resolved, dir: &Path, at_once: usize) -> Result<RunManifest, RunError> {
     let backend = FakeBackend::with(Trial::Pass);
     let services = Services {
+        withdrawals: None,
         backend: &backend,
         trainer: None,
         models: None,
@@ -360,6 +361,7 @@ fn the_default_bound_runs_independent_stages_together() {
     let dir = tempfile::tempdir().unwrap();
     let backend = FakeBackend::with(Trial::Pass);
     let services = Services {
+        withdrawals: None,
         backend: &backend,
         trainer: None,
         models: None,

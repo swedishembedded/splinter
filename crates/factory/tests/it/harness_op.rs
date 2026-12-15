@@ -94,6 +94,7 @@ fn a_harness_stage_returns_each_items_value() {
     let resolved = resolve(&repo.root, RECIPE, connections()).unwrap();
     let backend = FakeBackend::with(Outcome::Pass);
     let services = Services {
+        withdrawals: None,
         backend: &backend,
         trainer: None,
         models: Some(&Summarisers),

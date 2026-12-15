@@ -157,6 +157,7 @@ fn the_manifest_combines_the_terms_and_counts_what_was_left_out() {
     let resolved = resolve(&repo.root, TEXTS, connections()).unwrap();
     let backend = FakeBackend::with(Outcome::Pass);
     let services = Services {
+        withdrawals: None,
         backend: &backend,
         trainer: None,
         models: None,

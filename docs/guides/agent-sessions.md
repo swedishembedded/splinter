@@ -124,8 +124,14 @@ the SHA-256 of a session file (the file itself, or its `sha256:` digest when
 it is gone) or by a source. Every dataset built from the experience database
 after it leaves out what the record names, and counts it among its exclusions
 as `withdrawn`; a `dataset.sessions` stage does the same for the grants and
-files its `withdrawn_grants` and `withdrawn_sessions` list. A withdrawal
-removes nothing: datasets and models made before it keep what they hold.
+files its `withdrawn_grants` and `withdrawn_sessions` list, and for every
+withdrawal recorded in the state root the run's controller is started with
+(`splinter run`, `splinter play`): a new withdrawal of one of its sessions makes
+it a new dataset, built again without it. A `model.train` stage refuses a
+dataset that holds a session such a withdrawal covers, and the run refuses a
+`champion:RUN` whose release was trained on one. A withdrawal removes nothing
+by itself: datasets and models made before it keep what they hold until
+`splinter withdraw erase` ([customer data](../concepts/customer-data.md)).
 
 `splinter withdraw affected grant|session|source` lists those: every stored
 dataset holding records of what it names, every candidate trained on one of

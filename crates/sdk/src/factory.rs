@@ -217,6 +217,23 @@ pub fn grants_of(config: &Config) -> Result<Grants, SetupError> {
         })
 }
 
+/// The withdrawals recorded in the configured state root, which a run's
+/// controller is given so that it trains on no withdrawn session and serves
+/// no champion trained on one; empty when the state root holds none.
+///
+/// # Errors
+/// The state root's database cannot be read.
+pub fn withdrawals_of(
+    config: &Config,
+) -> Result<splinter_core::withdrawal::Withdrawals, SetupError> {
+    splinter_store::workspace::Workspace::at(&config.state_root)
+        .withdrawals()
+        .map_err(|e| SetupError::Read {
+            path: config.state_root.path().display().to_string(),
+            message: e.to_string(),
+        })
+}
+
 /// The online rollouts this machine offers an online training stage: practice
 /// episodes in `ctx`, each against the version the stage's learner serves,
 /// reached on the configured brain endpoint by the id it publishes under

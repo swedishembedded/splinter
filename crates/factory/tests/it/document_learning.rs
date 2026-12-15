@@ -122,6 +122,7 @@ fn run_in(
     let resolved = resolve(&repo.root, recipe, connections()).map_err(|e| format!("{e:?}"))?;
     let backend = FakeBackend::with(Outcome::Pass);
     let services = Services {
+        withdrawals: None,
         backend: &backend,
         trainer: Some(trainer),
         models: Some(models),

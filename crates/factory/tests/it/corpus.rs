@@ -113,6 +113,7 @@ stages:
 
 fn services<'a>(backend: &'a FakeBackend, models: Option<&'a dyn Models>) -> Services<'a> {
     Services {
+        withdrawals: None,
         backend,
         trainer: None,
         models,

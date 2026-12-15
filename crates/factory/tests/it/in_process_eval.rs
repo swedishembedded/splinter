@@ -76,6 +76,7 @@ fn run_with(
 ) -> Result<Vec<(String, bool)>, RunError> {
     let trainer = FakeTrainer::default();
     let services = Services {
+        withdrawals: None,
         backend,
         trainer: Some(&trainer),
         models: None,

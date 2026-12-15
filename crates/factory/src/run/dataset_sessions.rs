@@ -48,7 +48,7 @@ use splinter_core::digest::Digest;
 use splinter_core::factory::identity::StageIdentity;
 use splinter_core::factory::product::{BlockReport, DatasetProduct, WaterfallStep, DATASET_SCHEMA};
 use splinter_core::terms::Terms;
-use splinter_core::withdrawal::{Withdrawal, Withdrawals, Withdrawn};
+use splinter_core::withdrawal::Withdrawals;
 use splinter_data::observed::{
     counterfactuals, experiences, project, side, started, Side, SidePolicy,
 };
@@ -170,6 +170,18 @@ pub(crate) fn identity(
     if let Some(reasons) = reasons {
         parameters["reasons"] = json!(reasons);
     }
+    // The sessions a withdrawal the controller knows of leaves out: a new
+    // withdrawal of one of them is a new dataset, and one that covers none
+    // changes nothing.
+    let withdrawn = super::withdrawn::sessions_under(
+        &product_of(factory, &r.sessions)?.0,
+        factory.services.withdrawals,
+        p,
+    )
+    .map_err(|why| stage_error(&stage.key, why))?;
+    if !withdrawn.is_empty() {
+        parameters["withdrawn"] = json!(withdrawn);
+    }
     if let Some(limit) = p.max_block {
         parameters["max_block"] = json!(limit);
         parameters["counted_by"] = json!(counted_by(factory));
@@ -224,8 +236,14 @@ pub(crate) fn produce(
         Some(source) => Some(product_of(factory, source)?.0),
         None => None,
     };
-    let mut read =
-        read_sessions(&stage.key, &root, reasons.as_deref(), &r.params).map_err(&fail)?;
+    let mut read = read_sessions(
+        &stage.key,
+        &root,
+        reasons.as_deref(),
+        &r.params,
+        factory.services.withdrawals,
+    )
+    .map_err(&fail)?;
     let corpus = std::mem::take(&mut read.corpus);
     let validation_corpus = std::mem::take(&mut read.validation);
     // The target is trained without thinking, so it is shown no reasoning:
@@ -409,6 +427,7 @@ fn read_sessions(
     root: &Path,
     reasons: Option<&Path>,
     params: &SessionsDatasetParams,
+    known: Option<&Withdrawals>,
 ) -> Result<Read, String> {
     let policy = SidePolicy {
         seed: params.seed,
@@ -418,28 +437,7 @@ fn read_sessions(
         exam_from: params.exam_from.clone(),
     };
     let mut read = Read::default();
-    let withdrawals = Withdrawals::new(
-        params
-            .withdrawn_grants
-            .iter()
-            .map(|grant_ref| Withdrawn::Grant {
-                grant_ref: grant_ref.clone(),
-            })
-            .chain(
-                params
-                    .withdrawn_sessions
-                    .iter()
-                    .map(|sha256| Withdrawn::Session {
-                        sha256: sha256.clone(),
-                    }),
-            )
-            .map(|withdrawn| Withdrawal {
-                withdrawn,
-                at: String::new(),
-                reason: String::new(),
-            })
-            .collect(),
-    );
+    let withdrawals = super::withdrawn::of_stage(params, known);
     for (name, file) in session_files(root)? {
         read.files += 1;
         let read_file = match read_session(&file, Secrets::of(params.redact))

@@ -116,6 +116,7 @@ fn repo() -> Repo {
 fn run(resolved: &Resolved, dir: &Path, backend: &FakeBackend) -> Result<(), RunError> {
     let trainer = FakeTrainer::default();
     let services = Services {
+        withdrawals: None,
         backend,
         trainer: Some(&trainer),
         models: Some(&Teachers),
@@ -373,6 +374,7 @@ fn a_fork_correction_continues_each_failed_attempt_from_its_located_step() {
     let trainer = FakeTrainer::default();
     let locators = Locators::default();
     let services = Services {
+        withdrawals: None,
         backend: &backend,
         trainer: Some(&trainer),
         models: Some(&locators),
@@ -451,6 +453,7 @@ fn a_chosen_failed_trial_is_continued_in_a_fork_of_its_run_by_the_fork_correctio
     let trainer = FakeTrainer::default();
     let locators = Locators::default();
     let services = || Services {
+        withdrawals: None,
         backend: &backend,
         trainer: Some(&trainer),
         models: Some(&locators),
@@ -610,6 +613,7 @@ fn a_task_solved_by_another_attempt_is_a_failure_when_the_stage_includes_solved(
         let trainer = FakeTrainer::default();
         let locators = Locators::default();
         let services = Services {
+            withdrawals: None,
             backend: &backend,
             trainer: Some(&trainer),
             models: Some(&locators),

@@ -266,6 +266,7 @@ fn an_online_candidate_is_trained_killed_resumed_and_evaluated_with_no_group_tra
         backend.script(id, &[Outcome::Pass, Outcome::Fail]);
     }
     let services = Services {
+        withdrawals: None,
         backend: &backend,
         trainer: Some(&trainer),
         models: None,
@@ -531,6 +532,7 @@ fn a_watched_run_whose_policy_does_not_regress_is_evaluated_and_never_rolled_bac
     });
     let backend = FakeBackend::with(Outcome::Fail);
     let services = Services {
+        withdrawals: None,
         backend: &backend,
         trainer: Some(&trainer),
         models: None,
@@ -639,6 +641,7 @@ fn a_watched_run_evaluates_on_its_evaluation_server_and_withdraws_what_it_served
     };
     let backend = FakeBackend::with(Outcome::Fail);
     let services = Services {
+        withdrawals: None,
         backend: &backend,
         trainer: Some(&trainer),
         models: None,

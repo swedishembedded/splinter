@@ -152,6 +152,15 @@ Built:
   session, experience and source read, the dataset manifest stays, the
   release stays listed and flagged, erasing again finds nothing
   (`splinter-pipelines/it` `erasure`).
+- **Factory runs know the withdrawals.** `Services::withdrawals` carries the
+  state root's withdrawal record into a run's controller (`splinter_sdk::
+  factory::withdrawals_of`, given by `carry_out` and `play`). A
+  `dataset.sessions` stage leaves out every session it covers, and the
+  sessions covered are part of its identity, so a new withdrawal of one of
+  them rebuilds the dataset and an unrelated one changes nothing; `model.train`
+  refuses a dataset (and a rehearsed one) whose sources or grant a withdrawal
+  covers; the run refuses a `champion:RUN` whose release's dataset does,
+  whether served or continued (`splinter-factory/it` `sessions_terms`).
 - **Manual page.** `docs/concepts/customer-data.md`: availability, limits,
   deletion behaviour and the statement that nothing is unlearned.
 
@@ -189,9 +198,11 @@ Decisions taken here:
 
 ## Finish for release
 
-- Factory runs take withdrawals as stage parameters; the controller is not
-  given the state root, so a recipe cannot read the withdrawal record on its
-  own. Giving `Services` the withdrawal record removes the parameters.
+- `dataset.sessions` still takes `withdrawn_grants` and `withdrawn_sessions`
+  beside the record its controller is given; removing them is removing a
+  recipe parameter, which needs a decision record first. The `model.train`
+  refusal for a dataset holding withdrawn sessions is reached only by a
+  dataset no withdrawal-aware stage built (an import); no spec reaches it.
 - `affected` covers the state root's stores. A factory run's own datasets
   and releases are found through `DatasetProduct.sources` (the session files)
   only; the factory's run index does not feed the lineage graph.
@@ -209,10 +220,9 @@ Decisions taken here:
   cannot reach what descended from the erased records (their intake
   statements are gone); an erasure record naming what was erased per
   withdrawal would keep that answer.
-- The factory's `model.train` and `champion:RUN` are not held to `Held`: a
-  run has no state root (above). A run's release in the release store is
-  (`release admit`), but a recipe naming `champion:RUN` reads the run, not
-  the store.
+- A recipe naming `champion:RUN` reads the run, not the release store, so a
+  champion is held to the withdrawals its controller knows, not to the
+  store's `Held` walk.
 - A full candidate's release cannot be admitted to the release store, which
   keeps one file per release; it leaves the run by export or publication.
 - A recipe for each bench suite (protected plans on `exam.<suite>` with

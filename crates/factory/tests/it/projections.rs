@@ -96,6 +96,7 @@ fn one_set_of_attempts_gives_sft_preference_and_policy_gradient_datasets() {
         backend.script(task, &[Outcome::Pass, Outcome::Fail]);
     }
     let services = Services {
+        withdrawals: None,
         backend: &backend,
         trainer: None,
         models: None,
@@ -200,6 +201,7 @@ fn each_dataset_is_trained_by_its_objectives_regime() {
     }
     let trainer = crate::fakes::FakeTrainer::default();
     let services = Services {
+        withdrawals: None,
         backend: &backend,
         trainer: Some(&trainer),
         models: None,
@@ -281,6 +283,7 @@ fn a_preference_dataset_leaves_out_the_pairs_longer_than_the_block() {
         }
         let trainer = crate::fakes::FakeTrainer::default();
         let services = Services {
+            withdrawals: None,
             backend: &backend,
             trainer: Some(&trainer),
             models: None,
@@ -322,6 +325,7 @@ fn the_tasks_attempts_solve_only_sometimes_are_an_rlvr_collection() {
     backend.script("train/001-first", &[Outcome::Pass, Outcome::Fail]);
     backend.script("train/002-second", &[Outcome::Pass, Outcome::Pass]);
     let services = Services {
+        withdrawals: None,
         backend: &backend,
         trainer: None,
         models: None,
@@ -392,6 +396,7 @@ fn run_trained(
         backend.script(task, &[Outcome::Pass, Outcome::Fail]);
     }
     let services = Services {
+        withdrawals: None,
         backend: &backend,
         trainer: Some(trainer),
         models: None,
@@ -540,6 +545,7 @@ fn a_policy_gradient_dataset_merges_sessions_only_when_asked() {
         backend.script(task, &[Outcome::Pass, Outcome::Fail]);
     }
     let services = Services {
+        withdrawals: None,
         backend: &backend,
         trainer: None,
         models: None,

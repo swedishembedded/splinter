@@ -29,20 +29,26 @@ pub(crate) fn resolved(repo: &Repo, recipe: &str) -> Resolved {
     resolve(&repo.root, recipe, connections()).expect("the recipe resolves")
 }
 
-pub(crate) fn run(
-    resolved: &Resolved,
-    dir: &Path,
-    backend: &FakeBackend,
-    trainer: &FakeTrainer,
-) -> Result<Vec<(String, bool)>, RunError> {
-    let services = Services {
+/// A run's services: `backend` and `trainer`, and nothing else.
+fn services<'a>(backend: &'a FakeBackend, trainer: &'a FakeTrainer) -> Services<'a> {
+    Services {
+        withdrawals: None,
         backend,
         trainer: Some(trainer),
         models: None,
         variables: None,
         online: None,
         build: splinter_core::build::BuildInfo::this_executable(),
-    };
+    }
+}
+
+pub(crate) fn run(
+    resolved: &Resolved,
+    dir: &Path,
+    backend: &FakeBackend,
+    trainer: &FakeTrainer,
+) -> Result<Vec<(String, bool)>, RunError> {
+    let services = services(backend, trainer);
     let mut factory = Factory::open(resolved, dir, services, OWNER)?;
     Ok(factory
         .run()?
@@ -328,14 +334,7 @@ fn a_run_refuses_changed_inputs_and_a_second_live_controller() {
     let trainer = FakeTrainer::default();
     let dir = tempfile::tempdir().unwrap();
     let resolved_now = resolved(&repo, &recipe);
-    let services = Services {
-        backend: &backend,
-        trainer: Some(&trainer),
-        models: None,
-        variables: None,
-        online: None,
-        build: splinter_core::build::BuildInfo::this_executable(),
-    };
+    let services = services(&backend, &trainer);
     let _held = Factory::open(&resolved_now, dir.path(), services, OWNER).unwrap();
     let second = Factory::open(&resolved_now, dir.path(), services, "another-controller");
     assert!(
@@ -364,14 +363,7 @@ fn a_finished_controller_gives_up_its_lease_and_a_dead_ones_is_taken_over() {
     let backend = FakeBackend::with(Outcome::Pass);
     let trainer = FakeTrainer::default();
     let dir = tempfile::tempdir().unwrap();
-    let services = Services {
-        backend: &backend,
-        trainer: Some(&trainer),
-        models: None,
-        variables: None,
-        online: None,
-        build: splinter_core::build::BuildInfo::this_executable(),
-    };
+    let services = services(&backend, &trainer);
     // Owners are `host:pid@pidns:start`: this host and pid namespace, as a
     // controller of this process names itself.
     let me = splinter_factory::run::controller_owner("host");
@@ -422,14 +414,7 @@ fn a_cancelled_run_stops_at_a_boundary_and_resumes_from_what_it_recorded() {
     let backend = FakeBackend::with(Outcome::Pass);
     let trainer = FakeTrainer::default();
     let dir = tempfile::tempdir().unwrap();
-    let services = Services {
-        backend: &backend,
-        trainer: Some(&trainer),
-        models: None,
-        variables: None,
-        online: None,
-        build: splinter_core::build::BuildInfo::this_executable(),
-    };
+    let services = services(&backend, &trainer);
     let stopped = {
         let mut factory = Factory::open(&resolved_first, dir.path(), services, OWNER).unwrap();
         splinter_factory::run::request_cancel(dir.path()).unwrap();
@@ -458,14 +443,7 @@ fn a_cancel_stops_the_batch_running_and_a_resume_runs_what_it_killed_again() {
     let backend = FakeBackend::with(Outcome::Pass);
     *backend.cancel_after.lock().unwrap() = Some((1, dir.path().to_owned()));
     let trainer = FakeTrainer::default();
-    let services = Services {
-        backend: &backend,
-        trainer: Some(&trainer),
-        models: None,
-        variables: None,
-        online: None,
-        build: splinter_core::build::BuildInfo::this_executable(),
-    };
+    let services = services(&backend, &trainer);
     let stopped = Factory::open(&resolved, dir.path(), services, OWNER)
         .unwrap()
         .run();
@@ -506,14 +484,7 @@ fn a_played_session_is_a_guided_trial_that_the_next_run_trains_on_with_the_rest_
         "nobody has played yet"
     );
 
-    let services = Services {
-        backend: &backend,
-        trainer: Some(&trainer),
-        models: None,
-        variables: None,
-        online: None,
-        build: splinter_core::build::BuildInfo::this_executable(),
-    };
+    let services = services(&backend, &trainer);
     let first = {
         let mut factory = Factory::open(&resolved, dir.path(), services, OWNER).unwrap();
         let first = factory.play("guided", "train/002-second", None).unwrap();

@@ -111,6 +111,7 @@ fn executor(proposer: Arc<Proposer>) -> impl Fn(&Resolved, &Path) -> Result<(), 
         let trainer = FakeTrainer::default();
         let models = Serving(proposer.clone());
         let services = Services {
+            withdrawals: None,
             backend: &backend,
             trainer: Some(&trainer),
             models: Some(&models),

@@ -319,6 +319,7 @@ pub(crate) fn executor(
             candidate: candidate.clone(),
         };
         let services = Services {
+            withdrawals: None,
             backend: &backend,
             trainer: Some(&trainer),
             models: Some(&models),

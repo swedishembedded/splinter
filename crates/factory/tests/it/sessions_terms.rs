@@ -10,12 +10,17 @@
 //! record or the stage's `usage_policy` states them, a session with neither is
 //! unknown, a dataset takes the most restrictive of its sessions, and a
 //! `model.train` stage refuses a dataset whose terms do not allow training.
+//! A controller that knows a withdrawal (by grant or by file) builds no
+//! dataset with the session it covers, and refuses a `champion:RUN` whose
+//! release was trained on one.
 
 #![allow(clippy::unwrap_used)]
 
 use serde_json::{json, Value};
 
-use super::sessions_dataset::{attempt, jsonl, person, recipe, repo, run, say, session};
+use super::sessions_dataset::{
+    attempt, attempt_knowing, jsonl, person, recipe, repo, run, say, session,
+};
 use crate::fakes::FakeTrainer;
 
 fn product_terms(dir: &tempfile::TempDir) -> Value {
@@ -142,4 +147,140 @@ fn withdrawn_grants_and_files_are_left_out_and_counted() {
     .unwrap();
     assert_eq!(product["exclusions"]["withdrawn"], 1);
     assert_eq!(product["sources"].as_array().unwrap().len(), 1, "{product}");
+}
+
+#[test]
+fn a_controller_that_knows_a_withdrawal_trains_on_none_of_it() {
+    use splinter_core::digest::Digest;
+    use splinter_core::withdrawal::{Withdrawal, Withdrawals, Withdrawn};
+    let repo = repo();
+    let mut customer: Value = serde_json::from_str(&session(
+        "d",
+        "2026-11-03T10:00:00Z",
+        vec![person(1, "Reconcile the ledger"), say(2, "Done.")],
+    ))
+    .unwrap();
+    customer["extra"]["sven"]["usage_record"] = json!({"training": true, "terms": "g-1"});
+    let text = customer.to_string();
+    repo.write("sessions/d.json", &text);
+    let recipe = training_recipe(", usage_policy: redistributable");
+    let withdrawn = |what: Withdrawn| {
+        Withdrawals::new(vec![Withdrawal {
+            withdrawn: what,
+            at: "2026-12-15T10:00:00.000Z".into(),
+            reason: String::new(),
+        }])
+    };
+    let product = |dir: &tempfile::TempDir| -> Value {
+        serde_json::from_str(
+            &std::fs::read_to_string(dir.path().join("train/dataset.json")).unwrap(),
+        )
+        .unwrap()
+    };
+    let digest = Digest::sha256_of(text.as_bytes());
+
+    let unrelated = withdrawn(Withdrawn::Session {
+        sha256: Digest::sha256_of(b"another session"),
+    });
+    let trainer = FakeTrainer::default();
+    let (all, ran) = attempt_knowing(&repo, &recipe, Some(&trainer), Some(&unrelated));
+    ran.unwrap();
+    assert!(product(&all)["sources"]
+        .as_array()
+        .unwrap()
+        .contains(&json!(digest)));
+
+    for record in [
+        withdrawn(Withdrawn::Session {
+            sha256: digest.clone(),
+        }),
+        withdrawn(Withdrawn::Grant {
+            grant_ref: "g-1".into(),
+        }),
+    ] {
+        let trainer = FakeTrainer::default();
+        let (out, ran) = attempt_knowing(&repo, &recipe, Some(&trainer), Some(&record));
+        ran.unwrap();
+        let built = product(&out);
+        assert_eq!(built["exclusions"]["withdrawn"], 1, "{built}");
+        assert!(!built["sources"]
+            .as_array()
+            .unwrap()
+            .contains(&json!(digest)));
+        assert_eq!(trainer.trained.lock().unwrap().len(), 1);
+    }
+}
+
+/// A finished run in `dir` whose release promoted `lora`, trained on the
+/// dataset stage `sft` built from the session file with digest `session`.
+fn released_run(dir: &std::path::Path, session: &splinter_core::digest::Digest) {
+    use splinter_core::digest::Digest;
+    let adapter = b"weights of lora";
+    std::fs::create_dir_all(dir.join("release/champion")).unwrap();
+    std::fs::write(dir.join("release/champion/adapter.safetensors"), adapter).unwrap();
+    let record = json!({
+        "schema": "splinter.release/1", "promote": true, "promoted": "lora",
+        "candidates": [], "lineage": [],
+        "champion": {
+            "base": "brain:org/student", "adapter": "champion/adapter.safetensors",
+            "adapter_digest": Digest::sha256_of(adapter), "candidate": "lora",
+        },
+        "trained_from": { "training": "lora", "dataset": "sft", "dataset_product": "sha256:00" },
+    });
+    std::fs::write(dir.join("release/release.json"), record.to_string()).unwrap();
+    let manifest = splinter_store::factory::products::ProductManifest {
+        schema: splinter_store::factory::products::MANIFEST_SCHEMA.into(),
+        stage: Digest::of(b"release"),
+        name: "release".into(),
+        files: Vec::new(),
+        created_at: "2026-12-14T12:00:00.000Z".into(),
+    };
+    std::fs::write(
+        dir.join("release")
+            .join(splinter_store::factory::products::VIEW_MANIFEST),
+        serde_json::to_vec(&manifest).unwrap(),
+    )
+    .unwrap();
+    std::fs::create_dir_all(dir.join("sft")).unwrap();
+    let file = json!({ "path": "train.jsonl", "digest": Digest::of(b"") });
+    let dataset = json!({
+        "schema": "splinter.dataset/1", "name": "sft", "objective": "sft",
+        "projection": "native-sft", "admission": "verified-success", "target": "brain:org/student",
+        "sources": [session], "train": file, "validation": file, "accepted": file,
+        "excluded": file, "supervision": file, "waterfall": [], "exclusions": {},
+    });
+    std::fs::write(dir.join("sft/dataset.json"), dataset.to_string()).unwrap();
+}
+
+#[test]
+fn a_champion_trained_on_a_withdrawn_session_is_refused() {
+    use splinter_core::digest::Digest;
+    use splinter_core::withdrawal::{Withdrawal, Withdrawals, Withdrawn};
+    let repo = repo();
+    let session = Digest::sha256_of(b"a customer's session file");
+    let champion_run = tempfile::tempdir().unwrap();
+    released_run(champion_run.path(), &session);
+    let recipe = training_recipe(", usage_policy: redistributable").replace(
+        "  student: \"brain:org/student\"\n",
+        &format!(
+            "  student: \"brain:org/student\"\n  champion: \"champion:{}\"\n",
+            champion_run.path().display()
+        ),
+    );
+    assert!(recipe.contains("champion:"), "{recipe}");
+    let trainer = FakeTrainer::default();
+    let (_, ran) = attempt(&repo, &recipe, Some(&trainer));
+    ran.unwrap();
+
+    let record = Withdrawals::new(vec![Withdrawal {
+        withdrawn: Withdrawn::Session { sha256: session },
+        at: "2026-12-15T10:00:00.000Z".into(),
+        reason: String::new(),
+    }]);
+    let (_, refused) = attempt_knowing(&repo, &recipe, Some(&trainer), Some(&record));
+    let why = refused.unwrap_err();
+    assert!(
+        why.contains("trained on withdrawn data") && why.contains("champion:"),
+        "{why}"
+    );
 }

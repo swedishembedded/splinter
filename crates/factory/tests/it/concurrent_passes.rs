@@ -136,6 +136,7 @@ fn stages_interrupted_together_each_resume_from_their_own_slots() {
     };
     let run = || {
         let services = Services {
+            withdrawals: None,
             backend: &backend,
             trainer: None,
             models: None,
@@ -296,6 +297,7 @@ fn independent_trainings_hold_the_trainer_one_at_a_time_while_other_stages_run()
         .script("train/001-first", &[Trial::Pass, Trial::Pass]);
     let dir = tempfile::tempdir().unwrap();
     let services = Services {
+        withdrawals: None,
         backend: &backend,
         trainer: Some(&trainer),
         models: None,
@@ -342,6 +344,7 @@ fn evaluations_sharing_a_baseline_run_together_and_run_it_once() {
     let trainer = FakeTrainer::default();
     let dir = tempfile::tempdir().unwrap();
     let services = Services {
+        withdrawals: None,
         backend: &backend,
         trainer: Some(&trainer),
         models: None,

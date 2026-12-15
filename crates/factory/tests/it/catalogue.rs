@@ -273,6 +273,7 @@ pub(crate) fn pump_teacher() -> Arc<Proposer> {
 
 fn services<'a>(backend: &'a FakeBackend, room: &'a Room) -> Services<'a> {
     Services {
+        withdrawals: None,
         backend,
         trainer: None,
         models: Some(room),

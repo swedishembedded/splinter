@@ -65,6 +65,7 @@ fn a_generating_stage_keeps_the_text_it_is_asked_about_under_its_staging_directo
     .unwrap();
     let backend = FakeBackend::with(Outcome::Pass);
     let services = Services {
+        withdrawals: None,
         backend: &backend,
         trainer: None,
         models: Some(&roles),

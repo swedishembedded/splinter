@@ -367,6 +367,7 @@ pub(crate) fn run_retrying(
     let resolved = resolve(&repo.root, recipe, connections).unwrap();
     let backend = FakeBackend::with(Outcome::Pass);
     let services = Services {
+        withdrawals: None,
         backend: &backend,
         trainer: trainer.map(|t| t as &dyn splinter_factory::training::Trainer),
         models: Some(roles),

@@ -108,6 +108,7 @@ fn run_of(tasks: &[String]) -> TaskRun {
 fn carry_out(resolved: &splinter_factory::resolve::Resolved, run: &std::path::Path) {
     let backend = FakeBackend::with(Outcome::Pass);
     let services = Services {
+        withdrawals: None,
         backend: &backend,
         trainer: None,
         models: Some(&Scripted),

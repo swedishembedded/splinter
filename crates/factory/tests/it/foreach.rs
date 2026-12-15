@@ -226,6 +226,7 @@ fn resolved(repo: &Repo, recipe: &str, log: &Arc<Log>) -> Resolved {
 fn run(resolved: &Resolved, dir: &Path) -> Result<(), RunError> {
     let backend = FakeBackend::with(Trial::Pass);
     let services = Services {
+        withdrawals: None,
         backend: &backend,
         trainer: None,
         models: None,
@@ -380,6 +381,7 @@ fn a_stage_longer_than_the_lease_keeps_it_for_its_controller() {
     let dir = tempfile::tempdir().unwrap();
     let backend = FakeBackend::with(Trial::Pass);
     let services = || Services {
+        withdrawals: None,
         backend: &backend,
         trainer: None,
         models: None,
@@ -429,6 +431,7 @@ fn a_controller_that_lost_its_lease_stops_its_run() {
     let dir = tempfile::tempdir().unwrap();
     let backend = FakeBackend::with(Trial::Pass);
     let services = Services {
+        withdrawals: None,
         backend: &backend,
         trainer: None,
         models: None,

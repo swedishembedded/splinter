@@ -27,6 +27,7 @@ fn a_run_and_its_lease_are_read_without_writing_anything() {
     let trainer = FakeTrainer::default();
     let dir = tempfile::tempdir().unwrap();
     let services = Services {
+        withdrawals: None,
         backend: &backend,
         trainer: Some(&trainer),
         models: None,
@@ -112,6 +113,7 @@ fn a_reader_on_another_host_reads_the_files_and_they_agree_with_the_database() {
     let trainer = FakeTrainer::default();
     let dir = tempfile::tempdir().unwrap();
     let services = Services {
+        withdrawals: None,
         backend: &backend,
         trainer: Some(&trainer),
         models: None,

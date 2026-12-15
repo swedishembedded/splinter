@@ -197,6 +197,7 @@ impl World {
         });
         let backend = FakeBackend::with(Outcome::Fail);
         let services = Services {
+            withdrawals: None,
             backend: &backend,
             trainer: Some(&self.trainer),
             models: None,

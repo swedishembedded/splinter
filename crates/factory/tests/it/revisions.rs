@@ -66,6 +66,7 @@ fn open<'a>(
     build: &'a BuildInfo,
 ) -> Result<Factory<'a>, RunError> {
     let services = Services {
+        withdrawals: None,
         backend,
         trainer: Some(trainer),
         models: None,

@@ -60,6 +60,7 @@ fn run(recipe: &str, dir: &std::path::Path, trainer: Option<&BrainTrainer>) -> R
     let resolved = resolve(&repo.root, recipe, connections()).map_err(|e| e.to_string())?;
     let backend = FakeBackend::with(Trial::Pass);
     let services = Services {
+        withdrawals: None,
         backend: &backend,
         trainer: trainer.map(|t| t as &dyn splinter_factory::training::Trainer),
         models: None,
@@ -163,6 +164,7 @@ outputs: { shard: $stages.shard.shard }
     let resolved = resolve(&repo.root, recipe, connections()).unwrap();
     let backend = FakeBackend::with(Trial::Pass);
     let services = Services {
+        withdrawals: None,
         backend: &backend,
         trainer: Some(&trainer),
         models: None,
@@ -235,6 +237,7 @@ outputs: { score: $stages.scored.score }
     let resolved = resolve(&repo.root, recipe, connections()).unwrap();
     let backend = FakeBackend::with(Trial::Pass);
     let services = Services {
+        withdrawals: None,
         backend: &backend,
         trainer: Some(&trainer),
         models: None,
@@ -297,6 +300,7 @@ outputs: { shard: $stages.mix.shard }
     let resolved = resolve(&repo.root, recipe, connections()).unwrap();
     let backend = FakeBackend::with(Trial::Pass);
     let services = Services {
+        withdrawals: None,
         backend: &backend,
         trainer: Some(&trainer),
         models: None,
@@ -357,6 +361,7 @@ outputs: { model: $stages.best.model }
     let resolved = resolve(&repo.root, recipe, connections()).unwrap();
     let backend = FakeBackend::with(Trial::Pass);
     let services = Services {
+        withdrawals: None,
         backend: &backend,
         trainer: None,
         models: None,

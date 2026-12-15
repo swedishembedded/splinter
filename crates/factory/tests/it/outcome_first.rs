@@ -134,6 +134,7 @@ fn practice_is_proposed_as_outcomes_proven_reachable_and_asked_for_last() {
     let backend = FakeBackend::with(Trial::Pass);
     let dir = tempfile::tempdir().unwrap();
     let services = Services {
+        withdrawals: None,
         backend: &backend,
         trainer: None,
         models: Some(&Fake),
@@ -231,6 +232,7 @@ fn whole_tasks_are_kept_when_their_request_hides_the_answer_and_an_agent_solved_
     let backend = FakeBackend::with(Trial::Pass);
     let dir = tempfile::tempdir().unwrap();
     let services = Services {
+        withdrawals: None,
         backend: &backend,
         trainer: None,
         models: Some(&ProposerModels),

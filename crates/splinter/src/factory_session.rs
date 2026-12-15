@@ -645,7 +645,9 @@ pub fn play(config: &Config, format: Format, args: &PlayArgs) -> Result<Exit, Er
     let backend = worker(config).map_err(refused)?;
     let brain = trainer(config);
     let host_models = HostModels::of(config);
+    let withdrawals = splinter_sdk::factory::withdrawals_of(config).map_err(refused)?;
     let services = Services {
+        withdrawals: Some(&withdrawals),
         backend: &backend,
         trainer: brain.as_ref().map(|b| b as _),
         models: Some(&host_models),

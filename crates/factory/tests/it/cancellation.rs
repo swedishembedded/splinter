@@ -77,6 +77,7 @@ const STOPPED_WITHIN: Duration = Duration::from_secs(60);
 /// The services of one run of `classroom`'s models.
 fn services<'a>(backend: &'a FakeBackend, classroom: &'a Classroom) -> Services<'a> {
     Services {
+        withdrawals: None,
         backend,
         trainer: None,
         models: Some(classroom),

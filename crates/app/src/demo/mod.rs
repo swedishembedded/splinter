@@ -258,6 +258,7 @@ fn run(resolved: &Resolved, run: &Path, worker: &DemoWorker) -> Result<(), Strin
     let trainer = DemoTrainer;
     let build = &BuildInfo::this_executable();
     let services = Services {
+        withdrawals: None,
         backend: worker,
         trainer: Some(&trainer),
         models: None,
@@ -291,6 +292,7 @@ pub fn fork_run(root: &Path, from: &str, to: &str, recipe: &str) -> Result<(), S
 fn played(resolved: &Resolved, run: &Path, worker: &DemoWorker) -> Result<(), String> {
     let build = &BuildInfo::this_executable();
     let services = Services {
+        withdrawals: None,
         backend: worker,
         trainer: None,
         models: None,

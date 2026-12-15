@@ -200,6 +200,7 @@ struct Started {
 
 fn services(backend: &FakeBackend) -> Services<'_> {
     Services {
+        withdrawals: None,
         backend,
         trainer: None,
         models: None,

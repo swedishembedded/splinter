@@ -106,6 +106,7 @@ fn a_document_yields_only_the_knowledge_its_sections_state() {
     let resolved = resolve(&repo.root, RECIPE, connections()).unwrap();
     let backend = FakeBackend::with(Outcome::Pass);
     let services = Services {
+        withdrawals: None,
         backend: &backend,
         trainer: None,
         models: Some(&Extractors),
@@ -178,6 +179,7 @@ fn each_question_is_given_the_sections_that_bear_on_it() {
     let resolved = resolve(&repo.root, ASKED, connections()).unwrap();
     let backend = FakeBackend::with(Outcome::Pass);
     let services = Services {
+        withdrawals: None,
         backend: &backend,
         trainer: None,
         models: None,

@@ -82,6 +82,7 @@ fn run(repo: &Repo, dir: &Path) {
     let resolved = resolve(&repo.root, RECIPE, connections()).unwrap();
     let backend = FakeBackend::with(Outcome::Pass);
     let services = Services {
+        withdrawals: None,
         backend: &backend,
         trainer: None,
         models: None,
@@ -241,6 +242,7 @@ stages:
     let resolved = resolve(&repo.root, recipe, connections()).unwrap();
     let backend = FakeBackend::with(Outcome::Pass);
     let services = Services {
+        withdrawals: None,
         backend: &backend,
         trainer: None,
         models: None,
@@ -325,6 +327,7 @@ fn an_operator_gets_only_the_variables_its_machine_grants() {
     let backend = FakeBackend::with(Outcome::Pass);
     let host = |name: &str| (name == "SIGNING_KEY").then(|| "machine-key".to_owned());
     let services = Services {
+        withdrawals: None,
         backend: &backend,
         trainer: None,
         models: None,
@@ -485,6 +488,7 @@ stages:
     let resolved = resolve(&repo.root, recipe, connections()).unwrap();
     let backend = FakeBackend::with(Outcome::Pass);
     let services = Services {
+        withdrawals: None,
         backend: &backend,
         trainer: None,
         models: None,
@@ -531,6 +535,7 @@ fn an_operator_reads_only_what_its_identity_pins() {
     let resolved = resolve(&repo.root, RECIPE, connections()).unwrap();
     let backend = FakeBackend::with(Outcome::Pass);
     let services = Services {
+        withdrawals: None,
         backend: &backend,
         trainer: None,
         models: None,
@@ -564,6 +569,7 @@ fn try_run(repo: &Repo, dir: &Path) -> Result<(), String> {
     let resolved = resolve(&repo.root, RECIPE, connections()).map_err(|e| e.0.join("\n"))?;
     let backend = FakeBackend::with(Outcome::Pass);
     let services = Services {
+        withdrawals: None,
         backend: &backend,
         trainer: None,
         models: None,

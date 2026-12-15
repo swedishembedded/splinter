@@ -67,6 +67,7 @@ fn documents_become_a_continued_pretraining_dataset() {
     let backend = FakeBackend::with(Outcome::Pass);
     let trainer = crate::fakes::FakeTrainer::default();
     let services = Services {
+        withdrawals: None,
         backend: &backend,
         trainer: Some(&trainer),
         models: None,
@@ -136,6 +137,7 @@ fn blocked_run(trainer: Option<&crate::fakes::FakeTrainer>) -> tempfile::TempDir
     let resolved = resolve(&repo.root, BLOCKED, connections()).unwrap();
     let backend = FakeBackend::with(Outcome::Pass);
     let services = Services {
+        withdrawals: None,
         backend: &backend,
         trainer: trainer.map(|t| t as &dyn splinter_factory::training::Trainer),
         models: None,
@@ -249,6 +251,7 @@ fn editions_of_one_text_are_never_on_both_sides() {
         let resolved = resolve(&repo.root, &recipe, connections()).unwrap();
         let backend = FakeBackend::with(Outcome::Pass);
         let services = Services {
+            withdrawals: None,
             backend: &backend,
             trainer: None,
             models: None,
@@ -290,6 +293,7 @@ fn a_trainer_that_refuses_the_records_fails_the_text_dataset_in_its_own_words() 
     let resolved = resolve(&repo.root, BLOCKED, connections()).unwrap();
     let backend = FakeBackend::with(Outcome::Pass);
     let services = Services {
+        withdrawals: None,
         backend: &backend,
         trainer: Some(&trainer),
         models: None,

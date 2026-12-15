@@ -143,6 +143,7 @@ fn tasks_are_held_to_what_their_files_say_and_to_what_their_attempts_show() {
     let trainer = FakeTrainer::default();
     let run = root.join("runs/validate");
     let services = Services {
+        withdrawals: None,
         backend: &backend,
         trainer: Some(&trainer),
         models: None,

@@ -173,6 +173,7 @@ impl Project {
 
     fn replay(&self, request: &ReplayRequest, models: Option<&dyn Models>) -> Replayed {
         let services = || Services {
+            withdrawals: None,
             backend: &self.backend,
             trainer: Some(&self.trainer),
             models,

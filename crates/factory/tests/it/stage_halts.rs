@@ -115,6 +115,7 @@ fn run_with(
 ) -> Result<RunManifest, RunError> {
     let backend = FakeBackend::with(Trial::Pass);
     let services = Services {
+        withdrawals: None,
         backend: &backend,
         trainer: trainer.map(|t| t as &dyn splinter_factory::training::Trainer),
         models: None,
