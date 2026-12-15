@@ -33,6 +33,7 @@ const EXCERPT_CHARS: usize = 100;
 pub(super) fn load(ctx: &Context) -> Result<Graph, OrchestratorError> {
     let mut graph = Graph::default();
     sources(ctx, &mut graph)?;
+    erased(ctx, &mut graph)?;
     tasks(ctx, &mut graph)?;
     claims(ctx, &mut graph)?;
     experiences(ctx, &mut graph)?;
@@ -76,6 +77,32 @@ fn sources(ctx: &Context, graph: &mut Graph) -> Result<(), OrchestratorError> {
                 )
             });
             graph.link(part.content.as_str(), Relation::PartOf, id.as_str());
+        }
+    }
+    Ok(())
+}
+
+/// Adds the sources and experiences an erasure took out, from the lineage
+/// metadata it recorded: their records are gone, and what was derived from
+/// them still names them.
+fn erased(ctx: &Context, graph: &mut Graph) -> Result<(), OrchestratorError> {
+    for record in ctx.workspace().erasures()? {
+        for source in &record.sources {
+            let id = source.id.as_str();
+            graph.mention(id, NodeKind::Source, || {
+                format!("source (erased on withdrawal {})", record.at)
+            });
+            for content in &source.contents {
+                graph.mention(content.as_str(), NodeKind::Content, || {
+                    format!("content (erased on withdrawal {})", record.at)
+                });
+                graph.link(content.as_str(), Relation::PartOf, id);
+            }
+        }
+        for experience in &record.experiences {
+            graph.mention(experience.id.as_str(), NodeKind::Experience, || {
+                format!("experience (erased on withdrawal {})", record.at)
+            });
         }
     }
     Ok(())

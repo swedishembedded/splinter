@@ -155,6 +155,14 @@ impl<'c> Held<'c> {
                     contents.extend(source.parts.iter().map(|p| p.content.clone()));
                 }
             }
+            // An erased source's contents are known from its erasure record.
+            for erasure in ctx.workspace().erasures()? {
+                for source in erasure.sources {
+                    if withdrawals.covers_source(&source.id, source.terms.as_ref()) {
+                        contents.extend(source.contents);
+                    }
+                }
+            }
         }
         Ok(Self {
             ctx,

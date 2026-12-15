@@ -15,8 +15,10 @@
 //!   records file of the dataset that held it is written off (its manifest
 //!   stays), and no file under the state root holds what the session said;
 //!   another grant's session, experience and source still read.
-//! * The release trained on it is still listed and flagged, lineage still
-//!   loads, and erasing again finds nothing.
+//! * The release trained on it is still listed and flagged, erasing again
+//!   finds nothing, and `withdraw affected` answers as it did before the
+//!   erasure: the same sources, experiences, datasets, candidates and
+//!   releases, by grant and by source.
 
 #![allow(clippy::unwrap_used)]
 
@@ -109,6 +111,17 @@ fn erase_takes_out_what_a_withdrawal_covers_and_keeps_the_rest() {
     assert_eq!(planned.plan.releases, std::slice::from_ref(&release));
     let withdrawn_experience = planned.plan.experiences[0].clone();
     let withdrawn_source = planned.plan.sources[0].clone();
+    let by_source = Withdrawn::Source {
+        source: withdrawn_source.clone(),
+    };
+    let affected_before = affected(&ctx, &grant("g-1")).unwrap();
+    assert_eq!(affected_before.datasets, [dataset.0.to_string()]);
+    assert_eq!(
+        affected_before.candidates,
+        std::slice::from_ref(&candidate.candidate)
+    );
+    assert_eq!(affected_before.releases, [release.0.to_string()]);
+    let source_affected_before = affected(&ctx, &by_source).unwrap();
     assert!(ctx.experiences().contains(&withdrawn_experience).unwrap());
 
     let done = erase(&ctx, true).unwrap();
@@ -141,7 +154,7 @@ fn erase_takes_out_what_a_withdrawal_covers_and_keeps_the_rest() {
     let listed = list(&ctx).unwrap();
     assert_eq!(listed.releases[0].id, release);
     assert!(listed.releases[0].holds_withdrawn);
-    // Lineage still loads over what is left.
-    affected(&ctx, &grant("g-1")).unwrap();
+    assert_eq!(affected(&ctx, &grant("g-1")).unwrap(), affected_before);
+    assert_eq!(affected(&ctx, &by_source).unwrap(), source_affected_before);
     assert!(erase(&ctx, false).unwrap().plan.is_empty());
 }

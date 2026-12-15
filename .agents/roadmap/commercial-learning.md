@@ -158,7 +158,13 @@ Built:
   customer's words are in no file under the state root, the other grant's
   session, experience and source read, the dataset manifest stays, the
   release stays listed and flagged, erasing again finds nothing
-  (`splinter-pipelines/it` `erasure`).
+  (`splinter-pipelines/it` `erasure`). Each erasure stores an
+  `ErasureRecord` (`splinter_core::withdrawal`: the erased sources' ids,
+  terms and part content digests, the erased experiences' ids, intake
+  digests and terms and evidence sources; no content) beside the
+  withdrawals before it erases, and lineage reads it: `withdraw affected`
+  lists the same sources, experiences, datasets, candidates and releases
+  after the erasure as before, by grant and by source.
 - **Factory runs know the withdrawals.** `Services::withdrawals` carries the
   state root's withdrawal record into a run's controller (`splinter_sdk::
   factory::withdrawals_of`, given by `carry_out` and `play`). A
@@ -221,10 +227,7 @@ Decisions taken here:
   artifact when it lists, so a written-off adapter needs `release list` to
   read manifests only first. Erasure does not reach replay or rehearsal
   sample files of a training run, or a factory run's own products (its
-  dataset under the run directory). After an erasure `withdraw affected`
-  cannot reach what descended from the erased records (their intake
-  statements are gone); an erasure record naming what was erased per
-  withdrawal would keep that answer.
+  dataset under the run directory).
 - A recipe naming `champion:RUN` reads the run, not the release store, so a
   champion is held to the withdrawals its controller knows, not to the
   store's `Held` walk.

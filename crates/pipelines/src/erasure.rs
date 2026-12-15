@@ -16,7 +16,9 @@
 //! releases trained on such data, which are flagged and left in place.
 //! [`erase`] erases the sources, experiences and records files physically
 //! ([`splinter_store::erasure`]) and keeps the withdrawals and the lineage
-//! metadata. Nothing is unlearned: a release trained on the data stays as it
+//! metadata, with an [`ErasureRecord`] of what it took out (ids, terms,
+//! session and content digests, no content) so `withdraw affected` still
+//! reaches what descended from it. Nothing is unlearned: a release trained on the data stays as it
 //! was and is never continued. Copies outside the state root (archives,
 //! exports, published models) are beyond its reach.
 
@@ -26,6 +28,7 @@ use splinter_core::dataset::DatasetId;
 use splinter_core::experience::ExperienceId;
 use splinter_core::release::ReleaseId;
 use splinter_core::source::SourceId;
+use splinter_core::withdrawal::{ErasedExperience, ErasedSource, ErasureRecord};
 use splinter_orchestrator::context::Context;
 use splinter_orchestrator::error::OrchestratorError;
 use splinter_store::erasure::{Erasure, StoreErased};
@@ -148,6 +151,9 @@ pub fn erase(ctx: &Context, apply: bool) -> Result<ErasureReport, OrchestratorEr
                 format!("the records file of dataset {id}, which held withdrawn data"),
             ));
         }
+        // Recorded first: a crash before the erasure finishes leaves a record
+        // naming records still stored, which lineage reads the same way.
+        ctx.workspace().put_erasure(&record_of(ctx, &plan)?)?;
         Some(ctx.workspace().erase(&Erasure {
             experiences: plan.experiences.clone(),
             sources: plan.sources.clone(),
@@ -161,4 +167,50 @@ pub fn erase(ctx: &Context, apply: bool) -> Result<ErasureReport, OrchestratorEr
         erased,
         beyond_reach: BEYOND_REACH,
     })
+}
+
+/// The lineage metadata of what `plan` erases, read before it is gone.
+fn record_of(ctx: &Context, plan: &ErasurePlan) -> Result<ErasureRecord, OrchestratorError> {
+    let mut record = ErasureRecord {
+        at: ctx.clock().utc_now(),
+        ..ErasureRecord::default()
+    };
+    for id in &plan.sources {
+        let source = ctx.sources().get_source(id)?;
+        record.sources.push(ErasedSource {
+            id: source.id,
+            terms: source.terms,
+            contents: source.parts.into_iter().map(|p| p.content).collect(),
+        });
+    }
+    let experiences = ctx.experiences();
+    for id in &plan.experiences {
+        let intakes = experiences
+            .annotations(id)?
+            .annotations
+            .into_iter()
+            .filter_map(|note| match note.body {
+                AnnotationBody::Intake {
+                    terms,
+                    session_sha256,
+                    ..
+                } => Some((session_sha256, terms)),
+                _ => None,
+            })
+            .collect();
+        let mut sources: Vec<SourceId> = experiences
+            .get(id)?
+            .evidence
+            .into_iter()
+            .filter_map(|span| span.part.map(|part| part.source))
+            .collect();
+        sources.sort();
+        sources.dedup();
+        record.experiences.push(ErasedExperience {
+            id: id.clone(),
+            intakes,
+            sources,
+        });
+    }
+    Ok(record)
 }

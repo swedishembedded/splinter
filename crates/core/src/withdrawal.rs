@@ -20,6 +20,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::digest::Digest;
+use crate::experience::ExperienceId;
 use crate::source::SourceId;
 use crate::terms::Terms;
 
@@ -131,6 +132,70 @@ impl Withdrawals {
     #[must_use]
     pub fn covers_source(&self, id: &SourceId, terms: Option<&Terms>) -> bool {
         self.0.iter().any(|w| w.withdrawn.covers_source(id, terms))
+    }
+}
+
+/// What one erasure took out, as lineage metadata without content: the ids
+/// of the erased sources and experiences and the facts a withdrawal is
+/// matched against (grant terms, session digests, part content digests).
+/// Kept beside the withdrawals, never rewritten, so what descended from an
+/// erased record can still be found after its record is gone.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ErasureRecord {
+    /// When it was recorded, from the injected clock.
+    pub at: String,
+    /// The erased sources.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sources: Vec<ErasedSource>,
+    /// The erased experiences.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub experiences: Vec<ErasedExperience>,
+}
+
+/// An erased source's lineage metadata.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ErasedSource {
+    /// Its id.
+    pub id: SourceId,
+    /// The terms it was stored under; `None` when it stated none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terms: Option<Terms>,
+    /// The content digest of each of its parts.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub contents: Vec<Digest>,
+}
+
+impl ErasedSource {
+    /// Whether `withdrawn` names this source, itself or by its grant.
+    #[must_use]
+    pub fn covered_by(&self, withdrawn: &Withdrawn) -> bool {
+        withdrawn.covers_source(&self.id, self.terms.as_ref())
+    }
+}
+
+/// An erased experience's lineage metadata.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ErasedExperience {
+    /// Its id.
+    pub id: ExperienceId,
+    /// Each intake statement it carried: the session file's digest and the
+    /// terms it was taken in under.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub intakes: Vec<(Digest, Terms)>,
+    /// The sources its evidence lay in.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sources: Vec<SourceId>,
+}
+
+impl ErasedExperience {
+    /// Whether `withdrawn` names a session this experience was taken in
+    /// from (`grounded` answers for the sources its evidence lay in).
+    #[must_use]
+    pub fn covered_by(&self, withdrawn: &Withdrawn, grounded: impl Fn(&SourceId) -> bool) -> bool {
+        self.intakes
+            .iter()
+            .any(|(sha256, terms)| withdrawn.covers_session(sha256, terms))
+            || self.sources.iter().any(grounded)
     }
 }
 

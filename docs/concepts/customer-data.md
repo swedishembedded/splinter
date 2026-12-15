@@ -58,9 +58,10 @@ said. A blob a surviving record also holds (identical content is stored once) is
 lineage metadata without content (a dataset's or release's manifest, record ids); an erased records file is written off,
 so a dataset built from it can no longer be trained on and is rebuilt instead. Releases are listed and left in place.
 Archives taken before, exports and published models are outside the state root and keep what they hold. Run it with
-nothing else using the state: a database in the packed layout is repacked, as `splinter state pack` does. After an
-erasure, `withdraw affected` no longer reaches what descended from the erased records (their intake statements are
-gone); `release list` still flags a release trained on them.
+nothing else using the state: a database in the packed layout is repacked, as `splinter state pack` does. Each erasure
+records what it took out as lineage metadata without content (the ids of the erased sources and experiences, the grant
+terms, session digests and part content digests they were matched by), so `withdraw affected` answers after an erasure
+exactly as before it, and `release list` still flags a release trained on them.
 
 **Splinter does not unlearn.** A model that was trained on withdrawn data still holds what it learned from it; no
 operation on its weights takes that back, and Splinter never claims one does. Withdrawn data leaves the models only when

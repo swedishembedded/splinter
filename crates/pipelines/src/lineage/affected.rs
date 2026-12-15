@@ -11,11 +11,13 @@
 //! The roots are what was taken in under the name: every stored source it
 //! covers (by id, or by the grant its terms state), every experience whose
 //! intake statement it covers, and every release a learning-factory run made
-//! whose dataset read a session file it covers (or came under its grant). From them the lineage graph is walked
-//! down, and every dataset, candidate and release reached is reported. The
-//! answer is derived from the stores on every call, like the rest of
-//! lineage, so it holds for datasets made before any withdrawal as well as
-//! after.
+//! whose dataset read a session file it covers (or came under its grant).
+//! A source or experience an erasure took out is a root by the lineage
+//! metadata the erasure recorded, so the answer stays the same after the
+//! records are gone. From the roots the lineage graph is walked down, and
+//! every dataset, candidate and release reached is reported. The answer is
+//! derived from the stores on every call, like the rest of lineage, so it
+//! holds for datasets made before any withdrawal as well as after.
 
 use std::collections::{BTreeSet, VecDeque};
 
@@ -79,6 +81,21 @@ fn affected_in(
             .any(|n| n.covers_source(&source.id, source.terms.as_ref()))
         {
             roots.push(id.as_str().to_string());
+        }
+    }
+    let erasures = ctx.workspace().erasures()?;
+    for source in erasures.iter().flat_map(|r| &r.sources) {
+        if named.iter().any(|n| source.covered_by(n)) {
+            roots.push(source.id.as_str().to_string());
+        }
+    }
+    let covered_sources: BTreeSet<String> = roots.iter().cloned().collect();
+    for experience in erasures.iter().flat_map(|r| &r.experiences) {
+        if named
+            .iter()
+            .any(|n| experience.covered_by(n, |source| covered_sources.contains(source.as_str())))
+        {
+            roots.push(experience.id.as_str().to_string());
         }
     }
     let experiences = ctx.experiences();
