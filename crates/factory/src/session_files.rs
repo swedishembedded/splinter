@@ -12,13 +12,20 @@
 //! ([`splinter_knowledge::capture::read_session`]), its recognised secrets
 //! removed when the stage asks (`redact: true`), and completed from the
 //! request log beside it. Two stages that read the same input name the same
-//! step of the same session alike only because they read it here.
+//! step of the same session alike only because they read it here. What a
+//! host kept beside an execution's `trajectory.json` (its summary and the
+//! customer's review) is read with it, as observed intake reads it, and
+//! placed on the stretches it is about ([`annotate`]); the
+//! summary and review files are never sessions.
 
 use std::path::{Path, PathBuf};
 
 use atif::Trajectory;
+use splinter_core::annotation::{Annotation, AnnotationBody};
 use splinter_core::digest::Digest;
 use splinter_core::factory::items::ITEMS_FILE;
+use splinter_data::observed::{locate_step, ObservedExperience};
+use splinter_knowledge::capture::host_review::{is_review_file, read_host_review, HostReview};
 use splinter_knowledge::capture::Secrets;
 
 /// Why a file of a sessions input is not read as a session.
@@ -29,6 +36,21 @@ pub enum Unread {
     /// Its request log cannot be read: it is never learned from under a
     /// prompt it was not held under.
     RequestLogUnreadable(String),
+    /// The summary or review a host kept beside it cannot be read: it is
+    /// never learned from without what its customer said of it.
+    ReviewUnreadable(String),
+}
+
+impl Unread {
+    /// The exclusion reason a stage records it under, and its detail.
+    #[must_use]
+    pub fn reason(self) -> (&'static str, String) {
+        match self {
+            Self::NotASession(why) => ("not_a_session", why),
+            Self::RequestLogUnreadable(why) => ("request_log_unreadable", why),
+            Self::ReviewUnreadable(why) => ("review_unreadable", why),
+        }
+    }
 }
 
 /// A session read from a file of a sessions input.
@@ -39,6 +61,55 @@ pub struct SessionFile {
     /// The SHA-256 of the file as read; what a dataset built from it names it
     /// by, and a withdrawal of it is keyed by.
     pub sha256: Digest,
+    /// What a host recorded beside it, when it is an execution's
+    /// `trajectory.json` and anything was recorded.
+    pub review: Option<HostReview>,
+}
+
+/// Adds what a host recorded about `session` (its `review`) to the
+/// experiences `found` read from it: the verdicts to the last one, each
+/// correction as a label on the step it names, in the stretch that holds it.
+/// Returns how many corrections named a step no experience holds.
+///
+/// # Errors
+/// An experience's id cannot be computed.
+pub fn annotate(
+    review: &HostReview,
+    session: &Trajectory,
+    found: &mut [ObservedExperience],
+) -> Result<usize, String> {
+    let note = |observed: &mut ObservedExperience, producer, body| {
+        let experience = observed.experience.id().map_err(|e| e.to_string())?;
+        observed.labels.push(Annotation {
+            experience,
+            producer,
+            body,
+        });
+        Ok::<_, String>(())
+    };
+    if let Some(last) = found.last_mut() {
+        for (producer, body) in &review.verdicts {
+            note(last, producer.clone(), body.clone())?;
+        }
+    }
+    let mut unplaced = 0;
+    for (producer, body) in &review.corrections {
+        let mut body = body.clone();
+        let AnnotationBody::StepLabel { step, .. } = &mut body else {
+            continue;
+        };
+        let placed = locate_step(session, *step).and_then(|(stretch, local)| {
+            *step = local;
+            found
+                .iter_mut()
+                .find(|observed| observed.segment == stretch)
+        });
+        match placed {
+            Some(observed) => note(observed, producer.clone(), body)?,
+            None => unplaced += 1,
+        }
+    }
+    Ok(unplaced)
 }
 
 /// The session in `file`, with what its request log says the model was
@@ -57,9 +128,14 @@ pub fn read_session(file: &Path, secrets: Secrets) -> std::io::Result<Result<Ses
         Ok(None) => {}
         Err(why) => return Ok(Err(Unread::RequestLogUnreadable(why))),
     }
+    let review = match read_host_review(file) {
+        Ok(review) => review,
+        Err(why) => return Ok(Err(Unread::ReviewUnreadable(why))),
+    };
     Ok(Ok(SessionFile {
         trajectory: session,
         sha256,
+        review,
     }))
 }
 
@@ -86,7 +162,7 @@ pub fn session_files(root: &Path) -> Result<Vec<(String, PathBuf)>, String> {
             let path = entry?.path();
             if path.is_dir() {
                 collect(&path, files)?;
-            } else if path.extension().is_some_and(|e| e == "json") {
+            } else if path.extension().is_some_and(|e| e == "json") && !is_review_file(&path) {
                 files.push(path);
             }
         }

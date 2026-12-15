@@ -83,7 +83,14 @@ Built:
   correction on each corrected step, mapped from the session's step id to its
   stretch (`splinter-pipelines/it` `host_review`). This is the structured
   correction source for customer data; the DX-3 judge for a person's
-  unstructured later turns stays open in `developer-experience.md`.
+  unstructured later turns stays open in `developer-experience.md`. The
+  factory's sessions input reads the same records
+  (`splinter_knowledge::capture::host_review`, through
+  `splinter_factory::session_files::read_session`): `dataset.sessions` puts
+  the verdicts and correction labels on its experiences, so a corrected action
+  is not trained on, never reads the summary or review as a session, and
+  leaves out a session whose review cannot be read as `review_unreadable`
+  (`splinter-factory/it` `sessions_review`).
 - **Held withdrawn data (deletion lineage).** `splinter_pipelines::withdrawals::Held`
   walks up from a dataset (its experiences' intake statements and evidence,
   its source contents) or a release (its datasets, rehearsal, parent and
@@ -206,9 +213,8 @@ Decisions taken here:
 - `affected` covers the state root's stores. A factory run's own datasets
   and releases are found through `DatasetProduct.sources` (the session files)
   only; the factory's run index does not feed the lineage graph.
-- `dataset.sessions` reads no `summary.json`/`feedback.json`: outcome
-  annotations exist on the experience-database path only, and the factory
-  stage records the scrub in no product field.
+- The factory stage records the scrub, the number of reviewed sessions and
+  corrections that named no kept step in no product field.
 - `dataset.sessions` reads session files and has no state root, so it does not
   check the root's rule.
 - Erasure: deleting a flagged release's artifact on request (the ADR's

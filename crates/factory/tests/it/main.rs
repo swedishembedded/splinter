@@ -99,6 +99,7 @@ mod sampling;
 mod saved_views;
 mod sealed_collections;
 mod sessions_dataset;
+mod sessions_review;
 mod sessions_terms;
 mod sft_arms;
 mod slow_server;

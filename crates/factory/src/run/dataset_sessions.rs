@@ -69,7 +69,7 @@ use crate::ops::{SessionControl, SessionCorrections, SessionSide, SessionsDatase
 use crate::plan::PlannedStage;
 use crate::recipe::ModelRef;
 use crate::resolve::StageCheck;
-use crate::session_files::{read_session, session_files, Unread};
+use crate::session_files::{annotate, read_session, session_files};
 use crate::view::DATASET_FILE;
 
 /// The share of the room a cut leaves unused, in percent, for the error of a
@@ -441,10 +441,7 @@ fn read_sessions(
         {
             Ok(session) => session,
             Err(unread) => {
-                let (reason, detail) = match unread {
-                    Unread::NotASession(why) => ("not_a_session", why),
-                    Unread::RequestLogUnreadable(why) => ("request_log_unreadable", why),
-                };
+                let (reason, detail) = unread.reason();
                 read.excluded.push(Excluded {
                     pass: key.to_owned(),
                     slot: String::new(),
@@ -456,6 +453,8 @@ fn read_sessions(
             }
         };
         let session = read_file.trajectory;
+        // What the host recorded is placed by the steps of the session as read.
+        let reviewed = read_file.review.map(|review| (review, session.clone()));
         let terms = match session_terms(&session, params.usage_policy) {
             Ok(terms) => terms,
             Err(refusal) => {
@@ -518,6 +517,9 @@ fn read_sessions(
                 experiences(conversation).map_err(|e| format!("{name}: {e}"))?;
             read.without_instruction += without_instruction as u64;
             found.extend(experiences);
+        }
+        if let Some((review, read)) = &reviewed {
+            annotate(review, read, &mut found)?;
         }
         for observed in found {
             let id = observed.experience.id().map_err(|e| e.to_string())?;

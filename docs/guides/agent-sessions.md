@@ -458,7 +458,8 @@ that is not a session is listed in `refused` with the reason (exit 1).
 
 A host that runs an agent for a customer keeps one directory per execution.
 When a session file is named `trajectory.json`, `experiences ingest-sessions`
-reads what lies beside it:
+and a factory run's `dataset.sessions` (and every stage that reads a sessions
+input) read what lies beside it:
 
 | File | What it holds | Read as |
 |---|---|---|
@@ -479,4 +480,6 @@ correction's `step` is the session's own ATIF `step_id` and labels the step in
 the stretch that holds it (`unplaced_corrections` counts those naming a step
 no stretch kept). The summary and review are never read as sessions, fields
 the reader does not know are ignored, and one that cannot be read refuses its
-session with the file named.
+session with the file named (a `dataset.sessions` stage lists it among its
+exclusions as `review_unreadable`). In a factory dataset a corrected action is
+not trained on, as any step labelled bad.
