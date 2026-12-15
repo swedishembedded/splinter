@@ -231,6 +231,12 @@ Decisions taken here:
   store's `Held` walk.
 - A full candidate's release cannot be admitted to the release store, which
   keeps one file per release; it leaves the run by export or publication.
+- Improvement selection before training (SC-2): `improve` measures harness
+  (`protocol`), sample and candidate arms against the incumbent; a retrieval
+  arm needs `solving::solve_tasks` to show each task its own retrieved
+  passages (it takes one system prompt for every task), and recording the
+  decision as a precondition a recipe's `model.train` checks needs a decision
+  file the factory can read, since the controller holds no state root.
 - A recipe for each bench suite (protected plans on `exam.<suite>` with
   `require_signed: true`) belongs to the recipe repository that holds the
   operators; no suite has a sealed exam or a met criterion yet (bench's
