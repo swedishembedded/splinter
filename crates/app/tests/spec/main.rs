@@ -17,6 +17,7 @@ mod attempts;
 mod campaign;
 mod candidates;
 mod capabilities;
+mod capability_evaluation;
 mod compare;
 mod configuration;
 mod control;

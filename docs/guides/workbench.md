@@ -448,7 +448,14 @@ A candidate of the Models view (`7`) says in the pane below it how it was made, 
   unmeasured, with the limit, what was measured, the evaluation that measured it and why).
 
 `m` on a candidate offers *Show the dataset it trained on*, which opens that dataset of the run in the Datasets view
-with its records in focus; `Enter` opens its training curves.
+with its records in focus; `Enter` opens its training curves. A candidate several releases decided is one row, every
+release's decision listed under it.
+
+`m` on a candidate also offers *Evaluate it on a capability and promote it*, which opens the command line on
+`:evaluate CAPABILITY` (the project's capability filled in when it has one): the candidate is evaluated on every
+evaluation collection of the capability and promoted only when every requirement is met, as `splinter capability
+evaluate CAPABILITY --candidate RUN#STAGE --promote` does, in a fork of its run started as a detached job
+([evaluation guide](evaluation.md#evaluate-a-candidate-on-its-capability-and-promote-it)).
 
 ## Releasing from the Models view
 
@@ -768,7 +775,9 @@ trials. Each release is a row of its own, the capability compared across
 releases: the candidate it promoted and what its evaluations on the
 capability show, opening the release among its run's models; each dataset
 the capability refers to opens among its run's datasets. The overview counts the capabilities and those meeting their
-acceptance criteria.
+acceptance criteria. `m` on a capability offers *Evaluate its newest candidate and promote it*: the newest candidate
+trained for it and not evaluated yet (else the newest evaluated) is evaluated on its collections and promoted by its
+requirements, as `:evaluate` does in the Models view.
 
 ## Curation
 
@@ -883,7 +892,7 @@ moved since. `--no-mouse` leaves the mouse to the terminal.
 vim`, `:new` (the new-run form), `:task` (the new-task form), `:import` (the import form), `:config` (the project's configuration), a view's name (`:capabilities`, `:tasks`, `:runs`, `:trials`, `:conversation`, `:events`,
 `:training`, `:overview`, `:evaluations`, `:models`, `:jobs`, `:datasets`), `:dataset [FILE]`, `:snapshots
 [ID]`, `:snapshot-export ID DIR`, `:record ID SPLIT LINE` (the [dataset builder](#the-dataset-builder)),
-`:release-export DIR`, `:release-merge DIR`, `:release-gguf TIER DIR`, `:publish REPO`, `:rollback ALIAS` ([releasing](#releasing-from-the-models-view)), `:back`,
+`:release-export DIR`, `:release-merge DIR`, `:release-gguf TIER DIR`, `:publish REPO`, `:rollback ALIAS` ([releasing](#releasing-from-the-models-view)), `:evaluate CAPABILITY` ([candidates](#what-a-candidate-was-trained-with)), `:back`,
 `:forward`, `:raw`, `:axis`, `:help`, `:q`.
 
 A line of several words whose first is no command is a sentence, read as

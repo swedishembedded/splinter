@@ -78,6 +78,9 @@ pub enum Command {
     },
     /// A release action on the release selected in the Models view.
     Release(ReleaseCmd),
+    /// `evaluate CAPABILITY`: the candidate selected in the Models view
+    /// evaluated on the capability and promoted by its requirements.
+    Evaluate(String),
     /// A sentence, routed as `splinter "SENTENCE"` routes it: a line of
     /// several words whose first names no command.
     Sentence(String),
@@ -276,7 +279,7 @@ fn counterfactual(name: &str, rest: &str) -> Result<CounterfactualCmd, String> {
     })
 }
 
-const NAMES: &str = "q, quit, help, new, task, config, view NAME, a view's name, sort COLUMN [asc|desc], filter [EXPR], search TEXT, save NAME, saved [NAME], compute, loop DIR, study STUDY DIR, probe RUN, accept-routine, batch, steer TEXT, correct TEACHER INSTRUCTION SCHEMA, transform KIND REASON, cf-batch propose MODEL|apply KIND REASON, cf-compare [ID], train SIDE [ID] REASON, propose-transforms MODEL, accept-transform [PROPOSAL] [N], dataset [FILE], snapshots [ID], snapshot-export ID DIR, record ID SPLIT LINE, release-export DIR, release-merge DIR, release-gguf TIER DIR, publish REPO [public] [license=SPDX] [token=FILE] [hub=URL], rollback ALIAS, back, forward, raw, axis";
+const NAMES: &str = "q, quit, help, new, task, config, view NAME, a view's name, sort COLUMN [asc|desc], filter [EXPR], search TEXT, save NAME, saved [NAME], compute, loop DIR, study STUDY DIR, probe RUN, accept-routine, batch, steer TEXT, correct TEACHER INSTRUCTION SCHEMA, transform KIND REASON, cf-batch propose MODEL|apply KIND REASON, cf-compare [ID], train SIDE [ID] REASON, propose-transforms MODEL, accept-transform [PROPOSAL] [N], dataset [FILE], snapshots [ID], snapshot-export ID DIR, record ID SPLIT LINE, release-export DIR, release-merge DIR, release-gguf TIER DIR, evaluate CAPABILITY, publish REPO [public] [license=SPDX] [token=FILE] [hub=URL], rollback ALIAS, back, forward, raw, axis";
 
 /// `line` (without the `:`) as a command.
 ///
@@ -354,6 +357,10 @@ pub fn parse(line: &str) -> Result<Command, String> {
             }
         },
         "publish" => Command::Release(publish(rest)?),
+        "evaluate" if !rest.is_empty() && !rest.contains(' ') => Command::Evaluate(rest.to_owned()),
+        "evaluate" => {
+            return Err("evaluate CAPABILITY: the capability to evaluate the candidate on".into())
+        }
         "rollback" if !rest.is_empty() && !rest.contains(' ') => {
             Command::Release(ReleaseCmd::Rollback {
                 alias: rest.to_owned(),

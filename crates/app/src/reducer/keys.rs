@@ -266,6 +266,9 @@ fn execute(state: &mut State, model: &Model, c: Command, now: Instant, effects: 
             effects.push(Effect::Control(Request::SnapshotRecord { id, split, line }));
         }
         Command::Release(cmd) => super::releases::run(state, model, cmd, now, effects),
+        Command::Evaluate(capability) => {
+            super::releases::evaluate(state, model, capability, now, effects)
+        }
         Command::Steer(text) => super::attempts::steer(state, model, text, now, effects),
         Command::Counterfactual(cmd) => {
             super::counterfactual::command(state, model, cmd, now, effects);

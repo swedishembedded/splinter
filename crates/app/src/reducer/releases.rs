@@ -10,12 +10,14 @@
 //! The Models view's release actions: the release a selected row names (a
 //! run's release stage as `RUN#STAGE`, a stored release by its id), its
 //! menu, and the commands that export, merge, export as a GGUF, publish and
-//! roll back.
+//! roll back; and a candidate's evaluation on a capability (`:evaluate
+//! CAPABILITY`), promoted by its requirements.
 
 use std::time::Instant;
 
 use super::NOTICE_FOR;
 use crate::command::ReleaseCmd;
+use crate::control::capabilities::EvaluateAsk;
 use crate::control::releases::ReleaseAsk;
 use crate::control::Request;
 use crate::ids::{Pane, RowId};
@@ -69,6 +71,11 @@ pub(super) fn menu(state: &State, model: &Model) -> Option<Menu> {
         .and_then(|o| o.models.iter().find(|m| m.stage == stage))
         .filter(|m| m.kind == ModelKind::Candidate);
     let mut items = vec![item("Show what trained it", MenuAction::Open, None)];
+    items.push(item(
+        "Evaluate it on a capability and promote it by its requirements (:evaluate CAPABILITY)",
+        MenuAction::Evaluate,
+        selected_candidate(state, model).err(),
+    ));
     if let Some(m) = candidate {
         let trained_on = m
             .candidate
@@ -111,6 +118,79 @@ pub(super) fn menu(state: &State, model: &Model) -> Option<Menu> {
         items,
         selected: 0,
     })
+}
+
+/// The candidate the selected row of the Models view names, as `RUN#STAGE`,
+/// or why it names none.
+fn selected_candidate(state: &State, model: &Model) -> Result<String, String> {
+    let Some(RowId::Model(stage)) = state.pane(Pane::Models).selected else {
+        return Err("select a candidate in the Models view (7)".into());
+    };
+    let row = project::observation(state, model)
+        .and_then(|o| o.models.iter().find(|m| m.stage == stage))
+        .ok_or("the selected model is not listed yet")?;
+    if row.kind != ModelKind::Candidate {
+        return Err(format!(
+            "{stage} is not a candidate: a candidate is evaluated, then released"
+        ));
+    }
+    let run = state
+        .location
+        .run
+        .as_ref()
+        .ok_or("choose a run to evaluate its candidates")?;
+    Ok(format!("{}#{stage}", run.0))
+}
+
+/// Opens the command line on `evaluate`, with the project's capability when
+/// it has only one.
+pub(super) fn open_evaluate(state: &mut State, model: &Model) {
+    let capabilities = project::capabilities::capabilities(model);
+    let text = match capabilities {
+        [only] => format!("evaluate {}", only.name),
+        _ => "evaluate ".to_owned(),
+    };
+    state.mode = Mode::Command { text };
+}
+
+/// Evaluates the candidate selected in the Models view on `capability`.
+pub(super) fn evaluate(
+    state: &mut State,
+    model: &Model,
+    capability: String,
+    now: Instant,
+    effects: &mut Vec<Effect>,
+) {
+    match selected_candidate(state, model) {
+        Ok(candidate) => ask_evaluation(
+            state,
+            EvaluateAsk {
+                capability,
+                candidate,
+            },
+            now,
+            effects,
+        ),
+        Err(why) => state.notify(why, true, now + NOTICE_FOR),
+    }
+}
+
+/// Asks for `ask`, or says its command in a read-only session.
+pub(super) fn ask_evaluation(
+    state: &mut State,
+    ask: EvaluateAsk,
+    now: Instant,
+    effects: &mut Vec<Effect>,
+) {
+    if state.read_only {
+        state.notify(
+            format!("read-only session; {}", ask.command()),
+            false,
+            now + NOTICE_FOR,
+        );
+        return;
+    }
+    effects.push(Effect::Control(Request::Evaluate(Box::new(ask))));
 }
 
 /// Opens the command line on the command of `action`.

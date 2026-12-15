@@ -336,6 +336,10 @@ pub(super) fn activate(
         | MenuAction::ReleaseGguf
         | MenuAction::ReleasePublish
         | MenuAction::ReleaseRollback => super::releases::open_command(state, chosen.action),
+        MenuAction::Evaluate if state.focus == Pane::Models => {
+            super::releases::open_evaluate(state, model);
+        }
+        MenuAction::Evaluate => super::capabilities::evaluate(state, model, now, effects),
         MenuAction::BuildDataset => {
             let sources = dataset_sources(state);
             super::document::open(

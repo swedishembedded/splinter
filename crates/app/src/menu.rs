@@ -89,6 +89,9 @@ pub enum MenuAction {
     ReleasePublish,
     /// Roll an alias back to the selected stored release.
     ReleaseRollback,
+    /// Evaluate the selected candidate on a capability (or the selected
+    /// capability's newest candidate) and promote it by its requirements.
+    Evaluate,
     /// Attach to the selected running attempt in sven's own interface.
     Attach,
     /// Type a correction for the selected running attempt.

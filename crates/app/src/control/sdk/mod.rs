@@ -306,6 +306,12 @@ impl SdkControl {
                     .collect();
                 self.launched(&detached, &drawn, None)
             }
+            Request::Evaluate(ask) => {
+                let jobs = self.splinter.jobs();
+                let forked =
+                    super::capabilities::evaluate(self.config(), &jobs, self.controller()?, ask)?;
+                self.launched(&forked.detached, &[], None)
+            }
             Request::SaveDocument {
                 kind: DocumentKind::Training { run, .. },
                 text,

@@ -18,6 +18,7 @@
 //! the workbench never stops work. The reducer only emits requests; the
 //! event loop performs them off its thread and hands each [`Outcome`] back.
 
+pub mod capabilities;
 pub mod counterfactual;
 mod curation;
 pub mod datasets;
@@ -247,6 +248,10 @@ pub enum Request {
     /// A release action of the Models view: export, merge, publication or
     /// rollback.
     Release(Box<releases::ReleaseAsk>),
+    /// A candidate evaluated on a capability and promoted by its
+    /// requirements, as a detached fork of its run (`splinter capability
+    /// evaluate --promote`).
+    Evaluate(Box<capabilities::EvaluateAsk>),
     /// The trial a snapshot's record was made from, gone to.
     SnapshotRecord {
         /// The snapshot.
@@ -353,6 +358,7 @@ impl Request {
                 format!("saving the {}", kind.title().to_lowercase())
             }
             Request::Release(ask) => ask.what(),
+            Request::Evaluate(ask) => ask.what(),
             Request::Snapshots { id: None } => "listing the dataset snapshots".into(),
             Request::Snapshots { id: Some(id) } => format!("reading the snapshot {id}"),
             Request::ExportSnapshot { id, out } => format!("exporting the snapshot {id} to {out}"),
