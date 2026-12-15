@@ -57,7 +57,7 @@ pub fn release_of(ctx: &Context, candidate: &Candidate) -> ReleaseId {
         datasets: candidate.datasets.clone(),
         replay: candidate.replay.clone(),
         rehearsal: candidate.rehearsal.clone(),
-        training: splinter_core::training::TrainingSummary {
+        training: Some(splinter_core::training::TrainingSummary {
             from: candidate.from.clone(),
             steps: candidate.steps,
             rank: candidate.rank,
@@ -69,7 +69,7 @@ pub fn release_of(ctx: &Context, candidate: &Candidate) -> ReleaseId {
             curve: candidate.curve.clone(),
             record: candidate.training_record.clone(),
             terms: candidate.terms.clone(),
-        },
+        }),
         gate: ReleaseGate::Llm {
             report: Box::new(report),
             promotion: None,

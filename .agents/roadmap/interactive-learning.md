@@ -493,7 +493,11 @@ In order; each is usable on its own and ends in its acceptance.
   (`splinter-app` spec `candidates`, `splinter-factory/it/observe`,
   `capability_acceptance`). A champion's adapter is named by its digest and
   the run's own release when that made it the champion; a release of
-  another run or of the state root's store is not named.
+  another run or of the state root's store is not named. A run's promoted
+  adapter release enters the release store with `splinter release admit RUN
+  --alias ALIAS` (its gate the run's promotion, no training summary the run
+  did not measure), so alias moves, the served manifest and `rollback`
+  cover it like any release (`splinter-pipelines/it/factory_release`).
 - **IL-8 Qualification.** The end-to-end procedure of the requirements,
   the fault tests they list, the research series, and the product
   measurements taken before the work as the reference; carried out with

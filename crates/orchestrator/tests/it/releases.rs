@@ -15,6 +15,13 @@
 //!   artifact kinds were recorded, still loads, as an adapter release, with
 //!   unknown terms and restricted where it never recorded any, and still
 //!   verifies against its id.
+//! * A release stored as `splinter-release-v4`, before a learning-factory
+//!   run's release could be one, still loads with its training summary and
+//!   verifies against its id; a v4 manifest that records no training is
+//!   refused as malformed.
+//! * A release a learning-factory run made records the run's promotion as
+//!   its gate and no training summary: a number the run did not measure is
+//!   absent from the stored bytes, never a zero.
 //! * A full checkpoint is a release like an adapter: stored immutably under
 //!   its digest, refused when the file is not the one the manifest names, and
 //!   moved between by alias compare-and-set, with its history to roll back
@@ -38,8 +45,9 @@ use splinter_eval::gate::{Check, GateConfig, GateReport};
 use splinter_eval::metric_gate::Evidence;
 use splinter_eval::timeline_metrics::CalibrationBasis;
 use splinter_orchestrator::releases::{
-    ArtifactKind, CertifiedHorizon, Provenance, ReleaseGate, ReleaseManifest, ReleaseStore,
-    ReleasedArtifact, MANIFEST_V2, MANIFEST_V3, RELEASE_FORMAT,
+    ArtifactKind, CertifiedHorizon, FactoryDataset, FactoryPromotion, Provenance, ReleaseGate,
+    ReleaseManifest, ReleaseStore, ReleasedArtifact, MANIFEST_V2, MANIFEST_V3, MANIFEST_V4,
+    RELEASE_FORMAT,
 };
 use splinter_orchestrator::OrchestratorError;
 use splinter_store::artifacts::{ArtifactSpec, ArtifactStore};
@@ -135,7 +143,7 @@ fn manifest_of(
         datasets: vec![record(f, name, parent)],
         replay: None,
         rehearsal: None,
-        training: TrainingSummary {
+        training: Some(TrainingSummary {
             from: "local:base".into(),
             steps: 1,
             rank: 4,
@@ -147,7 +155,7 @@ fn manifest_of(
             curve: None,
             record: json!({ "trainer": "spec" }),
             terms: Some(terms.clone()),
-        },
+        }),
         gate: unmeasured_gate(),
         metrics: None,
         terms,
@@ -299,6 +307,98 @@ fn releases_stored_before_terms_and_kinds_were_recorded_still_load() {
     assert_eq!(loaded.manifest.format, MANIFEST_V3);
     assert_eq!(loaded.manifest.terms, current.terms);
     assert_eq!(loaded.manifest.artifact, current.artifact);
+}
+
+#[test]
+fn a_release_stored_as_v4_still_loads_and_verifies() {
+    let f = fixture("v4");
+    let current = adapter(
+        &f,
+        "four",
+        UsagePolicy::Redistributable.terms("open"),
+        Distribution::Unrestricted,
+    );
+    let mut stored = serde_json::to_value(&current).unwrap();
+    stored["format"] = json!(MANIFEST_V4);
+    let id = f
+        .workspace
+        .record_release(&stored, "release", "four", None)
+        .unwrap();
+    let loaded = f
+        .store
+        .get(&ReleaseId(id))
+        .expect("a v4 manifest verifies against its id and loads");
+    assert_eq!(loaded.manifest.format, MANIFEST_V4);
+    assert_eq!(loaded.manifest.training, current.training);
+    assert!(loaded.manifest.gate.llm().is_some());
+
+    // v4 always recorded a training summary: one without is not a v4
+    // manifest.
+    stored.as_object_mut().unwrap().remove("training");
+    stored["candidate"] = json!("four-untrained");
+    record(&f, "four-untrained", None);
+    let id = f
+        .workspace
+        .record_release(&stored, "release", "four-untrained", None)
+        .unwrap();
+    let refused = f.store.get(&ReleaseId(id)).unwrap_err();
+    assert!(refused.to_string().contains("training"), "{refused}");
+}
+
+/// What a learning-factory run's release stage recorded for its promoted
+/// candidate, with the target difference unmeasured.
+fn factory_promotion() -> FactoryPromotion {
+    FactoryPromotion {
+        run: "runs/vim".into(),
+        stage: "release".into(),
+        record: Digest::of(b"release record and adapter"),
+        candidate: "lora".into(),
+        method: "lora".into(),
+        trainer: "brain served-train".into(),
+        seed: 5, // seed: a recorded run's seed, only read back as written
+        params: json!({ "rank": 8 }),
+        dataset: FactoryDataset {
+            stage: "sft".into(),
+            product: "sha256:00".into(),
+            sources: vec![Digest::sha256_of(b"session")],
+        },
+        evaluations: vec![json!({
+            "candidate": "lora", "purpose": "target", "decision": "improved",
+            "gates": { "target": "improved" },
+        })],
+    }
+}
+
+#[test]
+fn a_factory_release_records_its_promotion_and_no_unmeasured_number() {
+    let f = fixture("factory");
+    let mut manifest = adapter(
+        &f,
+        "factory-lora",
+        UsagePolicy::Redistributable.terms("open"),
+        Distribution::Restricted,
+    );
+    manifest.training = None;
+    manifest.gate = ReleaseGate::Factory {
+        report: Box::new(factory_promotion()),
+    };
+    let stored = f.store.put(&manifest).unwrap();
+    assert_eq!(stored.manifest, manifest, "everything recorded reads back");
+    assert_eq!(stored.manifest.gate.factory(), Some(&factory_promotion()));
+    assert!(stored.manifest.gate.llm().is_none());
+
+    let bytes = serde_json::to_value(&stored.manifest).unwrap();
+    assert!(
+        bytes.get("training").is_none(),
+        "a run's release states no training summary it did not measure: {bytes}"
+    );
+    let written = bytes.to_string();
+    for absent in ["\"steps\"", "\"records\"", "\"difference\""] {
+        assert!(
+            !written.contains(absent),
+            "{absent} was not measured and is absent: {written}"
+        );
+    }
 }
 
 #[test]

@@ -114,6 +114,24 @@ Built:
   absent, and a protected evaluation's trials stay the examiner's
   (`splinter-factory/it` `candidate_costs`). Pricing device-seconds is the
   host's.
+- **Factory releases in the release store (SPL-013).** `splinter release
+  admit RUN --alias ALIAS` (`splinter_pipelines::release::admit`) keeps a
+  run's promoted adapter as an artifact and stores a `splinter-release-v5`
+  manifest whose gate is `ReleaseGate::Factory` (the run's promotion as
+  `release.json` records it: run, stage, pinned record digest, method,
+  trainer, seed, parameters, dataset stage, product and sources, every
+  evaluation entry as written) and whose `training` is absent: a factory
+  run states no `TrainingSummary`, so nothing it did not measure becomes a
+  number. The alias moves by compare-and-set, so `rollback` and the served
+  manifest cover it; admitting again stores nothing new. A run trained on a
+  withdrawn session or grant is refused; one admitted earlier is flagged by
+  `release list`, found by `withdraw affected` and not continued
+  (`splinter-pipelines/it` `factory_release`). Stored-state contract: v4
+  manifests are read as written (their shape is v5's with a training
+  summary and no factory gate, which the reader checks) and verify against
+  their id; only v5 is written (`splinter-orchestrator/it` `releases`). A
+  full candidate (a checkpoint directory) is refused: the store keeps one
+  file per release.
 - **Manual page.** `docs/concepts/customer-data.md`: availability, limits,
   deletion behaviour and the statement that nothing is unlearned.
 
@@ -171,8 +189,11 @@ Decisions taken here:
   every dataset that names it, or the dataset itself is deleted. Until then
   the guarantee is exclusion from what is built and trained next.
 - The factory's `model.train` and `champion:RUN` are not held to `Held`: a
-  run has no state root (above), and a run's release is not in the release
-  store.
+  run has no state root (above). A run's release in the release store is
+  (`release admit`), but a recipe naming `champion:RUN` reads the run, not
+  the store.
+- A full candidate's release cannot be admitted to the release store, which
+  keeps one file per release; it leaves the run by export or publication.
 - A recipe for each bench suite (protected plans on `exam.<suite>` with
   `require_signed: true`) belongs to the recipe repository that holds the
   operators; no suite has a sealed exam or a met criterion yet (bench's

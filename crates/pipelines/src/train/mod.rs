@@ -700,7 +700,9 @@ fn draw_replay(
     // Each release's training records, oldest release first.
     let mut earlier = Vec::new();
     for release in lineage.iter().rev() {
-        if release.manifest.training.regime != Regime::Sft {
+        // A release with no training summary (a factory run's) names no
+        // dataset of this state root to replay.
+        if release.manifest.training.as_ref().map(|t| t.regime) != Some(Regime::Sft) {
             continue;
         }
         let datasets = release.manifest.datasets.clone();

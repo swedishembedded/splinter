@@ -33,6 +33,9 @@ pub struct ReleaseLine {
     pub artifact_digest: Digest,
     /// The aliases pointing at it.
     pub aliases: Vec<String>,
+    /// The learning-factory run's release it was admitted from
+    /// (`RUN#STAGE`); `None` for a release one of Splinter's gates decided.
+    pub run: Option<String>,
     /// It was trained on data withdrawn since, or continues a release that
     /// was: it still holds what it learned from it, and training does not
     /// continue it.
@@ -61,6 +64,11 @@ pub fn list(ctx: &Context) -> Result<ReleaseList, OrchestratorError> {
                 .filter(|(_, target)| **target == id)
                 .map(|(name, _)| name.clone())
                 .collect(),
+            run: release
+                .manifest
+                .gate
+                .factory()
+                .map(|f| format!("{}#{}", f.run, f.stage)),
             created_at: release.manifest.created_at,
             candidate: release.manifest.candidate,
             parent: release.manifest.parent,

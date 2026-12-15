@@ -245,12 +245,21 @@ impl<'c> Held<'c> {
             releases.push(source.release.clone());
             datasets.extend(source.datasets.iter().cloned());
         }
-        let mut held = false;
+        // A factory run's release names its dataset by the run's product: the
+        // session files it read, and the terms they came under.
+        let mut held = manifest.gate.factory().is_some_and(|run| {
+            self.withdrawals.covers_terms(&manifest.terms)
+                || run
+                    .dataset
+                    .sources
+                    .iter()
+                    .any(|sha| self.withdrawals.covers_session(sha, &manifest.terms))
+        });
         for dataset in &datasets {
-            if self.dataset(dataset)? {
-                held = true;
+            if held {
                 break;
             }
+            held = self.dataset(dataset)?;
         }
         if !held {
             for release in &releases {

@@ -197,7 +197,7 @@ fn write_release(ctx: &Context, candidate: &Candidate) -> ReleaseId {
         datasets: candidate.datasets.clone(),
         replay: candidate.replay.clone(),
         rehearsal: candidate.rehearsal.clone(),
-        training: TrainingSummary {
+        training: Some(TrainingSummary {
             from: candidate.from.clone(),
             steps: candidate.steps,
             rank: candidate.rank,
@@ -209,7 +209,7 @@ fn write_release(ctx: &Context, candidate: &Candidate) -> ReleaseId {
             curve: candidate.curve.clone(),
             record: serde_json::json!({ "trainer": "fake" }),
             terms: None,
-        },
+        }),
         gate: ReleaseGate::Llm {
             report: Box::new(GateReport::new(
                 GateConfig::default(),

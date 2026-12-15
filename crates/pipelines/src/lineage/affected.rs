@@ -9,8 +9,9 @@
 //! What was made from the data one grant, session file or source covers.
 //!
 //! The roots are what was taken in under the name: every stored source it
-//! covers (by id, or by the grant its terms state) and every experience
-//! whose intake statement it covers. From them the lineage graph is walked
+//! covers (by id, or by the grant its terms state), every experience whose
+//! intake statement it covers, and every release a learning-factory run made
+//! whose dataset read a session file it covers (or came under its grant). From them the lineage graph is walked
 //! down, and every dataset, candidate and release reached is reported. The
 //! answer is derived from the stores on every call, like the rest of
 //! lineage, so it holds for datasets made before any withdrawal as well as
@@ -95,6 +96,23 @@ fn affected_in(
         });
         if taken {
             roots.push(id.as_str().to_string());
+        }
+    }
+    let releases = ctx.releases();
+    for id in releases.list()? {
+        let manifest = releases.get(&id)?.manifest;
+        let Some(run) = manifest.gate.factory() else {
+            continue;
+        };
+        if named.iter().any(|n| {
+            n.covers_terms(&manifest.terms)
+                || run
+                    .dataset
+                    .sources
+                    .iter()
+                    .any(|sha| n.covers_session(sha, &manifest.terms))
+        }) {
+            roots.push(id.0.as_str().to_string());
         }
     }
 

@@ -11,7 +11,8 @@ stages measure each candidate, and its `promotion` stage records every decision 
 candidate met and, with `promote: true`, promotes the best candidate that meets them all. The
 decision is the run's release product (`release.json`, with the champion's adapter, or a full
 candidate's checkpoint, copied beside it); a later recipe trains from it by naming `champion:RUN`
-([learning factory](learning-factory.md)). It is not written to the release store below. A release
+([learning factory](learning-factory.md)). It enters the release store below only when it is admitted
+([below](#admit-a-runs-release)). A release
 that promoted a candidate names what trained it in `trained_from`: the candidate's training stage,
 the dataset stage it read and that dataset's product digest, so `splinter_sdk::query::release` (and
 the workbench's models view) leads from the release to the dataset's records, and
@@ -31,6 +32,7 @@ and `rollback` work on that store. The checks themselves are in the
 splinter report runs/knowledge   # a factory run's evaluations and its release decision
 splinter release list            # the release store: every release with its parent and aliases
 splinter release list --lineage  # each release with what it came from, as lineage --up walks it
+splinter release admit runs/knowledge --alias default   # a run's release into the store (below)
 splinter rollback default        # move an alias back (below)
 splinter release export default --out exports/default   # a directory plain brain serves
 splinter release merge default --out merged/default     # folded into its base by brain
@@ -67,6 +69,29 @@ digest is the release id. An alias is a pointer in the same database that moves 
 from the champion the gate measured against; `<state>/serving/<name>.json` is the manifest a
 server follows for it, rewritten whenever it moves. `release
 list` shows every release with its parent and aliases.
+
+## Admit a run's release
+
+`splinter release admit RUN --alias ALIAS` (or `RUN#STAGE`) takes a factory run's release of a promoted
+adapter into the release store: the adapter is kept under its digest, the manifest's gate is the run's
+promotion (`kind: factory`: the run, the release stage, the digest `champion:RUN` pins, the promoted
+candidate's method, trainer, seed and parameters, the dataset stage with its product and what it was
+built from, and the run's record of every evaluation of the candidate as written), and the alias moves
+to it from the release it pointed at, so `rollback` moves back along it and a server following the alias
+swaps onto it. A run measures only what its recipe asked for, so the manifest states no training
+summary: a step count, record count or difference the run did not measure is absent, never `0`. The
+release is restricted unless `--unrestricted` is given and its dataset's terms allow every use. The
+release is named by the run's record, so admitting the same release again stores nothing new (it moves
+the alias only when a process that admitted it died before it did). A run whose dataset read a
+withdrawn session file, or came under a withdrawn grant, is refused; a release admitted before the
+withdrawal is flagged by `release list` and listed by `withdraw affected`, like any other. A full
+candidate's checkpoint is a directory of files and a release in the store is one file, so a run that
+promoted a full candidate is refused here and leaves the run by `release export` or `publish model`.
+`release list` names the run each admitted release came from. `splinter_sdk::release::admit::admit`
+takes the same request (`AdmitRequest { run, alias, distribution }`).
+
+Manifests are written as `splinter-release-v5`; a `splinter-release-v4` manifest (written before a run's
+release could be stored) is still read as it was written and verifies against its id.
 
 ## Roll back
 

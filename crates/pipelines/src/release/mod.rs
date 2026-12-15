@@ -9,7 +9,8 @@
 //! The releases: what the gates that absorb, consolidation and predictive
 //! release share, `release list`, and `rollback`.
 //!
-//! A factory run releases through its `promotion` stage. What lives here is
+//! A factory run releases through its `promotion` stage, and its release
+//! enters the store through [`admit`]. What lives here is
 //! what the other gates grade an arm with: the candidate and its champion
 //! graded closed-book on the same suites ([`probe`]), the anchor suite
 //! ([`anchor`]), without the tasks the candidate was trained on
@@ -29,6 +30,7 @@
 //! `brain serve --adapter-manifest` follows is rewritten to name what the
 //! alias points at ([`splinter_orchestrator::releases::ReleaseStore::publish_manifest`]).
 
+pub mod admit;
 pub(crate) mod agentic;
 pub mod anchor;
 pub mod continual;
@@ -109,7 +111,7 @@ pub(crate) fn manifest(
         datasets: candidate.datasets.clone(),
         replay: candidate.replay.clone(),
         rehearsal: candidate.rehearsal.clone(),
-        training: TrainingSummary {
+        training: Some(TrainingSummary {
             from: candidate.from.clone(),
             steps: candidate.steps,
             rank: candidate.rank,
@@ -121,7 +123,7 @@ pub(crate) fn manifest(
             curve: candidate.curve.clone(),
             record,
             terms: candidate.terms.clone(),
-        },
+        }),
         gate,
         metrics: None,
         terms,

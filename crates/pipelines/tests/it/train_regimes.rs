@@ -103,7 +103,10 @@ fn a_preference_dataset_trains_by_dpo_from_the_champion_and_is_released_like_any
     );
 
     let release = ctx.releases().get(&release_of(&ctx, &candidate)).unwrap();
-    assert_eq!(release.manifest.training.regime, Regime::Dpo);
+    assert_eq!(
+        release.manifest.training.as_ref().unwrap().regime,
+        Regime::Dpo
+    );
     assert_eq!(release.manifest.parent, Some(champion.clone()));
 
     // The next supervised candidate replays its lineage's chat records:

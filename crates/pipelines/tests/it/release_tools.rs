@@ -153,7 +153,7 @@ pub(crate) fn release_with(
         datasets: vec![splinter_core::dataset::DatasetId(dataset)],
         replay: None,
         rehearsal: None,
-        training: TrainingSummary {
+        training: Some(TrainingSummary {
             from: "local:base".into(),
             steps: 1,
             rank: 4,
@@ -165,7 +165,7 @@ pub(crate) fn release_with(
             curve: None,
             record,
             terms: Some(terms.clone()),
-        },
+        }),
         gate: ReleaseGate::Llm {
             report: Box::new(GateReport::new(
                 GateConfig::default(),
@@ -540,7 +540,18 @@ fn a_merge_goes_through_the_trainer_and_is_related_to_its_release() {
 /// `lora`, an adapter of the base `Qwen/Qwen3-0.6B` trained on the dataset
 /// stage `sft` under `terms`, as the factory writes them.
 pub(crate) fn run_release(dir: &Path, terms: &Terms, promoted: bool) -> String {
-    let adapter = b"weights of lora";
+    run_release_from(dir, terms, promoted, b"weights of lora", &[])
+}
+
+/// [`run_release`] with the adapter `adapter` and the dataset built from
+/// `sources` (the session files a `dataset.sessions` stage read).
+pub(crate) fn run_release_from(
+    dir: &Path,
+    terms: &Terms,
+    promoted: bool,
+    adapter: &[u8],
+    sources: &[Digest],
+) -> String {
     let digest = Digest::sha256_of(adapter);
     std::fs::create_dir_all(dir.join("release/champion")).unwrap();
     std::fs::write(dir.join("release/champion/adapter.safetensors"), adapter).unwrap();
@@ -587,10 +598,11 @@ pub(crate) fn run_release(dir: &Path, terms: &Terms, promoted: bool) -> String {
     let dataset = json!({
         "schema": "splinter.dataset/1", "name": "sft", "objective": "sft",
         "projection": "native-sft", "admission": "verified-success", "target": "brain:Qwen/Qwen3-0.6B",
-        "sources": [], "train": file, "validation": file, "accepted": file, "excluded": file,
+        "sources": sources, "train": file, "validation": file, "accepted": file, "excluded": file,
         "supervision": file, "waterfall": [], "exclusions": {}, "terms": terms,
     });
     std::fs::write(dir.join("sft/dataset.json"), dataset.to_string()).unwrap();
+    std::fs::write(dir.join("sft/train.jsonl"), "{\"messages\": []}\n").unwrap();
     dir.display().to_string()
 }
 

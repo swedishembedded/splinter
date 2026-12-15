@@ -349,6 +349,22 @@ fn merge(
     trainer: &dyn Trainer,
 ) -> Result<Option<Made>, OrchestratorError> {
     let adapter = job.champion.adapter()?;
+    // The merged checkpoint holds what the champion was trained on, which
+    // only a release Splinter's own trainers summarized states.
+    let records = job
+        .champion
+        .manifest
+        .training
+        .as_ref()
+        .map(|t| t.records)
+        .ok_or_else(|| {
+            OrchestratorError::Refused(format!(
+                "release {} records no training summary (a learning-factory run made it), so \
+                 the records its merge would hold are not known; consolidate a release this \
+                 state root trained",
+                job.champion.id
+            ))
+        })?;
     if job.champion.base_release() != job.from.base_release {
         return Err(OrchestratorError::Refused(format!(
             "release {} sits on another base than the one named: its adapter cannot be folded \
@@ -380,7 +396,7 @@ fn merge(
         datasets: Vec::new(),
         rehearsal: None,
         steps: 0,
-        records: job.champion.manifest.training.records,
+        records,
         work,
     }))
 }
@@ -490,7 +506,7 @@ fn publish(
         datasets,
         replay: None,
         rehearsal: made.rehearsal.clone(),
-        training: TrainingSummary {
+        training: Some(TrainingSummary {
             from: arm_on(ctx.config(), &job.from.base, None).to_string(),
             steps: made.steps,
             rank: 0,
@@ -508,7 +524,7 @@ fn publish(
                 "replayed_records": report.replayed_records,
             }),
             terms: Some(terms.clone()),
-        },
+        }),
         gate: ReleaseGate::Claims {
             report: Box::new(gate),
         },

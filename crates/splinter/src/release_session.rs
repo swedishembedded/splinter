@@ -7,20 +7,22 @@
 // local models, you can procure our services by sending an email to
 // info@swedishembedded.com.
 
-//! `rollback`, `release export` (an adapter directory, or a GGUF with
-//! `--gguf`) and `release merge`: argument handling, approval and output
-//! only; the work is `splinter_sdk::release`'s.
+//! `rollback`, `release admit`, `release export` (an adapter directory, or a
+//! GGUF with `--gguf`) and `release merge`: argument handling, approval and
+//! output only; the work is `splinter_sdk::release`'s.
 
 use std::io::{BufRead, IsTerminal, Write};
 use std::path::Path;
 
 use serde_json::json;
+use splinter_sdk::release::admit::{AdmitRequest, Admitted};
 use splinter_sdk::release::gguf::GgufRelease;
 use splinter_sdk::release::merge::Merged;
 use splinter_sdk::release::standalone::StandaloneExport;
 use splinter_sdk::release::{self, RollbackRequest, RolledBack};
 use splinter_sdk::runs::record;
 use splinter_sdk::train::Trainer;
+use splinter_sdk::vocabulary::terms::Distribution;
 use splinter_sdk::{Context, Error};
 
 use crate::exit::Exit;
@@ -80,6 +82,32 @@ pub fn rollback(
     Ok(Exit::Ok)
 }
 
+/// `release admit RUN --alias ALIAS [--unrestricted]`, recorded as a run.
+pub fn admit(
+    ctx: &Context,
+    format: Format,
+    run: String,
+    alias: String,
+    unrestricted: bool,
+) -> Result<(), Error> {
+    let request = AdmitRequest {
+        run,
+        alias,
+        distribution: if unrestricted {
+            Distribution::Unrestricted
+        } else {
+            Distribution::Restricted
+        },
+    };
+    let arguments = json!({ "run": request.run, "alias": request.alias,
+                            "unrestricted": unrestricted });
+    let admitted = record(ctx, "release admit", &arguments, |_| {
+        release::admit::admit(ctx, &request)
+    })?;
+    emit(format, &admitted);
+    Ok(())
+}
+
 /// `release merge RELEASE --out DIR`, through the trainer the session has.
 pub fn merge(
     ctx: &Context,
@@ -137,6 +165,24 @@ impl Report for StandaloneExport {
             self.out.display(),
             self.model.describe(),
             self.serve
+        )
+    }
+}
+
+impl Report for Admitted {
+    fn human(&self) -> String {
+        let was = self
+            .from
+            .as_ref()
+            .map_or_else(|| "nowhere".to_owned(), ToString::to_string);
+        let how = if self.stored {
+            "stored as"
+        } else {
+            "already stored as"
+        };
+        format!(
+            "{} (candidate {}) {how} release {}; {} points at it (was {was})\n",
+            self.run, self.candidate, self.release, self.alias
         )
     }
 }

@@ -319,14 +319,19 @@ impl Report for ReleaseList {
                 } else {
                     ""
                 };
+                let run = r
+                    .run
+                    .as_ref()
+                    .map_or_else(String::new, |run| format!("  from run {run}"));
                 format!(
-                    "{}  {}  {}  parent {}{}{}\n",
+                    "{}  {}  {}  parent {}{}{}{}\n",
                     r.id,
                     r.created_at,
                     r.candidate,
                     r.parent
                         .as_ref()
                         .map_or("none".to_string(), ToString::to_string),
+                    run,
                     aliases,
                     withdrawn
                 )

@@ -17,6 +17,11 @@
 //! or a full checkpoint whose format brain owns. Splinter keeps either as an
 //! immutable content-addressed file and records its digest; it never reads
 //! the file.
+//!
+//! A release is decided by one of Splinter's gates, or by a learning-factory
+//! run's `promotion` stage ([`ReleaseGate::Factory`]). A run measures what its
+//! recipe asked for and nothing else, so its release carries the run's own
+//! record and no [`TrainingSummary`]: what the run did not measure is absent.
 
 use std::collections::BTreeMap;
 
@@ -37,7 +42,12 @@ use splinter_eval::timeline_metrics::CalibrationBasis;
 use crate::generation::GenerationMark;
 
 /// The `format` every manifest is written with.
-pub const RELEASE_FORMAT: &str = "splinter-release-v4";
+pub const RELEASE_FORMAT: &str = "splinter-release-v5";
+
+/// The format of manifests written before a learning-factory run's release
+/// could be stored: every one records a training summary, and no factory
+/// gate. Read, never written.
+pub const MANIFEST_V4: &str = "splinter-release-v4";
 
 /// The format of manifests that recorded terms but assumed every release an
 /// adapter. Read, never written.
@@ -147,6 +157,55 @@ pub enum ReleaseGate {
         /// The report, boxed so the variants stay small.
         report: Box<PredictiveReport>,
     },
+    /// The promotion a learning-factory run's `promotion` stage decided.
+    Factory {
+        /// The run's record of it, boxed so the variants stay small.
+        report: Box<FactoryPromotion>,
+    },
+}
+
+/// What a learning-factory run's `promotion` stage decided about the
+/// candidate it promoted, as the run recorded it (`release.json`). Nothing
+/// here is computed by the release store: an evaluation keeps the fields the
+/// run wrote, so a number the run did not measure stays absent.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FactoryPromotion {
+    /// The run's directory, as it was named when the release was stored.
+    pub run: String,
+    /// The release stage that promoted it.
+    pub stage: String,
+    /// The digest of the stage's record and the champion's weights: what
+    /// `champion:RUN` pins.
+    pub record: Digest,
+    /// The promoted candidate: its training stage in the run.
+    pub candidate: String,
+    /// The training method.
+    pub method: String,
+    /// The trainer and its version.
+    pub trainer: String,
+    /// The training seed.
+    pub seed: u64,
+    /// The parameters as the trainer accepted them.
+    pub params: serde_json::Value,
+    /// The dataset the candidate was trained on.
+    pub dataset: FactoryDataset,
+    /// The record's entry for every evaluation of the promoted candidate,
+    /// as written.
+    pub evaluations: Vec<serde_json::Value>,
+}
+
+/// The dataset product a factory candidate was trained on.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FactoryDataset {
+    /// Its dataset stage in the run.
+    pub stage: String,
+    /// The product digest the release stage recorded for it.
+    pub product: String,
+    /// What it was built from: the rollout products, or the digest of every
+    /// session file a `dataset.sessions` stage read.
+    pub sources: Vec<Digest>,
 }
 
 impl ReleaseGate {
@@ -156,7 +215,7 @@ impl ReleaseGate {
     pub fn llm(&self) -> Option<&GateReport> {
         match self {
             Self::Llm { report, .. } => Some(report.as_ref()),
-            Self::Predictive { .. } | Self::Claims { .. } => None,
+            Self::Predictive { .. } | Self::Claims { .. } | Self::Factory { .. } => None,
         }
     }
 
@@ -166,7 +225,7 @@ impl ReleaseGate {
     pub fn promotion(&self) -> Option<&Promotion> {
         match self {
             Self::Llm { promotion, .. } => promotion.as_deref(),
-            Self::Predictive { .. } | Self::Claims { .. } => None,
+            Self::Predictive { .. } | Self::Claims { .. } | Self::Factory { .. } => None,
         }
     }
 
@@ -175,7 +234,7 @@ impl ReleaseGate {
     pub fn claims(&self) -> Option<&ClaimGate> {
         match self {
             Self::Claims { report } => Some(report.as_ref()),
-            Self::Llm { .. } | Self::Predictive { .. } => None,
+            Self::Llm { .. } | Self::Predictive { .. } | Self::Factory { .. } => None,
         }
     }
 
@@ -185,7 +244,16 @@ impl ReleaseGate {
     pub fn predictive(&self) -> Option<&PredictiveReport> {
         match self {
             Self::Predictive { report } => Some(report.as_ref()),
-            Self::Llm { .. } | Self::Claims { .. } => None,
+            Self::Llm { .. } | Self::Claims { .. } | Self::Factory { .. } => None,
+        }
+    }
+
+    /// The factory run's promotion, when a run's release stage decided it.
+    #[must_use]
+    pub fn factory(&self) -> Option<&FactoryPromotion> {
+        match self {
+            Self::Factory { report } => Some(report.as_ref()),
+            Self::Llm { .. } | Self::Claims { .. } | Self::Predictive { .. } => None,
         }
     }
 }
@@ -253,8 +321,8 @@ impl Provenance {
 /// What a release is and why it was released.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ReleaseManifest {
-    /// [`RELEASE_FORMAT`] for a release written now; [`MANIFEST_V3`] or
-    /// [`MANIFEST_V2`] for one read from an older manifest.
+    /// [`RELEASE_FORMAT`] for a release written now; [`MANIFEST_V4`],
+    /// [`MANIFEST_V3`] or [`MANIFEST_V2`] for one read from an older manifest.
     pub format: String,
     /// The file it is.
     pub artifact: ReleasedArtifact,
@@ -271,8 +339,11 @@ pub struct ReleaseManifest {
     /// were, and for a release recorded before rehearsal was.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rehearsal: Option<RehearsalSample>,
-    /// How it was trained.
-    pub training: TrainingSummary,
+    /// How it was trained, as Splinter's own trainers summarize it; `None`
+    /// for a release a factory run made, whose gate holds the run's record
+    /// of its training.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub training: Option<TrainingSummary>,
     /// The gate it passed, with every number.
     pub gate: ReleaseGate,
     /// The metrics it was released on, by name with their intervals, when the
@@ -341,6 +412,9 @@ pub(crate) struct ManifestV2 {
 pub(crate) enum ManifestDocument {
     V2(ManifestV2),
     V3(ManifestV3),
+    /// A v4 manifest: the current shape, with a training summary and no
+    /// factory gate, which the reader checks.
+    V4(ReleaseManifest),
     Current(ReleaseManifest),
 }
 
@@ -358,11 +432,29 @@ impl<'de> Deserialize<'de> for ManifestDocument {
             Some(MANIFEST_V3) => serde_json::from_value(value)
                 .map(Self::V3)
                 .map_err(D::Error::custom),
+            Some(MANIFEST_V4) => {
+                let manifest: ReleaseManifest =
+                    serde_json::from_value(value).map_err(D::Error::custom)?;
+                if manifest.training.is_none() || manifest.gate.factory().is_some() {
+                    return Err(D::Error::custom(format!(
+                        "a {MANIFEST_V4} manifest records its training and no factory gate; \
+                         candidate {} records {}",
+                        manifest.candidate,
+                        if manifest.training.is_none() {
+                            "no training"
+                        } else {
+                            "a factory gate"
+                        }
+                    )));
+                }
+                Ok(Self::V4(manifest))
+            }
             Some(RELEASE_FORMAT) => serde_json::from_value(value)
                 .map(Self::Current)
                 .map_err(D::Error::custom),
             other => Err(D::Error::custom(format!(
-                "release format {other:?} is none of {RELEASE_FORMAT}, {MANIFEST_V3}, {MANIFEST_V2}"
+                "release format {other:?} is none of {RELEASE_FORMAT}, {MANIFEST_V4}, \
+                 {MANIFEST_V3}, {MANIFEST_V2}"
             ))),
         }
     }
@@ -383,7 +475,7 @@ impl ManifestV3 {
             datasets: self.datasets,
             replay: self.replay,
             rehearsal: None,
-            training: self.training,
+            training: Some(self.training),
             gate: ReleaseGate::Llm {
                 report: Box::new(self.gate),
                 promotion: None,
@@ -402,10 +494,10 @@ impl ManifestDocument {
     /// The manifest, converted to the current shape. An older release keeps
     /// its format string, so it stays recognisable as read from an older
     /// manifest; one from before terms were recorded has unknown terms and
-    /// is restricted.
+    /// is restricted. A v4 manifest is already the current shape.
     pub(crate) fn into_manifest(self) -> ReleaseManifest {
         match self {
-            Self::Current(manifest) => manifest,
+            Self::Current(manifest) | Self::V4(manifest) => manifest,
             Self::V3(old) => old.into_manifest(),
             Self::V2(old) => ManifestV3 {
                 format: old.format,

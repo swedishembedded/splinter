@@ -12,7 +12,7 @@
 //! verified against the record), the
 //! promoted candidate's own record (what brain reported it was trained on,
 //! the method and parameters), every candidate's evaluation as the release
-//! judged it, and the terms of the dataset the candidate was trained on.
+//! judged it, and the dataset product the candidate was trained on.
 //! A release that promoted nothing has no model of its own and is refused.
 
 use std::path::{Path, PathBuf};
@@ -48,6 +48,9 @@ pub struct PromotedRelease {
     /// The terms of the dataset the candidate was trained on; `None` when
     /// it stated none.
     pub terms: Option<Terms>,
+    /// That dataset's product (its directory is the run's stage the
+    /// release names); `None` when the release records no dataset.
+    pub dataset: Option<DatasetProduct>,
 }
 
 impl PromotedRelease {
@@ -131,10 +134,13 @@ pub fn promoted(
         }
         None => None,
     };
-    let terms = match record["trained_from"]["dataset"].as_str() {
-        Some(dataset) => read_json::<DatasetProduct>(&run.join(dataset).join(DATASET_FILE))?.terms,
+    let dataset = match record["trained_from"]["dataset"].as_str() {
+        Some(dataset) => Some(read_json::<DatasetProduct>(
+            &run.join(dataset).join(DATASET_FILE),
+        )?),
         None => None,
     };
+    let terms = dataset.as_ref().and_then(|d| d.terms.clone());
     Ok(PromotedRelease {
         name: name.to_owned(),
         run,
@@ -144,5 +150,6 @@ pub fn promoted(
         candidate,
         base_digest,
         terms,
+        dataset,
     })
 }

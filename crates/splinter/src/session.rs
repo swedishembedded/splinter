@@ -587,6 +587,11 @@ impl Session {
                     &out,
                 );
             }
+            Command::Release(ReleaseCommand::Admit {
+                run,
+                alias,
+                unrestricted,
+            }) => crate::release_session::admit(ctx, format, run, alias, unrestricted)?,
             Command::Rollback { alias, to, yes } => {
                 return crate::release_session::rollback(ctx, format, alias, to, yes);
             }

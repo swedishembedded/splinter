@@ -239,9 +239,21 @@ impl ModelRelease {
                 release.id
             )));
         };
-        let gate = serde_json::to_value(&m.gate).map_err(|e| refused(e.to_string()))?;
         let mut evaluation = Vec::new();
-        gate_checks(&gate, "", &mut evaluation);
+        let mut training = Vec::new();
+        let mut datasets: Vec<String> = m.datasets.iter().map(|d| format!("- `{}`", d.0)).collect();
+        if let Some(run) = m.gate.factory() {
+            let judged: Vec<&Value> = run.evaluations.iter().collect();
+            evaluation = evaluation_lines(&judged);
+            training = factory_training_lines(&run.method, &run.trainer, run.seed, &run.params);
+            datasets.push(format!(
+                "- the dataset stage `{}` of the run `{}`, product {}",
+                run.dataset.stage, run.run, run.dataset.product
+            ));
+        } else {
+            let gate = serde_json::to_value(&m.gate).map_err(|e| refused(e.to_string()))?;
+            gate_checks(&gate, "", &mut evaluation);
+        }
         if let Some(metrics) = &m.metrics {
             for (name, value) in &metrics.values {
                 evaluation.push(match metrics.intervals.get(name) {
@@ -250,18 +262,18 @@ impl ModelRelease {
                 });
             }
         }
-        let t = &m.training;
-        let mut training = vec![
-            format!("- regime: {:?}", t.regime),
-            format!("- from: {}", t.from),
-            format!("- steps: {}", t.steps),
-            format!("- rank: {}", t.rank),
-            format!("- records: {}", t.records),
-        ];
+        if let Some(t) = &m.training {
+            training.extend([
+                format!("- regime: {:?}", t.regime),
+                format!("- from: {}", t.from),
+                format!("- steps: {}", t.steps),
+                format!("- rank: {}", t.rank),
+                format!("- records: {}", t.records),
+            ]);
+        }
         if let Some(parent) = &m.parent {
             training.push(format!("- continues release `{parent}`"));
         }
-        let mut datasets: Vec<String> = m.datasets.iter().map(|d| format!("- `{}`", d.0)).collect();
         if let Some(replay) = &m.replay {
             datasets.push(format!("- replayed: {} earlier records", replay.records));
         }
@@ -272,7 +284,13 @@ impl ModelRelease {
             parent: m.parent.as_ref().map(ToString::to_string),
             weights: ReleasedWeights::Adapter(AdapterWeights {
                 base_model: base_model.clone(),
-                base: BaseCheckpoint::Generation(release.base_release()),
+                // A factory run's adapter rides on the base it names, not on
+                // this state root's generation.
+                base: if m.gate.factory().is_some() {
+                    BaseCheckpoint::Named(base_model.clone())
+                } else {
+                    BaseCheckpoint::Generation(release.base_release())
+                },
                 base_digest: base_digest.clone(),
                 adapter: release.artifact.clone(),
                 adapter_digest: adapter_digest.clone(),
@@ -347,14 +365,12 @@ impl ModelRelease {
         } else {
             Distribution::Restricted
         };
-        let mut training = vec![
-            format!("- method: {}", candidate.method),
-            format!("- trainer: {}", candidate.trainer),
-            format!("- seed: {}", candidate.seed),
-        ];
-        if let Some(params) = candidate.params.as_object() {
-            training.extend(params.iter().map(|(k, v)| format!("- {k}: {v}")));
-        }
+        let training = factory_training_lines(
+            &candidate.method,
+            &candidate.trainer,
+            candidate.seed,
+            &candidate.params,
+        );
         let trained = &release.record["trained_from"];
         let datasets = vec![format!(
             "- the dataset stage `{}` of the run, product {}",
@@ -372,26 +388,7 @@ impl ModelRelease {
                     .collect()
             })
             .unwrap_or_default();
-        let mut evaluation = Vec::new();
-        for entry in &judged {
-            let difference = entry["difference"]
-                .as_f64()
-                .map_or_else(|| "unmeasured".to_owned(), |d| d.to_string());
-            evaluation.push(format!(
-                "- {} evaluation: {}, difference {difference}",
-                entry["purpose"].as_str().unwrap_or("an"),
-                entry["decision"].as_str().unwrap_or("undecided"),
-            ));
-            if let Some(gates) = entry["gates"].as_object() {
-                for (purpose, state) in gates {
-                    let why = entry["gate_reasons"][purpose].as_str().unwrap_or_default();
-                    evaluation.push(format!(
-                        "- {purpose}: {} ({why})",
-                        state.as_str().unwrap_or("missing")
-                    ));
-                }
-            }
-        }
+        let evaluation = evaluation_lines(&judged);
         let created_at = std::fs::read(
             release
                 .run
@@ -425,6 +422,46 @@ impl ModelRelease {
             id,
         })
     }
+}
+
+/// How a factory candidate was trained, as model-card lines.
+fn factory_training_lines(method: &str, trainer: &str, seed: u64, params: &Value) -> Vec<String> {
+    let mut lines = vec![
+        format!("- method: {method}"),
+        format!("- trainer: {trainer}"),
+        format!("- seed: {seed}"),
+    ];
+    if let Some(params) = params.as_object() {
+        lines.extend(params.iter().map(|(k, v)| format!("- {k}: {v}")));
+    }
+    lines
+}
+
+/// A factory release's evaluations of its promoted candidate (entries of
+/// its `release.json`), as model-card lines; a difference the run did not
+/// measure is said to be unmeasured.
+fn evaluation_lines(judged: &[&Value]) -> Vec<String> {
+    let mut evaluation = Vec::new();
+    for entry in judged {
+        let difference = entry["difference"]
+            .as_f64()
+            .map_or_else(|| "unmeasured".to_owned(), |d| d.to_string());
+        evaluation.push(format!(
+            "- {} evaluation: {}, difference {difference}",
+            entry["purpose"].as_str().unwrap_or("an"),
+            entry["decision"].as_str().unwrap_or("undecided"),
+        ));
+        if let Some(gates) = entry["gates"].as_object() {
+            for (purpose, state) in gates {
+                let why = entry["gate_reasons"][purpose].as_str().unwrap_or_default();
+                evaluation.push(format!(
+                    "- {purpose}: {} ({why})",
+                    state.as_str().unwrap_or("missing")
+                ));
+            }
+        }
+    }
+    evaluation
 }
 
 /// The checks of a gate, as `name: verdict (reason)` lines with what they

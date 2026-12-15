@@ -58,6 +58,26 @@ pub enum ReleaseCommand {
         #[arg(long, value_name = "TIER")]
         gguf: Option<String>,
     },
+    /// Take a learning-factory run's release into the release store: the
+    /// promoted adapter kept under its digest, the run's promotion recorded
+    /// as the release's gate (no number the run did not measure), and ALIAS
+    /// moved to it, so `rollback` moves back along it and a server following
+    /// the alias swaps onto it. Admitting the same release again stores
+    /// nothing new. Refused for a run trained on withdrawn data, and for a
+    /// full candidate (a directory of files; export or publish it instead).
+    Admit {
+        /// The run's release: a run directory (its champion's release), or
+        /// `RUN#STAGE`.
+        #[arg(value_name = "RUN")]
+        run: String,
+        /// The alias moved to it.
+        #[arg(long, required = true, value_name = "ALIAS")]
+        alias: String,
+        /// Release it unrestricted; refused unless the terms of its dataset
+        /// allow every use. Restricted (kept where it was made) by default.
+        #[arg(long)]
+        unrestricted: bool,
+    },
     /// Fold an adapter release into its base through brain's merge job; the
     /// merged checkpoint's weights are checked against the digest brain
     /// reports, and `merged.json` relates it to the release and candidate. A

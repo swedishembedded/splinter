@@ -95,7 +95,7 @@ fn a_release_exported_alone_is_served_by_plain_brain() {
             datasets: vec![splinter_core::dataset::DatasetId(dataset)],
             replay: None,
             rehearsal: None,
-            training: TrainingSummary {
+            training: Some(TrainingSummary {
                 from: "toy/chat".into(),
                 steps: 4,
                 rank: 4,
@@ -107,7 +107,7 @@ fn a_release_exported_alone_is_served_by_plain_brain() {
                 curve: None,
                 record: json!({ "trainer": "brain" }),
                 terms: Some(terms.clone()),
-            },
+            }),
             gate: ReleaseGate::Llm {
                 report: Box::new(GateReport::new(
                     GateConfig::default(),

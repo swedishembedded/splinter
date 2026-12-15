@@ -52,8 +52,8 @@ use splinter_store::StateRoot;
 use crate::error::{io, OrchestratorError};
 use crate::release_manifest::ManifestDocument;
 pub use crate::release_manifest::{
-    ArtifactKind, CertifiedHorizon, Provenance, ReleaseGate, ReleaseManifest, ReleasedArtifact,
-    MANIFEST_V2, MANIFEST_V3, RELEASE_FORMAT,
+    ArtifactKind, CertifiedHorizon, FactoryDataset, FactoryPromotion, Provenance, ReleaseGate,
+    ReleaseManifest, ReleasedArtifact, MANIFEST_V2, MANIFEST_V3, MANIFEST_V4, RELEASE_FORMAT,
 };
 use splinter_core::model_ref::is_alias_name;
 use splinter_core::terms::Distribution;
@@ -92,7 +92,7 @@ pub struct Rejection {
 
 /// A release as stored and verified. A release stored in an older format is
 /// read as the current one with what it never recorded stated as unknown
-/// (see [`MANIFEST_V2`] and [`MANIFEST_V3`]).
+/// (see [`MANIFEST_V2`], [`MANIFEST_V3`] and [`MANIFEST_V4`]).
 #[derive(Clone, Debug, PartialEq)]
 pub struct StoredRelease {
     /// Its id.

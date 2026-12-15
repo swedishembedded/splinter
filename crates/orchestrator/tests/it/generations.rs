@@ -164,7 +164,7 @@ fn manifest(
         datasets: Vec::<DatasetId>::new(),
         replay: None,
         rehearsal: None,
-        training: TrainingSummary {
+        training: Some(TrainingSummary {
             from: "local:base".into(),
             steps: 1,
             rank: 4,
@@ -176,7 +176,7 @@ fn manifest(
             curve: None,
             record: json!({ "trainer": "spec" }),
             terms: None,
-        },
+        }),
         gate: ReleaseGate::Llm {
             report: Box::new(GateReport::new(
                 GateConfig::default(),

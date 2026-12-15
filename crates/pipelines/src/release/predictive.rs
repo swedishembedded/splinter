@@ -240,7 +240,7 @@ pub fn release_predictive(
         datasets: dataset_ids,
         replay: None,
         rehearsal: None,
-        training: TrainingSummary {
+        training: Some(TrainingSummary {
             from: request.training.from.clone(),
             steps: request.training.steps,
             rank: 0,
@@ -252,7 +252,7 @@ pub fn release_predictive(
             curve: None,
             record: request.training.record.clone(),
             terms: combine_stated(datasets.iter().map(AnyDataset::terms)),
-        },
+        }),
         gate: ReleaseGate::Predictive {
             report: Box::new(released.report.clone()),
         },

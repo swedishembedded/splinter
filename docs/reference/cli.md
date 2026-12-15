@@ -299,6 +299,7 @@ Every command takes these.
 - [splinter release](#splinter-release) - The releases and the aliases pointing at them (a factory run's `promotion` stage makes a release)
   - [splinter release list](#splinter-release-list) - List the releases and the aliases pointing at them
   - [splinter release export](#splinter-release-export) - Write a release as a directory plain brain serves without Splinter
+  - [splinter release admit](#splinter-release-admit) - Take a learning-factory run's release into the release store
   - [splinter release merge](#splinter-release-merge) - Fold an adapter release into its base through brain's merge job
 - [splinter rollback](#splinter-rollback) - Point an alias back at an earlier release
 - [splinter eval](#splinter-eval) - Evaluate a factory run's candidates under another plan into a new run (`RUN --plan PLAN --out DIR`)
@@ -3820,6 +3821,7 @@ Subcommands:
 
 - [`list`](#splinter-release-list) - List the releases and the aliases pointing at them
 - [`export`](#splinter-release-export) - Write a release as a directory plain brain serves without Splinter
+- [`admit`](#splinter-release-admit) - Take a learning-factory run's release into the release store
 - [`merge`](#splinter-release-merge) - Fold an adapter release into its base through brain's merge job
 
 #### splinter release list
@@ -3851,6 +3853,23 @@ Options:
 
 - `--out <DIR>` (required): A new or empty directory to write into; one already holding this release's whole export is left as it is, and one holding an interrupted GGUF export of it carries it on.
 - `--gguf <TIER>`: Export a quantized GGUF at this tier (`Q8_0`, `Q4_0`, `Q4_1`, `Q5_0`, `Q5_1`, `Q2_K`, `Q3_K`, `Q4_K`, `Q5_K`, `Q6_K`, `Q8_K`, as brain's export takes them)
+
+#### splinter release admit
+
+Take a learning-factory run's release into the release store: the promoted adapter kept under its digest, the run's promotion recorded as the release's gate (no number the run did not measure), and ALIAS moved to it, so `rollback` moves back along it and a server following the alias swaps onto it. Admitting the same release again stores nothing new. Refused for a run trained on withdrawn data, and for a full candidate (a directory of files; export or publish it instead)
+
+```text
+splinter release admit [OPTIONS] --alias <ALIAS> <RUN>
+```
+
+Arguments:
+
+- `<RUN>` (required): The run's release: a run directory (its champion's release), or `RUN#STAGE`.
+
+Options:
+
+- `--alias <ALIAS>` (required): The alias moved to it.
+- `--unrestricted`: Release it unrestricted; refused unless the terms of its dataset allow every use. Restricted (kept where it was made) by default.
 
 #### splinter release merge
 
