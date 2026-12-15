@@ -135,7 +135,7 @@ fn gate_and_memory_records_survive_import() -> anyhow::Result<()> {
     }
     assert_eq!(
         PASS_THROUGH_RECORDS,
-        ["sven.gate", "sven.memory", "sven.usage"]
+        ["sven.gate", "sven.memory", "sven.usage_record"]
     );
 
     // The same trajectory without records has no records and an origin that

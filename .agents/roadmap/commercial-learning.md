@@ -17,10 +17,11 @@ Built:
   no consent serialize exactly as before, so no stored source changes its id.
   `Terms::permits_at` refuses training once the consent has expired.
 - **Terms on session intake.** The usage record a session's producer files in
-  `extra.sven.usage` (`training: allowed|denied`, `grant_ref`, `scope`,
-  `owner_ref`, `expires_at`, `product_id`, `product_version`, `execution_id`)
-  is read by `splinter_core::session_grant::usage_terms`; an unreadable
-  record, or an allowance with no `grant_ref`, refuses the session. A session
+  `extra.sven.usage_record` (`training: true|false`, `terms` as the grant
+  reference, and optionally `owner_ref`, `scope`, `expires_at`; absent means
+  owner-only and no expiry) is read by
+  `splinter_core::session_grant::usage_terms`; an unreadable record, or an
+  allowance with no `terms`, refuses the session. A session
   with no record is `unknown`. The operator states their own sessions with
   `--usage-policy` on `session add`, `absorb` and `experiences
   ingest-sessions` and `usage_policy` on `dataset.sessions`; a policy only
@@ -55,10 +56,12 @@ Built:
 
 Decisions taken here:
 
-- The record's field values follow the shape agreed for the session trace
-  (`training: allowed|denied`). The reader is defined against that shape and
-  does not depend on sven's types; if the producer lands other names, only
-  `session_grant.rs` changes.
+- The reader follows the record sven writes (`UsageRecord` in sven's
+  harness: `training` as a boolean, `terms` as the grant reference), not its
+  types; its spec is built from sven's own test literal. The earlier draft
+  shape (`extra.sven.usage`, `training: allowed|denied`, `grant_ref`) was never
+  produced, so every real session read as unrecorded and was refused training
+  until the reader followed the producer.
 - A document or repository with no stated policy is an unread licence:
   unknown terms with no consent. As before it stops an unrestricted release
   and not training (a forbidden document is rejected at intake). Making an

@@ -77,7 +77,7 @@ fn mixed_sessions_take_the_most_restrictive_terms_and_a_record_is_never_widened(
         vec![person(1, "Reconcile the ledger"), say(2, "Done.")],
     ))
     .unwrap();
-    denied["extra"]["sven"]["usage"] = json!({"training": "denied"});
+    denied["extra"]["sven"]["usage_record"] = json!({"training": false});
     repo.write("sessions/d.json", &denied.to_string());
     let dir = run(&repo, &recipe(", usage_policy: redistributable"));
     let terms = product_terms(&dir);
@@ -85,7 +85,7 @@ fn mixed_sessions_take_the_most_restrictive_terms_and_a_record_is_never_widened(
 
     let mut allowed = denied.clone();
     allowed["session_id"] = json!("e");
-    allowed["extra"]["sven"]["usage"] = json!({"training": "allowed", "grant_ref": "g-1"});
+    allowed["extra"]["sven"]["usage_record"] = json!({"training": true, "terms": "g-1"});
     repo.write("sessions/d.json", &allowed.to_string());
     let both = run(&repo, &recipe(", usage_policy: research_only"));
     let terms = product_terms(&both);
@@ -127,7 +127,7 @@ fn withdrawn_grants_and_files_are_left_out_and_counted() {
         vec![person(1, "Reconcile the ledger"), say(2, "Done.")],
     ))
     .unwrap();
-    customer["extra"]["sven"]["usage"] = json!({"training": "allowed", "grant_ref": "g-1"});
+    customer["extra"]["sven"]["usage_record"] = json!({"training": true, "terms": "g-1"});
     repo.write("sessions/d.json", &customer.to_string());
     let with = |extra: &str| recipe(&format!(", usage_policy: redistributable{extra}"));
 

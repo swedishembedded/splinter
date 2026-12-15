@@ -56,11 +56,13 @@ A session is stored under the terms it was taken in under, and a model is
 trained only on data whose terms allow it. Nothing is assumed:
 
 - A session whose producer recorded a usage record in the trajectory's `extra`
-  (`extra.sven.usage`: `training` as `allowed` or `denied`, and for an
-  allowance a `grant_ref`, with `scope`, `owner_ref`, `expires_at`,
-  `product_id`, `product_version` and `execution_id`) is taken under that
-  record. A record that cannot be read, or an allowance with no `grant_ref`,
-  refuses the session. The record is kept verbatim in the source's origin.
+  (`extra.sven.usage_record`: `training` as `true` or `false`, and for an
+  allowance `terms`, the reference of the terms that granted it) is taken
+  under that record. A host may add `owner_ref`, `scope` (`shared` or
+  `tenant_only`) and `expires_at`; without them the record covers the owner's
+  own model only and does not expire. A record that cannot be read, or an
+  allowance with no `terms`, refuses the session. The record is kept verbatim
+  in the source's origin.
 - A session with no record is **unknown**: it is stored and can be read, and
   nothing is trained on it. Your own sessions are stated with
   `--usage-policy` (`redistributable`, `research_only`, `noncommercial`,

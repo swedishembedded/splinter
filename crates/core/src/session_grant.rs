@@ -10,24 +10,26 @@
 //! read as terms.
 //!
 //! A host that runs an agent for a customer records, when the execution
-//! happens, whether what was said and done may be learned from:
+//! happens, whether what was said and done may be learned from, and the
+//! reference of the terms that granted it. sven writes it as
+//! `extra.sven.usage_record`:
 //!
 //! ```json
-//! {"sven": {"usage": {
-//!   "training": "allowed",
-//!   "grant_ref": "grant-7", "scope": "tenant_only", "owner_ref": "tenant-a",
-//!   "expires_at": "2027-06-01T00:00:00Z",
-//!   "product_id": "p", "product_version": "1", "execution_id": "e-1"
-//! }}}
+//! {"sven": {"usage_record": {"training": true, "terms": "terms-2026-12"}}}
 //! ```
+//!
+//! `terms` is the grant reference: what a withdrawal names. A host that
+//! knows more may add `owner_ref` (an opaque tenant id), `scope` (`shared`
+//! or `tenant_only`) and `expires_at` (a UTC instant); absent, the record
+//! is unscoped (the owner's own model only) and does not expire.
 //!
 //! No record is no consent: the reader returns nothing and the caller states
 //! the session's terms as unknown. A record is read strictly: a value it does
-//! not define, or an allowance that names no grant (nothing a withdrawal
+//! not define, or an allowance that names no terms (nothing a withdrawal
 //! could name), is refused rather than guessed at, since a misread
-//! allowance would train on data nobody agreed to. The product and
-//! execution fields stay in the record, which the session's origin keeps
-//! verbatim; only what decides use becomes [`Terms`].
+//! allowance would train on data nobody agreed to. Keys the reader does not
+//! know stay in the record, which the session's origin keeps verbatim; only
+//! what decides use becomes [`Terms`].
 
 use atif::Trajectory;
 use serde::Deserialize;
@@ -36,21 +38,15 @@ use crate::consent::{Consent, Scope};
 use crate::terms::{Permission, Terms};
 
 /// Where the record sits under `extra`: `extra.<namespace>.<name>`.
-pub const USAGE_RECORD: &str = "sven.usage";
-
-/// Whether the record lets the execution be trained on.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "snake_case")]
-enum Training {
-    Allowed,
-    Denied,
-}
+pub const USAGE_RECORD: &str = "sven.usage_record";
 
 #[derive(Debug, Deserialize)]
 struct UsageRecord {
-    training: Training,
+    /// Whether the execution may be trained on.
+    training: bool,
+    /// The reference of the terms that granted it.
     #[serde(default)]
-    grant_ref: Option<String>,
+    terms: Option<String>,
     #[serde(default)]
     owner_ref: Option<String>,
     #[serde(default)]
@@ -65,8 +61,8 @@ pub enum UsageRecordError {
     /// The record is not the shape this reader knows.
     #[error("the usage record ({USAGE_RECORD}) is unreadable: {0}")]
     Unreadable(String),
-    /// An allowance with no grant to withdraw it by.
-    #[error("the usage record ({USAGE_RECORD}) allows training but names no grant_ref")]
+    /// An allowance with no terms reference to withdraw it by.
+    #[error("the usage record ({USAGE_RECORD}) allows training but names no terms")]
     NoGrant,
     /// The expiry is not a UTC instant.
     #[error("the usage record ({USAGE_RECORD}): {0}")]
@@ -91,21 +87,21 @@ pub fn unstated_session() -> Terms {
 }
 
 /// The terms the trajectory's usage record states, or `None` when it has
-/// none. Allowed or denied is the training axis; commercial use and
-/// redistribution stay unknown, since a usage record grants neither.
+/// none. `training` is the training axis (`false` forbids it); commercial
+/// use and redistribution stay unknown, since a usage record grants neither.
 pub fn usage_terms(trajectory: &Trajectory) -> Result<Option<Terms>, UsageRecordError> {
     let Some(value) = trajectory
         .extra
         .as_ref()
         .and_then(|extra| extra.get("sven"))
-        .and_then(|sven| sven.get("usage"))
+        .and_then(|sven| sven.get("usage_record"))
     else {
         return Ok(None);
     };
     let record: UsageRecord = serde_json::from_value(value.clone())
         .map_err(|e| UsageRecordError::Unreadable(e.to_string()))?;
-    let grant_ref = record.grant_ref.filter(|g| !g.trim().is_empty());
-    if record.training == Training::Allowed && grant_ref.is_none() {
+    let grant_ref = record.terms.filter(|g| !g.trim().is_empty());
+    if record.training && grant_ref.is_none() {
         return Err(UsageRecordError::NoGrant);
     }
     let consent = Consent {
@@ -121,9 +117,10 @@ pub fn usage_terms(trajectory: &Trajectory) -> Result<Option<Terms>, UsageRecord
         |grant| format!("grant {grant}"),
     );
     let mut terms = Terms::unknown(name);
-    terms.training = match record.training {
-        Training::Allowed => Permission::Allowed,
-        Training::Denied => Permission::Forbidden,
+    terms.training = if record.training {
+        Permission::Allowed
+    } else {
+        Permission::Forbidden
     };
     terms.consent = Some(consent);
     Ok(Some(terms))
@@ -135,24 +132,30 @@ mod tests {
     use crate::terms::Use;
     use serde_json::{json, Value};
 
-    fn session(usage: Option<Value>) -> Trajectory {
+    /// A trajectory whose root `extra` is `extra`, as the producer wrote it.
+    fn session(extra: Option<Value>) -> Trajectory {
         let mut value = json!({
             "schema_version": "ATIF-v1.7",
             "session_id": "s-1",
             "agent": {"name": "sven", "version": "1"},
             "steps": [{"step_id": 1, "source": "user", "message": "hi"}]
         });
-        if let Some(usage) = usage {
-            value["extra"] = json!({"sven": {"usage": usage}});
+        if let Some(extra) = extra {
+            value["extra"] = extra;
         }
         serde_json::from_value(value).expect("a valid trajectory")
     }
 
+    fn recorded(usage: Value) -> Trajectory {
+        session(Some(json!({"sven": {"usage_record": usage}})))
+    }
+
     #[test]
-    fn an_allowing_record_states_training_allowed_under_its_grant_and_nothing_more() {
+    fn the_record_sven_writes_allows_training_under_its_terms_and_nothing_more() {
+        // The literal sven's own harness test asserts its trajectory carries.
         let terms = usage_terms(&session(Some(json!({
-            "training": "allowed", "grant_ref": "g-7", "scope": "shared",
-            "owner_ref": "tenant-a", "product_id": "p", "execution_id": "e-1"
+            "sven": {"usage_record": { "training": true, "terms": "terms-2026-12" }},
+            "harness": {"plan_digest": "sha256:0"}
         }))))
         .unwrap()
         .unwrap();
@@ -160,15 +163,31 @@ mod tests {
         assert!(terms.permits(Use::CommercialUse).is_err());
         assert!(terms.permits(Use::Redistribution).is_err());
         let consent = terms.consent.unwrap();
-        assert_eq!(consent.grant_ref.as_deref(), Some("g-7"));
-        assert_eq!(consent.owner_ref.as_deref(), Some("tenant-a"));
-        assert_eq!(consent.scope, Scope::Shared);
+        assert_eq!(consent.grant_ref.as_deref(), Some("terms-2026-12"));
+        assert_eq!(consent.owner_ref, None);
+        assert_eq!(consent.scope, Scope::TenantOnly, "unscoped is owner-only");
+        assert_eq!(consent.expires_at, None, "no expiry stated, none applies");
     }
 
     #[test]
-    fn no_record_states_nothing_and_a_denial_forbids() {
+    fn a_host_may_scope_the_record_to_an_owner_and_an_expiry() {
+        let terms = usage_terms(&recorded(json!({
+            "training": true, "terms": "g-7", "scope": "shared",
+            "owner_ref": "tenant-a", "expires_at": "2027-06-01T00:00:00Z",
+            "execution_id": "e-1"
+        })))
+        .unwrap()
+        .unwrap();
+        let consent = terms.consent.unwrap();
+        assert_eq!(consent.owner_ref.as_deref(), Some("tenant-a"));
+        assert_eq!(consent.scope, Scope::Shared);
+        assert_eq!(consent.expires_at.as_deref(), Some("2027-06-01T00:00:00Z"));
+    }
+
+    #[test]
+    fn no_record_states_nothing_and_a_refusal_forbids() {
         assert_eq!(usage_terms(&session(None)), Ok(None));
-        let denied = usage_terms(&session(Some(json!({"training": "denied"}))))
+        let denied = usage_terms(&recorded(json!({"training": false})))
             .unwrap()
             .unwrap();
         assert_eq!(denied.training, Permission::Forbidden);
@@ -179,14 +198,16 @@ mod tests {
     fn a_record_that_cannot_be_trusted_is_refused_not_guessed() {
         for bad in [
             json!({"training": "yes"}),
-            json!({"training": "allowed"}),
-            json!({"training": "allowed", "grant_ref": " "}),
-            json!({"training": "allowed", "grant_ref": "g", "scope": "world"}),
-            json!({"training": "allowed", "grant_ref": "g", "expires_at": "soon"}),
-            json!("allowed"),
+            json!({"training": "allowed", "terms": "t"}),
+            json!({"terms": "t"}),
+            json!({"training": true}),
+            json!({"training": true, "terms": " "}),
+            json!({"training": true, "terms": "t", "scope": "world"}),
+            json!({"training": true, "terms": "t", "expires_at": "soon"}),
+            json!(true),
         ] {
             assert!(
-                usage_terms(&session(Some(bad.clone()))).is_err(),
+                usage_terms(&recorded(bad.clone())).is_err(),
                 "{bad} must be refused"
             );
         }

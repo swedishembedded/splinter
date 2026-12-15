@@ -31,7 +31,7 @@ fn session(usage: Option<Value>) -> Value {
         ]
     });
     if let Some(usage) = usage {
-        value["extra"] = json!({"sven": {"usage": usage}});
+        value["extra"] = json!({"sven": {"usage_record": usage}});
     }
     value
 }
@@ -49,7 +49,7 @@ fn capture(
 }
 
 fn allowed() -> Value {
-    json!({"training": "allowed", "grant_ref": "g-7", "scope": "shared", "owner_ref": "t-a",
+    json!({"training": true, "terms": "g-7", "scope": "shared", "owner_ref": "t-a",
            "product_id": "p", "product_version": "2", "execution_id": "e-1"})
 }
 
@@ -76,10 +76,10 @@ fn the_usage_record_decides_and_is_kept_verbatim_in_the_origin() {
         panic!("not a session origin");
     };
     assert_eq!(extra_records.len(), 1);
-    assert_eq!(extra_records[0].path, "sven.usage");
+    assert_eq!(extra_records[0].path, "sven.usage_record");
     assert_eq!(extra_records[0].record["execution_id"], "e-1");
 
-    let denied = capture(&session(Some(json!({"training": "denied"}))), None).unwrap();
+    let denied = capture(&session(Some(json!({"training": false}))), None).unwrap();
     assert_eq!(
         denied.source().terms.as_ref().unwrap().training,
         Permission::Forbidden
@@ -106,7 +106,7 @@ fn an_operator_policy_states_a_session_with_no_record() {
 
 #[test]
 fn a_policy_never_widens_a_record_and_keeps_its_consent() {
-    let denied = json!({"training": "denied"});
+    let denied = json!({"training": false});
     let widened = capture(&session(Some(denied)), Some(UsagePolicy::Redistributable)).unwrap();
     assert_eq!(
         widened.source().terms.as_ref().unwrap().training,
@@ -123,7 +123,7 @@ fn a_policy_never_widens_a_record_and_keeps_its_consent() {
 
 #[test]
 fn an_unreadable_record_refuses_the_session() {
-    let refused = capture(&session(Some(json!({"training": "allowed"}))), None).err();
+    let refused = capture(&session(Some(json!({"training": true}))), None).err();
     assert!(
         matches!(refused, Some(SessionRefusal::Usage(_))),
         "{refused:?}"

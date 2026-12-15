@@ -233,7 +233,7 @@ fn observed_sessions_state_unknown_terms_until_the_operator_or_a_record_says_oth
             json!({"step_id": 2, "source": "agent", "message": "Done."}),
         ],
     );
-    denied["extra"]["sven"]["usage"] = json!({"training": "denied"});
+    denied["extra"]["sven"]["usage_record"] = json!({"training": false});
     let customer = scratch.0.join("customer");
     write(&customer, "c.json", &denied);
     let report = ingest_observed_sessions(&ctx, &[customer], &own).unwrap();
@@ -252,7 +252,7 @@ fn customer(id: &str, grant: &str, text: &str) -> Value {
             json!({"step_id": 2, "source": "agent", "message": "Done."}),
         ],
     );
-    value["extra"]["sven"]["usage"] = json!({"training": "allowed", "grant_ref": grant});
+    value["extra"]["sven"]["usage_record"] = json!({"training": true, "terms": grant});
     value
 }
 
@@ -386,8 +386,8 @@ fn a_dataset_of_sessions_nobody_stated_terms_for_is_refused_for_training_and_all
 
 fn owned(id: &str, owner: &str, scope: &str) -> Value {
     let mut value = customer(id, &format!("g-{id}"), &format!("Task of {id}"));
-    value["extra"]["sven"]["usage"]["owner_ref"] = json!(owner);
-    value["extra"]["sven"]["usage"]["scope"] = json!(scope);
+    value["extra"]["sven"]["usage_record"]["owner_ref"] = json!(owner);
+    value["extra"]["sven"]["usage_record"]["scope"] = json!(scope);
     value
 }
 
