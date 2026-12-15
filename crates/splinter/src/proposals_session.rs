@@ -7,15 +7,17 @@
 // agent tasks for training and evaluation, you can procure our services by
 // sending an email to info@swedishembedded.com.
 
-//! `tasks import`, `tasks proposals`, `tasks admit`, `tasks reject` and
-//! `tasks vary`, and `dataset train`: argument handling and output only; the
+//! `tasks import` (from directories, a run's stage, or by a run that makes
+//! tasks from a repository, documents or sessions), `tasks proposals`,
+//! `tasks admit`, `tasks reject` and `tasks vary`, and `dataset train`:
+//! argument handling and output only; the
 //! work is `splinter_sdk::authoring::proposals`' and
 //! `splinter_sdk::training_form`'s.
 
 use serde::Serialize;
 use splinter_sdk::authoring::proposals::{
-    self, short, Admitted, Decision, ImportSource, Listed, Origin, Proposed, Standing,
-    VariantsPlan, VariantsRequest,
+    self, short, Admitted, Decision, GenerateFrom, GeneratePlan, GenerateRequest, ImportSource,
+    Listed, Origin, Proposed, Standing, VariantsPlan, VariantsRequest,
 };
 use splinter_sdk::authoring::{Launch, Started};
 use splinter_sdk::project::ControllerCommand;
@@ -26,7 +28,16 @@ use crate::exit::Exit;
 use crate::output::{emit, Format, Report};
 
 /// `tasks import`.
-pub fn import(config: &Config, format: Format, args: ImportTasksArgs) -> Result<Exit, Error> {
+pub fn import(
+    splinter: &Splinter,
+    config: &Config,
+    format: Format,
+    controller: Option<&ControllerCommand>,
+    args: ImportTasksArgs,
+) -> Result<Exit, Error> {
+    if let Some(from) = generated(&args) {
+        return import_generated(splinter, config, format, controller, from, args);
+    }
     let source = match (args.run, args.stage) {
         (Some(run), Some(stage)) => ImportSource::Stage {
             run: config.working_dir.join(run),
@@ -42,6 +53,163 @@ pub fn import(config: &Config, format: Format, args: ImportTasksArgs) -> Result<
     let proposed = proposals::import_tasks(&config.working_dir, &source)?;
     emit(format, &proposed);
     Ok(Exit::Ok)
+}
+
+/// Where `args` asks tasks to be made from, when it asks that.
+fn generated(args: &ImportTasksArgs) -> Option<GenerateFrom> {
+    if let Some(path) = &args.from_repository {
+        return Some(GenerateFrom::Repository {
+            path: path.clone(),
+            revision: args.revision.clone(),
+            max_tasks: args.max_tasks,
+        });
+    }
+    if let Some(path) = &args.from_documents {
+        return Some(GenerateFrom::Documents(path.clone()));
+    }
+    args.from_sessions
+        .as_ref()
+        .map(|path| GenerateFrom::Sessions {
+            path: path.clone(),
+            redact: args.redact,
+            usage_policy: args.usage_policy.clone(),
+        })
+}
+
+/// What `tasks import --from-...` printed: the plan, how the run started,
+/// and the tasks proposed once it ended in this process.
+#[derive(Serialize)]
+struct GeneratedReport {
+    plan: GeneratePlan,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    started: Option<Started>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    proposed: Option<Proposed>,
+}
+
+/// `tasks import --from-repository|--from-documents|--from-sessions`.
+fn import_generated(
+    splinter: &Splinter,
+    config: &Config,
+    format: Format,
+    controller: Option<&ControllerCommand>,
+    from: GenerateFrom,
+    args: ImportTasksArgs,
+) -> Result<Exit, Error> {
+    let planned = proposals::plan_generated(
+        config,
+        &GenerateRequest {
+            from,
+            author: args.author,
+            environment: args.environment,
+            seed: args.seed,
+            out: args.out,
+        },
+    )?;
+    if let Some(seed) = planned.plan.seed_drawn {
+        eprintln!("no --seed given, using {seed} (pass --seed {seed} to reproduce)");
+    }
+    let mut report = GeneratedReport {
+        plan: planned.plan.clone(),
+        started: None,
+        proposed: None,
+    };
+    if args.plan {
+        emit(format, &report);
+        return Ok(Exit::Ok);
+    }
+    let jobs = splinter.jobs();
+    let started =
+        proposals::start_generated(config, &planned, launch(&jobs, controller, args.wait)?)?;
+    let exit = finished(&started, &planned.plan.run, &mut report.proposed);
+    report.started = Some(started);
+    emit(format, &report);
+    Ok(exit)
+}
+
+/// Where a run that proposes its tasks is carried out: in this process when
+/// `wait`, else as a detached job of `controller`.
+fn launch<'a>(
+    jobs: &'a splinter_sdk::Jobs<'a>,
+    controller: Option<&'a ControllerCommand>,
+    wait: bool,
+) -> Result<Launch<'a>, Error> {
+    if wait {
+        return Ok(Launch::InProcess);
+    }
+    Ok(Launch::Detached {
+        jobs,
+        controller: controller.ok_or_else(|| {
+            Error::Refused(
+                "this executable cannot name itself, so no controller can be started as a job; \
+                 run with --wait"
+                    .into(),
+            )
+        })?,
+    })
+}
+
+/// The exit of a started run that proposes its tasks, `proposed` set to
+/// what it proposed when it ended in this process.
+fn finished(started: &Started, run: &std::path::Path, proposed: &mut Option<Proposed>) -> Exit {
+    match started {
+        Started::Stopped { .. } => Exit::Failed,
+        Started::Finished { .. } => {
+            *proposed = proposals::proposed_by(run);
+            Exit::Ok
+        }
+        Started::Detached(_) => Exit::Ok,
+    }
+}
+
+impl Report for GeneratedReport {
+    fn human(&self) -> String {
+        let plan = &self.plan;
+        let mut out = format!("tasks made in run {}\n", plan.run.display());
+        for stage in &plan.stages {
+            out.push_str(&format!("  {}\n      {}\n", stage.key, stage.work));
+        }
+        out.push_str(&started_lines(
+            &self.started,
+            &plan.recipe,
+            &plan.run,
+            "tasks",
+        ));
+        if let Some(proposed) = &self.proposed {
+            out.push_str(&proposed.human());
+        }
+        out
+    }
+}
+
+/// How a run that proposes its `what` started, in lines; its recipe when it
+/// did not start.
+fn started_lines(
+    started: &Option<Started>,
+    recipe: &str,
+    run: &std::path::Path,
+    what: &str,
+) -> String {
+    match started {
+        None => {
+            let mut out = "the recipe it runs:\n".to_owned();
+            for line in recipe.lines() {
+                out.push_str(&format!("  {line}\n"));
+            }
+            out
+        }
+        Some(Started::Detached(detached)) => format!(
+            "launched as job {}; its {what} are proposed when it commits \
+             (`splinter project status` follows it, `splinter tasks proposals` lists them)\n",
+            detached.job.spec.as_str(),
+        ),
+        Some(Started::Finished { .. }) => String::new(),
+        Some(Started::Stopped { why, .. }) => format!(
+            "stopped: {why}\n  what is committed stays; `splinter resume {}` continues it and \
+             proposes its {what}\n",
+            run.display()
+        ),
+    }
 }
 
 impl Report for Proposed {
@@ -195,35 +363,9 @@ pub fn vary(
         return Ok(Exit::Ok);
     }
     let jobs = splinter.jobs();
-    let launch = if args.wait {
-        Launch::InProcess
-    } else {
-        Launch::Detached {
-            jobs: &jobs,
-            controller: controller.ok_or_else(|| {
-                Error::Refused(
-                    "this executable cannot name itself, so no controller can be started as a \
-                     job; run with --wait"
-                        .into(),
-                )
-            })?,
-        }
-    };
-    let started = proposals::start_variants(config, &planned, launch)?;
-    let exit = match &started {
-        Started::Stopped { .. } => Exit::Failed,
-        Started::Finished { .. } => {
-            report.proposed = Some(proposals::import_tasks(
-                &config.working_dir,
-                &ImportSource::Stage {
-                    run: planned.plan.run.clone(),
-                    stage: planned.plan.stage.clone(),
-                },
-            )?);
-            Exit::Ok
-        }
-        Started::Detached(_) => Exit::Ok,
-    };
+    let started =
+        proposals::start_variants(config, &planned, launch(&jobs, controller, args.wait)?)?;
+    let exit = finished(&started, &planned.plan.run, &mut report.proposed);
     report.started = Some(started);
     emit(format, &report);
     Ok(exit)
@@ -236,26 +378,12 @@ impl Report for VaryReport {
         for stage in &plan.stages {
             out.push_str(&format!("  {}\n      {}\n", stage.key, stage.work));
         }
-        match &self.started {
-            None => {
-                out.push_str("the recipe it runs:\n");
-                for line in plan.recipe.lines() {
-                    out.push_str(&format!("  {line}\n"));
-                }
-            }
-            Some(Started::Detached(detached)) => out.push_str(&format!(
-                "launched as job {}; once it ends, `splinter tasks import --run {} --stage {}` \
-                 proposes its variants\n",
-                detached.job.spec.as_str(),
-                plan.run.display(),
-                plan.stage
-            )),
-            Some(Started::Finished { .. }) => {}
-            Some(Started::Stopped { why, .. }) => out.push_str(&format!(
-                "stopped: {why}\n  what is committed stays; `splinter resume {}` continues it\n",
-                plan.run.display()
-            )),
-        }
+        out.push_str(&started_lines(
+            &self.started,
+            &plan.recipe,
+            &plan.run,
+            "variants",
+        ));
         if let Some(proposed) = &self.proposed {
             out.push_str(&proposed.human());
         }

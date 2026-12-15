@@ -20,6 +20,7 @@ mod documents_thinking;
 mod factory_cli;
 mod first_run;
 mod harbor_episodes_cli;
+mod import_cli;
 mod jobs_cli;
 mod jobs_distributed_cli;
 mod jobs_slurm_cli;

@@ -66,7 +66,7 @@ pub fn carry_out_served(
     endpoint: Option<Bind>,
     serving: impl FnOnce(&Serving),
 ) -> Result<Result<RunManifest, RunError>, crate::Error> {
-    opened(config, resolved, dir, |factory| {
+    let outcome = opened(config, resolved, dir, |factory| {
         // The run directory is prepared now (its lock written), so the
         // endpoint's record and token join a run.
         let plan = Some(resolved.plan.clone());
@@ -79,7 +79,14 @@ pub fn carry_out_served(
         let _in_progress = crate::interrupt::InProgress::enter();
         let mut factory = factory.with_cancel(crate::interrupt::interrupted);
         Ok(factory.run())
-    })?
+    })?;
+    // A run that asked for its tasks to be proposed proposes them once it
+    // finished; again after a crash between its last commit and now.
+    if let Ok(Ok(_)) = &outcome {
+        splinter_factory::task_proposals::settle(dir)
+            .map_err(|e| crate::Error::Refused(e.to_string()))?;
+    }
+    outcome
 }
 
 /// Prepares the run directory `dir` for `resolved` exactly as

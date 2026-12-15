@@ -19,10 +19,10 @@ use std::process::Command;
 use serde_json::Value;
 
 /// An empty home.
-struct Home(PathBuf);
+pub(crate) struct Home(pub(crate) PathBuf);
 
 impl Home {
-    fn new(name: &str) -> Self {
+    pub(crate) fn new(name: &str) -> Self {
         let home = std::env::temp_dir().join(format!(
             "splinter-authoring-cli-{name}-{}",
             std::process::id()
@@ -34,7 +34,7 @@ impl Home {
 
     /// `splinter args...` in `dir` with this home and nothing else: its exit
     /// code and what it printed on either stream.
-    fn run_in(&self, dir: &Path, args: &[&str]) -> (i32, String) {
+    pub(crate) fn run_in(&self, dir: &Path, args: &[&str]) -> (i32, String) {
         let output = Command::new(env!("CARGO_BIN_EXE_splinter"))
             .args(args)
             .env_clear()
@@ -49,7 +49,7 @@ impl Home {
 
     /// `splinter --json args...` in `dir`: its exit code and its output as
     /// JSON.
-    fn json_in(&self, dir: &Path, args: &[&str]) -> (i32, Value) {
+    pub(crate) fn json_in(&self, dir: &Path, args: &[&str]) -> (i32, Value) {
         let mut all = vec!["--json"];
         all.extend_from_slice(args);
         let output = Command::new(env!("CARGO_BIN_EXE_splinter"))
@@ -116,7 +116,7 @@ fn a_template_is_still_written_by_name() {
 }
 
 /// An empty project in `home`, at `home/project`.
-fn empty_project(home: &Home) -> PathBuf {
+pub(crate) fn empty_project(home: &Home) -> PathBuf {
     let (code, text) = home.run_in(&home.0, &["init", "project"]);
     assert_eq!(code, 0, "{text}");
     home.0.join("project")

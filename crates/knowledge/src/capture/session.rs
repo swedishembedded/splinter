@@ -406,6 +406,23 @@ fn step_parts(step: &TraceStep) -> Vec<PartContent> {
     parts
 }
 
+/// The conversation of `trajectory` as Markdown: each text part a captured
+/// session keeps (what the person and the agent said, the agent's tool calls
+/// and what they returned), under a heading naming its part, in order. What
+/// a model is shown of a session it reads as a document; images carry none.
+#[must_use]
+pub fn conversation_markdown(trajectory: &Trajectory) -> String {
+    let mut out = String::new();
+    for part in trajectory.steps.iter().flat_map(step_parts) {
+        out.push_str(&format!(
+            "## {}\n\n{}\n\n",
+            part.name,
+            String::from_utf8_lossy(&part.bytes).trim_end()
+        ));
+    }
+    out
+}
+
 /// How many image segments the trajectory holds, in messages and results,
 /// subagents included: the parts are text and keep none of them.
 fn dropped_images(trajectory: &Trajectory) -> u32 {

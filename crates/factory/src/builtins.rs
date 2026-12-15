@@ -45,6 +45,7 @@ pub fn registry() -> Registry {
             .with(crate::collection_ops::Anchor)
             .with(crate::run::eval_answers::Paired)
             .with(crate::knowledge_ops::Ingest)
+            .with(crate::session_sections::Sessions)
             .with(crate::knowledge_ops::Admit)
             .with(crate::knowledge_ops::Query)
             .with(crate::task_ops::Generate)

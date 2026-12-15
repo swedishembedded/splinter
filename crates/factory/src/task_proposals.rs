@@ -26,6 +26,13 @@
 //!   ([`crate::authoring`]); [`reject`] records the reason. A proposal is
 //!   decided once it is admitted; a rejected one may still be admitted.
 //!
+//! - [`propose_on_completion`] asks that a run's stage be proposed when the
+//!   run commits: the run keeps the request, and [`settle`], called by
+//!   whatever carries the run out once it finished, proposes the stage and
+//!   keeps what it found beside the request ([`settled`]). Proposing is
+//!   idempotent, so a controller that dies between the run's last commit
+//!   and the proposal is restarted and proposes then.
+//!
 //! The records are the project's append-only `records/task-proposals.jsonl`
 //! (each proposal with its origin) and `records/task-proposal-decisions.jsonl`
 //! (each admission and rejection), beside the copies they name.
@@ -146,7 +153,7 @@ pub enum Keep {
 }
 
 /// A task that was not proposed, and why.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Refused {
     /// The task's file or folder.
     pub path: PathBuf,
@@ -155,7 +162,7 @@ pub struct Refused {
 }
 
 /// What a proposing call found.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Proposed {
     /// The proposals it recorded now.
     pub proposed: Vec<Proposal>,
@@ -282,6 +289,90 @@ pub fn propose_stage(
         .map(|source| (source, origin.clone()))
         .collect();
     propose(project, found, keep)
+}
+
+/// The file of a run that asks for its stage to be proposed once it
+/// commits.
+pub const ON_COMPLETION: &str = "propose-on-completion.json";
+
+/// The file of a run that keeps what [`settle`] proposed.
+pub const SETTLED: &str = "proposed-on-completion.json";
+
+/// The schema of a run's request to be proposed.
+pub const ON_COMPLETION_SCHEMA: &str = "splinter.propose-on-completion/v1";
+
+/// A run's request that its stage be proposed to a project once it commits.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OnCompletion {
+    schema: String,
+    /// The project the tasks are proposed to.
+    project: PathBuf,
+    /// The stage whose product holds them.
+    stage: String,
+}
+
+/// Asks that once the run in `run` (made here when it is not there yet)
+/// commits its stage `stage`, the tasks it holds be proposed to the project
+/// in `project` ([`settle`]).
+///
+/// # Errors
+/// The request cannot be written.
+pub fn propose_on_completion(
+    project: &Path,
+    run: &Path,
+    stage: &str,
+) -> Result<(), AuthoringError> {
+    let request = OnCompletion {
+        schema: ON_COMPLETION_SCHEMA.into(),
+        project: project.to_path_buf(),
+        stage: stage.to_owned(),
+    };
+    std::fs::create_dir_all(run).map_err(|e| io(run, &e))?;
+    write_json(&run.join(ON_COMPLETION), &request)
+}
+
+/// Proposes the stage the run in `run` asked for ([`propose_on_completion`])
+/// once that stage committed, and keeps what was found in the run
+/// ([`settled`]); `None` when the run asked for nothing or the stage has not
+/// committed yet. Settling again proposes nothing twice.
+///
+/// # Errors
+/// The request cannot be read, or the proposals cannot be recorded.
+pub fn settle(run: &Path) -> Result<Option<Proposed>, AuthoringError> {
+    let file = run.join(ON_COMPLETION);
+    let text = match std::fs::read_to_string(&file) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(io(&file, &e)),
+    };
+    let request: OnCompletion = serde_json::from_str(&text).map_err(|e| io(&file, &e))?;
+    if !committed(run, &request.stage) {
+        return Ok(None);
+    }
+    let found = propose_stage(&request.project, run, &request.stage, Keep::Record)?;
+    write_json(&run.join(SETTLED), &found)?;
+    Ok(Some(found))
+}
+
+/// What [`settle`] proposed from the run in `run`, when it did.
+#[must_use]
+pub fn settled(run: &Path) -> Option<Proposed> {
+    let text = std::fs::read_to_string(run.join(SETTLED)).ok()?;
+    serde_json::from_str(&text).ok()
+}
+
+fn io(path: &Path, e: &dyn std::fmt::Display) -> AuthoringError {
+    AuthoringError::Io {
+        path: path.to_path_buf(),
+        message: e.to_string(),
+    }
+}
+
+/// Writes `value` to `path` as JSON, whole or not at all.
+fn write_json(path: &Path, value: &impl Serialize) -> Result<(), AuthoringError> {
+    let text = serde_json::to_vec_pretty(value).map_err(|e| io(path, &e))?;
+    splinter_store::factory::write_atomic(path, &text).map_err(|e| io(path, &e))
 }
 
 /// Whether the stage `stage` of the run in `run` committed its product, as

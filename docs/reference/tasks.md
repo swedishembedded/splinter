@@ -139,6 +139,28 @@ task. A proposal joins no collection: it is a copy under `records/proposals/HEX/
 would pin for the task, recorded with where it came from in `records/task-proposals.jsonl`. The same task proposed twice
 is one proposal; a task that does not compile, or is a task of a collection already, is refused with why.
 
+`tasks import` also makes tasks in one step, from a repository, documents or recorded sessions: it generates a recipe
+whose `tasks` stage makes them, shows the plan (`--plan` prints it with the recipe and runs nothing), and starts the run
+as a detached job (`--wait` carries it out in this process), followed by `splinter project status` like any run. The run
+asks that its `tasks` stage be proposed when it commits: whatever carries it out proposes the stage once the run
+finished, and again after a crash between its last commit and the proposal (proposing is idempotent), keeping what it
+proposed as the run's `proposed-on-completion.json`.
+
+- `--from-repository PATH` seeds faults into the files the repository's own tests cover (`task.mutate`), at the commit
+  `--revision REV` names (default `HEAD`), keeping at most `--max-tasks N`; `--seed N` draws its held-out families
+  (drawn and printed when not given).
+- `--from-documents PATH --author REF` splits the documents into sections (`source.ingest`) and asks the author model
+  for whole tasks from each (`std:prompts/propose-tasks@1.md`); `practice.propose` keeps each that passes its shape
+  checks and does not quote its answer, as a manifest graded by its expected files.
+- `--from-sessions PATH --author REF` reads each recorded sven session as one section (`source.sessions`: `--redact`
+  removes recognised secrets first; a session that carries a host's usage record is always redacted and scrubbed of
+  personal data) and asks the author the same way (`std:prompts/propose-tasks-from-session@1.md`). A session whose
+  terms refuse training is left out with why; one nobody stated terms for is, unless `--usage-policy POLICY` states
+  them (`redistributable` for your own sessions).
+
+The tasks of documents and sessions run in `--environment FILE` (default `environments/default.yaml`) and are of the
+family `documents` or `sessions`; the run is `runs/import-HEX` (named by the recipe) or `--out DIR`.
+
 `tasks proposals` lists the proposals waiting for a decision (`--all` also the decided ones), each with its copy to
 inspect. `tasks admit PROPOSAL` copies one into a collection, never over a task: `--as ID` (or `--as COLLECTION:ID`)
 names it, its proposed id in `collections/tasks.yaml` otherwise; its revision and the collection's new snapshot are
@@ -153,8 +175,8 @@ other instructions and other values (`std:prompts/vary-task@1.md`, or `--prompt 
 stage that keeps each variant that passes its shape checks and does not quote its answer, as a manifest graded by its
 expected files whose reference writes them. The variants keep the task's family and environment (`--environment FILE`
 names another). The plan is shown first (`--plan` stops there); the run (`runs/vary-HEX`, or `--out DIR`) is a detached
-job whose `variants` stage `tasks import --run RUN --stage variants` proposes once it ends, or with `--wait` it is
-carried out in this process and its variants proposed at once.
+job, or with `--wait` it is carried out in this process; either way its `variants` stage is proposed when the run
+commits, as a run of `tasks import --from-...` is.
 
 ```bash
 splinter tasks import ../harbor-tasks
@@ -163,6 +185,9 @@ splinter tasks admit 3f2a9c1b07de --as train/002-sort
 splinter tasks reject 9be1d0c4aa31 --reason "the same as train/001-sort"
 splinter tasks vary train/001-hello --author brain:Qwen/Qwen3-8B --plan
 splinter tasks import --run runs/vary-0123456789ab --stage variants
+splinter tasks import --from-repository ../shop --revision main --plan
+splinter tasks import --from-documents docs --author brain:Qwen/Qwen3-8B
+splinter tasks import --from-sessions sessions --author brain:Qwen/Qwen3-8B --redact --usage-policy redistributable
 ```
 
 ## Task kinds

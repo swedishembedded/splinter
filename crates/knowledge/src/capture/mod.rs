@@ -46,9 +46,9 @@ pub use command::{
 pub use html::{decode_html, html_to_markdown};
 pub use repository::{capture_repository, IGNORED_NAMES};
 pub use session::{
-    capture_session, capture_session_file, capture_session_under, read_session, redact_session,
-    session_terms, RedactedSession, Secrets, SessionRefusal, DEFAULT_MAX_SESSION_BYTES,
-    PASS_THROUGH_RECORDS,
+    capture_session, capture_session_file, capture_session_under, conversation_markdown,
+    read_session, redact_session, session_terms, RedactedSession, Secrets, SessionRefusal,
+    DEFAULT_MAX_SESSION_BYTES, PASS_THROUGH_RECORDS,
 };
 pub use splinter_sandbox::process::ProcessError;
 pub use tree::{

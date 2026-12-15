@@ -136,6 +136,10 @@ pub const FILES: &[(&str, &str)] = &[
         include_str!("../stdlib/prompts/propose-tasks@1.md"),
     ),
     (
+        "prompts/propose-tasks-from-session@1.md",
+        include_str!("../stdlib/prompts/propose-tasks-from-session@1.md"),
+    ),
+    (
         "prompts/propose-outcomes@1.md",
         include_str!("../stdlib/prompts/propose-outcomes@1.md"),
     ),

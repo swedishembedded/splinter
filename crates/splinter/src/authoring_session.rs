@@ -40,7 +40,7 @@ pub fn route(
         Command::Tasks(TasksCommand::New(args)) => new_task(config, format, &args),
         Command::Tasks(TasksCommand::Validate(args)) => validate(config, format, args),
         Command::Tasks(TasksCommand::Import(args)) => {
-            crate::proposals_session::import(config, format, args)
+            crate::proposals_session::import(splinter, config, format, controller, *args)
         }
         Command::Tasks(TasksCommand::Proposals(args)) => {
             crate::proposals_session::list(config, format, &args)

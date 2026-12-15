@@ -109,6 +109,7 @@ mod staged_text;
 mod study;
 mod task_authoring;
 mod task_checks;
+mod task_import;
 mod task_manifests;
 mod task_proposals;
 mod task_runs;

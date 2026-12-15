@@ -18,14 +18,13 @@ use clap::Args;
 
 /// `tasks import`.
 #[derive(Debug, Args)]
+#[command(group(clap::ArgGroup::new("source").required(true).multiple(false).args([
+    "dirs", "run", "from_repository", "from_documents", "from_sessions"
+])))]
 pub struct ImportTasksArgs {
     /// Harbor task folders, task manifests (`splinter.task/v1`), or
     /// directories holding them.
-    #[arg(
-        value_name = "DIR",
-        required_unless_present = "run",
-        conflicts_with = "run"
-    )]
+    #[arg(value_name = "DIR")]
     pub dirs: Vec<PathBuf>,
     /// A run whose generator stage made the tasks (a repository's history
     /// made into tasks, practice written from documents or sessions,
@@ -35,6 +34,59 @@ pub struct ImportTasksArgs {
     /// The stage of --run whose committed product holds the tasks.
     #[arg(long, value_name = "STAGE", requires = "run")]
     pub stage: Option<String>,
+    /// Make tasks from a git repository whose own tests catch the faults
+    /// seeded into it, by a run proposed when it commits.
+    #[arg(long, value_name = "PATH")]
+    pub from_repository: Option<PathBuf>,
+    /// Make tasks from documents (a file or a directory) written by
+    /// --author, by a run proposed when it commits.
+    #[arg(long, value_name = "PATH", requires = "author")]
+    pub from_documents: Option<PathBuf>,
+    /// Make tasks from recorded sven sessions (a session store or a copy of
+    /// it) written by --author, by a run proposed when it commits.
+    #[arg(long, value_name = "PATH", requires = "author")]
+    pub from_sessions: Option<PathBuf>,
+    /// The commit of --from-repository (a branch, a tag, a hash; default:
+    /// HEAD).
+    #[arg(long, value_name = "REV", requires = "from_repository")]
+    pub revision: Option<String>,
+    /// The most tasks --from-repository keeps (default: the generator's
+    /// bound).
+    #[arg(long, value_name = "N", requires = "from_repository")]
+    pub max_tasks: Option<usize>,
+    /// The model that writes tasks from documents or sessions
+    /// (`brain:Qwen/Qwen3-8B`).
+    #[arg(long, value_name = "REF")]
+    pub author: Option<String>,
+    /// Remove the secrets the filter recognises from every session before
+    /// the author is shown it.
+    #[arg(long, requires = "from_sessions")]
+    pub redact: bool,
+    /// The usage policy of a session without a usage record of its own
+    /// (`redistributable` for your own sessions); such a session is left
+    /// out without it.
+    #[arg(long, value_name = "POLICY", requires = "from_sessions")]
+    pub usage_policy: Option<String>,
+    /// The environment file the tasks of documents or sessions run in,
+    /// relative to the project (default: environments/default.yaml).
+    #[arg(long, value_name = "FILE")]
+    pub environment: Option<String>,
+    /// The seed a repository's held-out families are drawn by (drawn and
+    /// printed when not given).
+    #[arg(long, value_name = "N", requires = "from_repository")]
+    pub seed: Option<u64>,
+    /// The run directory (default: runs/import-HEX, named by the generated
+    /// recipe).
+    #[arg(long, value_name = "DIR")]
+    pub out: Option<PathBuf>,
+    /// Print the generated recipe and its plan, and run nothing.
+    #[arg(long)]
+    pub plan: bool,
+    /// Carry the run out in this process, to its end; without it the run
+    /// is a detached job. Either way its tasks are proposed when it
+    /// commits.
+    #[arg(long)]
+    pub wait: bool,
 }
 
 /// `tasks proposals`.
@@ -93,9 +145,9 @@ pub struct VaryArgs {
     /// Print the generated recipe and its plan, and run nothing.
     #[arg(long)]
     pub plan: bool,
-    /// Carry the run out in this process, to its end, and propose its
-    /// variants; without it the run is a detached job, whose variants
-    /// `tasks import --run RUN --stage variants` proposes once it ends.
+    /// Carry the run out in this process, to its end; without it the run
+    /// is a detached job. Either way its variants are proposed when it
+    /// commits.
     #[arg(long)]
     pub wait: bool,
 }

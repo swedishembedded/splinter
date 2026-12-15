@@ -187,6 +187,7 @@ outputs: { dataset: $stages.sft.dataset }
 | `task.split` | `tasks` | `tasks` |
 | `task.anchor` | `dataset` (optional) | `tasks` |
 | `source.ingest` | `documents` (files) | `sections` |
+| `source.sessions` | `sessions` (files) | `sections` |
 | `knowledge.admit` | `sections`, `proposals` | `knowledge` |
 | `knowledge.query` | `sections` | `passages` |
 | `task.generate` | `documents` (one or more) | `tasks` |
@@ -930,6 +931,16 @@ quote is in its section verbatim, its data has its kind's keys, its numbers and
 values are in its quote (a fact's key in the quote's own words, `attribute |
 entity`); conflicts are flagged, amendments resolved, every refusal kept with its
 reason, in the pack `pack.json`.
+
+`source.sessions` makes sections of recorded sven sessions the same way, one per
+session: each `*.json` under its input is read by the one reader of sessions
+(`redact: true` removes recognised secrets; a session that carries a host's
+usage record is always redacted and scrubbed of personal data), and its
+conversation (what was said, the tool calls and what they returned) is the
+item's `text.md`, with `source.json` naming the file, the session and the
+SHA-256 of the file as read. A session whose terms refuse training is left out
+with why; a session nobody stated terms for does, unless `usage_policy` states
+them. `splinter tasks import --from-sessions` is built on it.
 
 ```yaml
   - { id: sections, uses: source.ingest, inputs: { documents: $inputs.docs } }

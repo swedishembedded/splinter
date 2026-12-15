@@ -16,11 +16,13 @@
 //! * [`authoring`] - tasks written without a recipe, their revisions and
 //!   the collection snapshots each change makes, kept in the project's
 //!   append-only [`project_records`]; [`task_validation`] checks a task
-//!   from its files and from attempts of doing nothing and of its reference
-//!   solution; [`task_run`] is the recipe of a run of chosen tasks;
-//!   [`task_proposals`] are tasks imported or generated, inspected and
-//!   admitted to a collection or rejected; [`task_vary`] is the recipe of
-//!   variants of one task.
+//!   from its files, from attempts of doing nothing and of its reference
+//!   solution, and from attacks on its verifier; [`task_run`] is the recipe
+//!   of a run of chosen tasks; [`task_proposals`] are tasks imported or
+//!   generated, inspected and admitted to a collection or rejected;
+//!   [`task_vary`] is the recipe of variants of one task, and
+//!   [`task_import`] the recipe of tasks made from a repository, documents
+//!   or recorded sessions ([`session_sections`]).
 //! * [`machine_config`] - the one file of this machine's settings:
 //!   connections and operator grants, edited by `splinter config`.
 //! * [`resolve`] - a recipe with every file it names read, checked and
@@ -117,9 +119,11 @@ pub mod run;
 pub mod sampling;
 pub mod select_op;
 pub mod session_files;
+pub mod session_sections;
 pub mod source_ops;
 pub mod stdlib;
 pub mod study;
+pub mod task_import;
 pub mod task_manifest;
 pub mod task_ops;
 pub mod task_proposals;

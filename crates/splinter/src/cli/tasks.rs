@@ -59,7 +59,7 @@ pub enum TasksCommand {
     /// a collection would pin, and joins no collection until it is
     /// admitted; one that does not compile, or is a task already, is refused
     /// with why.
-    Import(ImportTasksArgs),
+    Import(Box<ImportTasksArgs>),
     /// List the tasks proposed to the project and waiting for a decision
     /// (with --all, also those admitted or rejected), each with its copy to
     /// inspect.

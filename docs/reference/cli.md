@@ -2975,7 +2975,7 @@ Options:
 Propose tasks to the project from Harbor task folders, task manifests or directories holding them, or from the committed product of a run's generator stage (a repository's history made into tasks, practice written from documents or sessions, variants of a task). Each is kept as a copy under records/proposals/, named by the digest a collection would pin, and joins no collection until it is admitted; one that does not compile, or is a task already, is refused with why
 
 ```text
-splinter tasks import [OPTIONS] [DIR]...
+splinter tasks import [OPTIONS] <DIR|--run <RUN>|--from-repository <PATH>|--from-documents <PATH>|--from-sessions <PATH>>
 ```
 
 Arguments:
@@ -2986,6 +2986,19 @@ Options:
 
 - `--run <RUN>`: A run whose generator stage made the tasks (a repository's history made into tasks, practice written from documents or sessions, variants of a task), with --stage.
 - `--stage <STAGE>`: The stage of --run whose committed product holds the tasks.
+- `--from-repository <PATH>`: Make tasks from a git repository whose own tests catch the faults seeded into it, by a run proposed when it commits.
+- `--from-documents <PATH>`: Make tasks from documents (a file or a directory) written by --author, by a run proposed when it commits.
+- `--from-sessions <PATH>`: Make tasks from recorded sven sessions (a session store or a copy of it) written by --author, by a run proposed when it commits.
+- `--revision <REV>`: The commit of --from-repository (a branch, a tag, a hash; default: HEAD)
+- `--max-tasks <N>`: The most tasks --from-repository keeps (default: the generator's bound)
+- `--author <REF>`: The model that writes tasks from documents or sessions (`brain:Qwen/Qwen3-8B`)
+- `--redact`: Remove the secrets the filter recognises from every session before the author is shown it.
+- `--usage-policy <POLICY>`: The usage policy of a session without a usage record of its own (`redistributable` for your own sessions); such a session is left out without it.
+- `--environment <FILE>`: The environment file the tasks of documents or sessions run in, relative to the project (default: environments/default.yaml)
+- `--seed <N>`: The seed a repository's held-out families are drawn by (drawn and printed when not given)
+- `--out <DIR>`: The run directory (default: runs/import-HEX, named by the generated recipe)
+- `--plan`: Print the generated recipe and its plan, and run nothing.
+- `--wait`: Carry the run out in this process, to its end; without it the run is a detached job. Either way its tasks are proposed when it commits.
 
 #### splinter tasks proposals
 
@@ -3050,7 +3063,7 @@ Options:
 - `--prompt <FILE>`: The instruction file the author is given, relative to the project (default: std:prompts/vary-task@1.md)
 - `--out <DIR>`: The run directory (default: runs/vary-HEX, named by the generated recipe)
 - `--plan`: Print the generated recipe and its plan, and run nothing.
-- `--wait`: Carry the run out in this process, to its end, and propose its variants; without it the run is a detached job, whose variants `tasks import --run RUN --stage variants` proposes once it ends.
+- `--wait`: Carry the run out in this process, to its end; without it the run is a detached job. Either way its variants are proposed when it commits.
 
 #### splinter tasks history
 

@@ -3676,6 +3676,91 @@
         "sends_document_text": false
       }
     },
+    "source.sessions": {
+      "descriptor": {
+        "inputs": [
+          {
+            "kind": "files",
+            "name": "sessions"
+          }
+        ],
+        "isolation": "any",
+        "name": "source.sessions",
+        "outputs": [
+          {
+            "kind": "files",
+            "name": "sections"
+          }
+        ],
+        "parameters": {
+          "$defs": {
+            "UsagePolicy": {
+              "description": "The usage-policy classification a source's data is under: the label a\nperson states, mapped by [`UsagePolicy::terms`] onto the three axes of\n[`Terms`]. The mapping is a decision recorded here, not inferred:\n\n| label | training | commercial use | redistribution |\n|---|---|---|---|\n| `redistributable` | allowed | allowed | allowed |\n| `research_only` | allowed | forbidden | forbidden |\n| `noncommercial` | allowed | forbidden | allowed |\n| `restricted_DUA` | allowed | forbidden | forbidden, plus the condition that the data use agreement governs every use |\n| `unknown` | unknown | unknown | unknown |\n\n`unknown` fails closed: no axis is allowed, so no release made from it is\ndistributable. A label allows training only where the data holder permits\nit; a source whose licence forbids training has no label here and is\nstated as explicit [`Terms`] instead.",
+              "oneOf": [
+                {
+                  "const": "redistributable",
+                  "description": "Free to use, release and pass on.",
+                  "type": "string"
+                },
+                {
+                  "const": "research_only",
+                  "description": "Research use only: no commercial use, no redistribution.",
+                  "type": "string"
+                },
+                {
+                  "const": "noncommercial",
+                  "description": "Any non-commercial use; may be passed on.",
+                  "type": "string"
+                },
+                {
+                  "const": "restricted_DUA",
+                  "description": "Held under a data use agreement that restricts every use.",
+                  "type": "string"
+                },
+                {
+                  "const": "unknown",
+                  "description": "Not stated or not read.",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "description": "`source.sessions`' parameters.",
+          "properties": {
+            "redact": {
+              "default": false,
+              "description": "Remove the secrets the filter recognises from every session.",
+              "type": "boolean"
+            },
+            "usage_policy": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/UsagePolicy"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "The usage policy of a session that carries no usage record of its\nown; such a session is left out when none is given."
+            }
+          },
+          "title": "SessionsParams",
+          "type": "object"
+        },
+        "reproducibility": "deterministic",
+        "revision": 1,
+        "schema": "splinter.operation/1",
+        "summary": "recorded sessions as sections, one per session, read with their secrets handled and their terms held"
+      },
+      "traits": {
+        "computes": "source.sessions 1",
+        "may_halt": false,
+        "sends_document_text": false
+      }
+    },
     "source.split": {
       "descriptor": {
         "inputs": [
