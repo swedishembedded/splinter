@@ -19,7 +19,7 @@ use std::path::Path;
 
 use splinter_sdk::counterfactuals::{
     self, AcceptRequest, BatchMode, BatchRequest, Comparison, CounterfactualRequest, RunSettings,
-    Side, Trains, Transformation, TransformationKind,
+    Side, Trains, Transformation, TransformationKind, DEFAULT_CONCURRENCY,
 };
 use splinter_sdk::jobs::Jobs;
 use splinter_sdk::project::ControllerCommand;
@@ -34,6 +34,33 @@ use crate::sanitize::clean_line;
 /// The model role that writes a generated correction's guidance unless a
 /// command names another.
 pub const TEACHER_ROLE: &str = "teacher";
+
+/// What a counterfactual batch does to each trajectory it is asked over.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum BatchHow {
+    /// A model proposes transformations, kept until a person accepts them.
+    Propose {
+        /// The model reference the proposing role is bound to.
+        model: String,
+    },
+    /// A transformation that names no message is applied to each.
+    Apply {
+        /// The transformation.
+        transformation: TransformationKind,
+        /// Why, recorded with each counterfactual.
+        reason: String,
+    },
+}
+
+/// A counterfactual batch over the trajectories marked in the Trajectories
+/// view (`splinter trajectories batch`), started as a detached job.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CounterfactualBatchAsk {
+    /// The trials, each resolved to the slot its own pass recorded it in.
+    pub trials: Vec<TrialKey>,
+    /// What is done to each.
+    pub how: BatchHow,
+}
 
 /// What is asked of a trial's counterfactuals.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -142,6 +169,77 @@ pub(super) fn name(root: &Path, trial: &TrialKey) -> Result<TrialName, String> {
         stage: trial.stage.clone(),
         slot,
     })
+}
+
+/// The SDK's batch `ask` makes, each trial named by the slot its run
+/// recorded it in.
+///
+/// # Errors
+/// A trial is not in the slot index of its run.
+pub fn batch_request(
+    config: &Config,
+    ask: &CounterfactualBatchAsk,
+) -> Result<BatchRequest, String> {
+    let selection = ask
+        .trials
+        .iter()
+        .map(|trial| name(&config.working_dir, trial))
+        .collect::<Result<Vec<_>, _>>()?;
+    let mode = match &ask.how {
+        BatchHow::Propose { model } => BatchMode::Propose {
+            model: model.clone(),
+        },
+        BatchHow::Apply {
+            transformation,
+            reason,
+        } => BatchMode::Apply {
+            transformation: *transformation,
+            reason: reason.clone(),
+        },
+    };
+    Ok(BatchRequest {
+        mode,
+        selection,
+        concurrency: DEFAULT_CONCURRENCY,
+        author: config.jobs.owner.clone(),
+        out: None,
+    })
+}
+
+/// Starts the batch `ask` makes as a detached job of `controller`; what
+/// was started, for the status line. Its progress is read from its run.
+pub(super) fn start_batch(
+    config: &Config,
+    jobs: &Jobs<'_>,
+    controller: &ControllerCommand,
+    ask: &CounterfactualBatchAsk,
+) -> Result<Outcome, String> {
+    let request = batch_request(config, ask)?;
+    let (plan, _) = counterfactuals::start_batch(
+        config,
+        &request,
+        splinter_sdk::authoring::Launch::Detached { jobs, controller },
+    )
+    .map_err(text)?;
+    let run = plan
+        .run
+        .strip_prefix(&config.working_dir)
+        .unwrap_or(&plan.run);
+    let mut said = format!(
+        "counterfactual batch over {} trajectories started as a detached job into {}; its progress shows in the Trajectories view",
+        plan.pending.len(),
+        run.display()
+    );
+    if !plan.done.is_empty() {
+        said.push_str(&format!("; {} done before", plan.done.len()));
+    }
+    if let Some((_, why)) = plan.refused.first() {
+        said.push_str(&format!(
+            "; {} refused, the first: {why}",
+            plan.refused.len()
+        ));
+    }
+    Ok(Outcome::Done(clean_line(&said)))
 }
 
 /// The counterfactual of `trial` that `id` names (its digest or a prefix of

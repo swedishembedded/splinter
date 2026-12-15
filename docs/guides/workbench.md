@@ -610,7 +610,16 @@ Its filter (`f`) is the listing's own, applied to the whole project before pagin
 hold, over `task` (a prefix when it ends in `/`), `family`, `capability`, `agent`, `model`, `status`, `verification`
 (`passed`, `failed`, `unverified`), `review` (or `unreviewed`), `dataset` (or `none`), `intervention` (`yes`, `no`)
 and `refinement`, such as `verification=failed refinement=original`. `Enter` opens the selected trajectory in the
-conversation.
+conversation. `c` marks the selected trajectory (a `+` before its name).
+
+`:cf-batch propose MODEL` and `:cf-batch apply KIND REASON` make counterfactuals over exactly the marked trajectories
+(else the selected one) as a detached job, `splinter trajectories batch` over a selection: `propose` has a model
+propose transformations, kept until a person accepts them (`:accept-transform` in the conversation viewer), and `apply`
+applies a transformation that names no message (`alternative-solution`) to each, each marked trial resolved to the slot
+its own pass recorded it in. The title shows how far a batch has come (`cf batch 01234567 (apply): 1 of 3 done, 0
+failed, running`, or stalled when no controller holds it, with the first failed items and why) as the Curation view
+shows a curation batch; what the batch made is stored as the view reads it and listed in each trajectory's projected
+record (`P`).
 
 ```bash
 splinter trajectories list --filter "verification=failed dataset=none"

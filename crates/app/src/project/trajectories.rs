@@ -18,7 +18,7 @@ use super::tables::Spec;
 use super::{col, flex};
 use crate::filter::{Field, FieldKind};
 use crate::ids::{Pane, RowId};
-use crate::model::{Model, TrajectoriesAt, TrajectoryPage, TrajectoryRow};
+use crate::model::{BatchRow, Model, TrajectoriesAt, TrajectoryPage, TrajectoryRow};
 use crate::state::State;
 use crate::value::Slot;
 
@@ -157,6 +157,29 @@ pub fn selected<'a>(state: &State, model: &'a Model) -> Option<&'a TrajectoryRow
         return None;
     };
     rows(state, model).iter().find(|t| t.key == key)
+}
+
+/// How many digits of a batch's identity its line shows.
+const BATCH_ID_SHOWN: usize = 8;
+
+/// The counterfactual batches of the page on screen that are not finished,
+/// each as a line of its items done, total and failed and where it stands
+/// (as the Curation view draws curation batches), its identity cut to
+/// [`BATCH_ID_SHOWN`] digits so the line fits a title.
+#[must_use]
+pub fn batch_lines(state: &State, model: &Model) -> Vec<super::curation::BatchLine> {
+    let Some(page) = page(state, model).and_then(Slot::value) else {
+        return Vec::new();
+    };
+    let cut: Vec<_> = page
+        .batches
+        .iter()
+        .map(|b| BatchRow {
+            id: b.id.chars().take(BATCH_ID_SHOWN).collect(),
+            ..b.clone()
+        })
+        .collect();
+    super::curation::lines_of("cf batch", &cut)
 }
 
 /// Where the page lies among them all, in words: `1-200 of 950`.

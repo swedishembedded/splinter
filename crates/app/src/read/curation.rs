@@ -157,13 +157,24 @@ fn share(s: Option<&splinter_sdk::measure::pilot::Share>) -> Option<MeasuredShar
 }
 
 fn batch_row(root: &Path, b: &curation::BatchProgress) -> BatchRow {
+    let kind = match b.kind {
+        curation::BatchKind::Propose => "propose",
+        curation::BatchKind::Grade => "grade",
+    };
+    progress_row(root, b, kind)
+}
+
+/// The row of the batch run `b`, whatever it asks: `kind` is what it
+/// does, in a word.
+pub(super) fn progress_row<K>(
+    root: &Path,
+    b: &splinter_sdk::counterfactuals::BatchProgressOf<K>,
+    kind: &'static str,
+) -> BatchRow {
     let run = b.run.strip_prefix(root).unwrap_or(&b.run);
     BatchRow {
         id: clean_line(&b.id),
-        kind: match b.kind {
-            curation::BatchKind::Propose => "propose",
-            curation::BatchKind::Grade => "grade",
-        },
+        kind,
         run: RunId(clean_line(&run.display().to_string())),
         state: b.state,
         total: b.total,

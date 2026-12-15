@@ -447,9 +447,64 @@ fn trajectories_project() -> Model {
             ],
             offset: 0,
             total: 2,
+            batches: Vec::new(),
         }),
     );
     model
+}
+
+#[test]
+fn marked_trajectories_and_a_counterfactual_batchs_progress_are_drawn_in_the_trajectories_view() {
+    use splinter_app::model::{BatchRow, BatchState, RunId, TrajectoriesAt};
+
+    let batch = |id: &str, state, done| BatchRow {
+        id: id.into(),
+        kind: "apply",
+        run: RunId(format!("runs/counterfactuals/{id}")),
+        state,
+        total: Some(3),
+        done,
+        running: 1,
+        failed: 0,
+        failures: Vec::new(),
+    };
+    for (width, height) in [(50, 14), (100, 30), (180, 45)] {
+        let mut model = trajectories_project();
+        let Some(Slot::Ready(page)) = model.trajectories.get_mut(&TrajectoriesAt::default()) else {
+            panic!("no page");
+        };
+        page.batches = vec![
+            batch("0123456789abcdef", BatchState::Running, 1),
+            batch("fedcba9876543210", BatchState::Finished, 3),
+        ];
+        let mut s = Screen::new(model, width, height);
+        s.event(Event::Key(Key::ch('y')));
+        for key in ['g', 'g', 'c'] {
+            s.event(Event::Key(Key::ch(key)));
+        }
+        let text = s.text();
+        // The marked trajectory says so before its name; the other does not.
+        assert!(text.contains("+ train/a#0.0"), "{width}x{height}\n{text}");
+        assert!(!text.contains("+ train/b"), "{width}x{height}\n{text}");
+        // A running batch shows how far it has come, a finished one (whose
+        // results are stored) none; the title keeps what fits.
+        if width >= 100 {
+            assert!(
+                text.contains("cf batch 01234567 (apply): 1 of 3 done, 0 failed, running"),
+                "{width}x{height}\n{text}"
+            );
+        }
+        assert!(!text.contains("fedcba98"), "{width}x{height}\n{text}");
+        let (x, y) = s.find("train/a#0.0").unwrap();
+        assert!(
+            matches!(
+                s.hits.at(x, y),
+                Some(Hit::Row { pane: Pane::Trajectories, row: RowId::Trial(t) }) if t.task == "train/a"
+            ),
+            "{width}x{height}: {:?}",
+            s.hits.at(x, y)
+        );
+    }
 }
 
 #[test]

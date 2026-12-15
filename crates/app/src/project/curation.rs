@@ -328,11 +328,15 @@ pub struct BatchLine {
 /// batch's inputs do not give is said to be unknown, never `0`.
 #[must_use]
 pub fn batch_lines(model: &Model) -> Vec<BatchLine> {
-    let Some(c) = curation(model) else {
-        return Vec::new();
-    };
+    curation(model).map_or_else(Vec::new, |c| lines_of("batch", &c.batches))
+}
+
+/// The batches of `batches` not finished, as [`batch_lines`] draws them,
+/// each named `label` and its id.
+#[must_use]
+pub fn lines_of(label: &str, batches: &[BatchRow]) -> Vec<BatchLine> {
     let mut lines = Vec::new();
-    for b in c.batches.iter().filter(|b| b.state != BatchState::Finished) {
+    for b in batches.iter().filter(|b| b.state != BatchState::Finished) {
         let progress = b.total.map_or_else(
             || format!("{} done, total unknown", b.done),
             |total| format!("{} of {total} done", b.done),
@@ -351,7 +355,7 @@ pub fn batch_lines(model: &Model) -> Vec<BatchLine> {
         };
         lines.push(BatchLine {
             text: format!(
-                "batch {} ({}): {progress}, {} failed, {state}",
+                "{label} {} ({}): {progress}, {} failed, {state}",
                 b.id, b.kind, b.failed
             ),
             tone,

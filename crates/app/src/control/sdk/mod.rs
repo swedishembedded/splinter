@@ -206,6 +206,12 @@ impl SdkControl {
                 self.controller(),
                 act,
             )?,
+            Request::CounterfactualBatch(ask) => super::counterfactual::start_batch(
+                self.config(),
+                &self.splinter.jobs(),
+                self.controller()?,
+                ask,
+            )?,
             Request::SaveView(to_save) => {
                 let super::ViewToSave {
                     name,

@@ -22,6 +22,7 @@ mod configuration;
 mod control;
 mod conversation;
 mod corrections;
+mod counterfactual_batches;
 mod counterfactuals;
 mod cross_host;
 mod curation;

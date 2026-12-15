@@ -12,7 +12,7 @@
 
 use ratatui::Frame;
 use splinter_app::geometry::Area;
-use splinter_app::model::Model;
+use splinter_app::model::{Model, TrajectoryRow};
 use splinter_app::project::cells::Tone;
 use splinter_app::project::trajectories;
 use splinter_app::state::State;
@@ -32,10 +32,14 @@ pub(super) fn trajectories(
     if let Some(position) = trajectories::position(state, model) {
         notes.push(note(format!("{position};"), Tone::Dim));
     }
+    for line in trajectories::batch_lines(state, model) {
+        notes.push(note(line.text, line.tone));
+    }
     notes.push(note(
         "Enter opens, ] and [ page, f filters by KEY=VALUE".to_owned(),
         Tone::Dim,
     ));
+    let marked = |t: &TrajectoryRow| state.marked_trials.contains(&t.key);
     draw(
         frame,
         state,
@@ -45,7 +49,7 @@ pub(super) fn trajectories(
             slot: trajectories::page(state, model),
             title: "Trajectories",
             notes,
-            marked: None,
+            marked: Some(&marked),
         },
         area,
         focused,

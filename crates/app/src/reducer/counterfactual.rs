@@ -15,7 +15,8 @@
 //! the message); a model asked for proposals (`:propose-transforms MODEL`) and
 //! one accepted (`:accept-transform [PROPOSAL] [N]`); a counterfactual set
 //! beside its source (`:cf-compare [ID]`) and which side trains (`:train
-//! original|derived|both [ID] REASON`). Each leaves as an
+//! original|derived|both [ID] REASON`); a batch over the trajectories marked
+//! in the Trajectories view (`:cf-batch propose MODEL|apply KIND REASON`). Each leaves as an
 //! [`Effect::Control`] request the SDK performs and may refuse with its
 //! reason.
 
@@ -23,12 +24,15 @@ use std::time::Instant;
 
 use super::NOTICE_FOR;
 use crate::command::CounterfactualCmd;
-use crate::control::counterfactual::{CounterfactualAct, TEACHER_ROLE};
+use crate::control::counterfactual::{
+    BatchHow, CounterfactualAct, CounterfactualBatchAsk, TEACHER_ROLE,
+};
 use crate::control::Request;
 use crate::document::DocumentKind;
-use crate::ids::{Pane, RowId};
+use crate::ids::{Pane, RowId, View};
 use crate::model::{MessageId, Refinement, TrialKey};
 use crate::project::refinement::step_id;
+use crate::project::trajectories;
 use crate::state::{Mode, Reason, ReasonFor, State};
 use crate::value::Slot;
 use crate::{Effect, Model};
@@ -150,6 +154,35 @@ pub(super) fn submit(
     }
 }
 
+/// Asks for a counterfactual batch over the trajectories marked in the
+/// Trajectories view, else the selected one.
+fn batch(state: &mut State, model: &Model, how: BatchHow, now: Instant, effects: &mut Vec<Effect>) {
+    if state.view() != View::Trajectories {
+        return say(
+            state,
+            "a counterfactual batch is made of the trajectories marked in the Trajectories view (y)",
+            now,
+        );
+    }
+    if state.read_only {
+        return say(
+            state,
+            "read-only session; `splinter trajectories batch` does it",
+            now,
+        );
+    }
+    let mut trials: Vec<TrialKey> = state.marked_trials.iter().cloned().collect();
+    if trials.is_empty() {
+        trials.extend(trajectories::selected(state, model).map(|row| row.key.clone()));
+    }
+    if trials.is_empty() {
+        return say(state, "mark trajectories with c, or select one", now);
+    }
+    effects.push(Effect::Control(Request::CounterfactualBatch(Box::new(
+        CounterfactualBatchAsk { trials, how },
+    ))));
+}
+
 /// Performs a counterfactual command on the conversation on screen.
 pub(super) fn command(
     state: &mut State,
@@ -158,6 +191,9 @@ pub(super) fn command(
     now: Instant,
     effects: &mut Vec<Effect>,
 ) {
+    if let CounterfactualCmd::Batch { how } = cmd {
+        return batch(state, model, how, now, effects);
+    }
     if state.focus != Pane::Conversation || state.location.trial.is_none() {
         return say(
             state,
@@ -200,6 +236,8 @@ pub(super) fn command(
                 Err(why) => return say(state, why, now),
             }
         }
+        // A batch was asked above, over the Trajectories view.
+        CounterfactualCmd::Batch { .. } => return,
         CounterfactualCmd::Compare { id } => CounterfactualAct::Compare { trial, id },
         CounterfactualCmd::Train { trains, id, reason } => CounterfactualAct::Choose {
             trial,

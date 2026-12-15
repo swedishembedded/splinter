@@ -10,6 +10,7 @@
 //! take an argument.
 
 use crate::bindings::Cmd;
+use crate::control::counterfactual::BatchHow;
 use crate::control::CampaignRead;
 use crate::ids::View;
 use splinter_sdk::counterfactuals::{Trains, TransformationKind};
@@ -171,6 +172,11 @@ pub enum CounterfactualCmd {
         /// Why.
         reason: String,
     },
+    /// A counterfactual batch over the marked trajectories.
+    Batch {
+        /// What it does to each.
+        how: BatchHow,
+    },
     /// A model asked for proposals.
     Propose {
         /// The model reference the proposing role is bound to.
@@ -202,6 +208,28 @@ fn counterfactual(name: &str, rest: &str) -> Result<CounterfactualCmd, String> {
                 reason: text(1),
             },
             _ => return Err("transform KIND REASON: the transformation and why".into()),
+        },
+        "cf-batch" => CounterfactualCmd::Batch {
+            how: match words.as_slice() {
+                ["propose", model] => BatchHow::Propose {
+                    model: (*model).to_owned(),
+                },
+                ["apply", kind, ..] if words.len() > 2 => {
+                    let transformation: TransformationKind = kind.parse()?;
+                    if transformation.at(&[]).is_err() {
+                        return Err(format!(
+                            "{transformation} names messages, which differ by trajectory: \
+                             propose it with a model, then accept the proposals"
+                        ));
+                    }
+                    BatchHow::Apply {
+                        transformation,
+                        reason: text(2),
+                    }
+                }
+                ["apply", ..] => return Err("cf-batch apply KIND REASON: say why".into()),
+                _ => return Err("cf-batch propose MODEL, or cf-batch apply KIND REASON".into()),
+            },
         },
         "cf-compare" => CounterfactualCmd::Compare {
             id: words.first().map(|w| (*w).to_owned()),
@@ -248,7 +276,7 @@ fn counterfactual(name: &str, rest: &str) -> Result<CounterfactualCmd, String> {
     })
 }
 
-const NAMES: &str = "q, quit, help, new, task, config, view NAME, a view's name, sort COLUMN [asc|desc], filter [EXPR], search TEXT, save NAME, saved [NAME], compute, loop DIR, study STUDY DIR, probe RUN, accept-routine, batch, steer TEXT, correct TEACHER INSTRUCTION SCHEMA, transform KIND REASON, cf-compare [ID], train SIDE [ID] REASON, propose-transforms MODEL, accept-transform [PROPOSAL] [N], dataset [FILE], snapshots [ID], snapshot-export ID DIR, record ID SPLIT LINE, release-export DIR, release-merge DIR, release-gguf TIER DIR, publish REPO [public] [license=SPDX] [token=FILE] [hub=URL], rollback ALIAS, back, forward, raw, axis";
+const NAMES: &str = "q, quit, help, new, task, config, view NAME, a view's name, sort COLUMN [asc|desc], filter [EXPR], search TEXT, save NAME, saved [NAME], compute, loop DIR, study STUDY DIR, probe RUN, accept-routine, batch, steer TEXT, correct TEACHER INSTRUCTION SCHEMA, transform KIND REASON, cf-batch propose MODEL|apply KIND REASON, cf-compare [ID], train SIDE [ID] REASON, propose-transforms MODEL, accept-transform [PROPOSAL] [N], dataset [FILE], snapshots [ID], snapshot-export ID DIR, record ID SPLIT LINE, release-export DIR, release-merge DIR, release-gguf TIER DIR, publish REPO [public] [license=SPDX] [token=FILE] [hub=URL], rollback ALIAS, back, forward, raw, axis";
 
 /// `line` (without the `:`) as a command.
 ///
@@ -355,9 +383,8 @@ pub fn parse(line: &str) -> Result<Command, String> {
                 )
             }
         },
-        "transform" | "cf-compare" | "train" | "propose-transforms" | "accept-transform" => {
-            Command::Counterfactual(counterfactual(name, rest)?)
-        }
+        "transform" | "cf-batch" | "cf-compare" | "train" | "propose-transforms"
+        | "accept-transform" => Command::Counterfactual(counterfactual(name, rest)?),
         "steer" if rest.is_empty() => {
             return Err("steer TEXT: the correction, one line".into());
         }

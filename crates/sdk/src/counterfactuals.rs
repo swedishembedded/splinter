@@ -37,6 +37,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
+pub use splinter_factory::batch_progress::BatchProgress as BatchProgressOf;
 pub use splinter_factory::counterfactual_ops::{ApplyParams, Made, ProposeParams, APPLY, PROPOSE};
 pub use splinter_factory::refine::counterfactual::{continued, Counterfactual, DEFAULT_FAILURE};
 pub use splinter_factory::refine::{Arity, Transformation, TransformationKind};

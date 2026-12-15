@@ -31,6 +31,7 @@ mod report_text;
 mod started_brain;
 mod trajectories_cli;
 mod tui_authoring;
+mod tui_counterfactual_batch;
 mod tui_counterfactuals;
 mod tui_curation;
 mod tui_faults;

@@ -233,14 +233,25 @@ In order; each is usable on its own and ends in its acceptance.
   journey on the demo: a failed attempt branched and corrected by a
   scripted teacher, both verified on a stand-in worker, a scripted model's
   proposal accepted and run, compared, the derived side chosen, the
-  recorded run unchanged). What remains: the acceptance run on a served
-  model and the real worker; a written correct-action or replace-tool-call
-  from the editor's message form (today from `splinter trajectories
-  transform --message FILE`); a counterfactual batch over trajectories
-  marked in the Trajectories view (today `splinter trajectories batch
-  --filter`); the record of an injected fault shows its
-  notice as a user turn, since sven runs a kept call again and records
-  its real result.
+  recorded run unchanged). The editor writes a corrected action or replaced
+  call itself: `:transform correct-action|replace-tool-call REASON` opens
+  the selected message prefilled (the action as a message, or its calls),
+  checked as the SDK checks a counterfactual (`check_derive`, nothing
+  written), and saving makes the counterfactual and starts its run as a
+  detached job (the journey writes one and finds its run verified). A
+  counterfactual batch over the trajectories marked in the Trajectories
+  view (`c` marks, drawn with a `+`; `:cf-batch propose MODEL|apply KIND
+  REASON`): each marked trial resolved to its real slot through
+  `splinter_sdk::trajectories::slot_of`, started detached through
+  `start_batch`, its progress read from its run alone
+  (`counterfactuals::batch_progress`, over the reader curation batches
+  share) and shown in the view's title, what it committed stored as the
+  page is read (app reducer, control and read specs, the render spec at
+  three sizes with its hit map, `splinter-factory/it/counterfactual_progress`,
+  the `splinter/it/tui_counterfactual_batch` pseudo-terminal journey). What
+  remains: the acceptance run on a served model and the real worker; the
+  record of an injected fault shows its notice as a user turn, since sven
+  runs a kept call again and records its real result.
 - **IL-4 Graded, calibrated curation.** Grading policies apart from task
   verification; curation examples and policies; a structured decision
   model; calibration on a separate labelled collection (false acceptance and

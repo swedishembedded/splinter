@@ -52,6 +52,7 @@ pub use refinement::{
     ReplayLine, Tokens,
 };
 pub use reviews::{standing, standing_word, Decision, ReviewMark, Reviewed};
+pub use splinter_sdk::curation::BatchState;
 pub use trajectories::{TrajectoriesAt, TrajectoryPage, TrajectoryRow};
 
 /// A run, named by its directory as the project lists it.

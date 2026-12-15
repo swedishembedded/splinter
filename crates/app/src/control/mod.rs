@@ -287,6 +287,9 @@ pub enum Request {
     /// proposed or accepted (`splinter trajectories branch|transform|
     /// correct|compare|choose|propose|accept`).
     Counterfactual(Box<counterfactual::CounterfactualAct>),
+    /// A counterfactual batch over the marked trajectories, started as a
+    /// detached job (`splinter trajectories batch`).
+    CounterfactualBatch(Box<counterfactual::CounterfactualBatchAsk>),
     /// A decision appended to the project's review file.
     Review {
         /// The run it concerns.
@@ -369,6 +372,10 @@ impl Request {
             }
             Request::Replay { trial, .. } => format!("replaying {}", trial.label()),
             Request::Counterfactual(act) => act.what(),
+            Request::CounterfactualBatch(ask) => format!(
+                "starting a counterfactual batch over {} trajectories",
+                ask.trials.len()
+            ),
         }
     }
 }

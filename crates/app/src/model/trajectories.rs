@@ -10,7 +10,7 @@
 //! The Trajectories view's read model: a page of the project's recorded
 //! trajectories, across runs, as the SDK filtered and paged them.
 
-use super::TrialKey;
+use super::{BatchRow, TrialKey};
 
 /// Which page of which trajectories: the filter the SDK applies and the
 /// offset of the page's first row.
@@ -63,4 +63,7 @@ pub struct TrajectoryPage {
     pub offset: u64,
     /// How many trajectories the filter keeps.
     pub total: u64,
+    /// The project's counterfactual batch runs, newest first, with how far
+    /// each has come.
+    pub batches: Vec<BatchRow>,
 }

@@ -471,7 +471,10 @@ branch|transform|correct` and the workbench's message editor make one through
   its items under `trajectories/batches/ID/` and its run under `runs/counterfactuals/ID/`. A trajectory already
   done (the same model's proposal about the same input, or the same counterfactual) is left out; one the
   transformation cannot take is refused before the run. What the run committed is stored when it ends, however
-  it ends, and before the next batch is planned, so a stopped batch continues without doing a trajectory twice.
+  it ends, and before the next batch is planned, so a stopped batch continues without doing a trajectory twice. Its
+  progress (items done, failed with why, running; stalled when no controller holds its run) is read from the run alone
+  (`splinter_sdk::counterfactuals::batch_progress`), and the workbench's Trajectories view starts a batch over the
+  trajectories marked in it (`:cf-batch`) and shows that progress.
 
 ```bash
 splinter trajectories branch runs/vim --stage local --slot local/train/001-first/2 \

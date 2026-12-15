@@ -54,6 +54,7 @@ pub(crate) fn delivered(
             rows,
             offset,
             total,
+            batches: Vec::new(),
         }),
     );
 }

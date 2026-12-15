@@ -9,8 +9,11 @@
 
 //! A page of the project's recorded trajectories, read through the SDK's
 //! listing (`splinter trajectories list`) over the runs the project lists,
-//! each row named as the project names its run and every string sanitised.
+//! each row named as the project names its run and every string sanitised,
+//! with the project's counterfactual batch runs: what a detached batch
+//! committed is stored first, so its results are listed as it makes them.
 
+use splinter_sdk::counterfactuals;
 use splinter_sdk::trajectories::TrajectoryRow as Listed;
 
 use crate::model::{RunId, TrajectoriesAt, TrajectoryPage, TrajectoryRow, TrialKey};
@@ -37,10 +40,16 @@ pub(super) fn page(
             Some(row_of(id, row))
         })
         .collect();
+    counterfactuals::import_batches(&dirs.root).map_err(|e| clean_line(&e.to_string()))?;
+    let batches = counterfactuals::batch_progress(&dirs.root, &dirs.host)
+        .iter()
+        .map(|b| super::curation::progress_row(&dirs.root, b, b.kind.as_str()))
+        .collect();
     Ok(TrajectoryPage {
         rows,
         offset: page.offset,
         total: page.total,
+        batches,
     })
 }
 
