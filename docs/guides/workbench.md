@@ -634,7 +634,9 @@ of dispositions not committed yet, or committed as a derived trajectory (its con
   the reverse marking (what each message was set to before, or restore); both stay in the history. A commit ends what
   may be undone.
 - **The projected record.** `P` shows the record the run's own dataset writes of the trajectory (the latest commit when
-  it holds every disposition since, else the draft): which dataset's settings and model it is projected for, its
+  it holds every disposition since, else the draft); a run without a dataset of its attempts projects it for the model its
+  stage names, else for the first [dataset specification](../reference/datasets.md#dataset-specifications-and-snapshots)
+  of the project that learns from it: which dataset's settings and model it is projected for, its
   messages (recorded, omitted, supervised, context), its length in the target's tokens (original, projected,
   supervised, context; not counted, with why, without a brain service), the loss mask by message, then the record as
   brain renders it with the target's chat template (each run of one loss-mask value on its line, `s` supervised or `c`

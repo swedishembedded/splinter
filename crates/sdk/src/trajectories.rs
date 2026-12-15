@@ -282,15 +282,23 @@ pub fn replay(config: &Config, request: &ReplayRequest) -> Result<Replayed, Erro
     .map_err(refused)
 }
 
-/// The dataset a preview of a trial of the attempt stage `stage` of
-/// `resolved` is made under when none is named: the run's first
-/// `dataset.project` stage that previews (a supervised dataset of that
-/// stage's attempts, no negative control), else a dataset for the model
-/// role the stage's attempts were made with.
+/// The dataset a preview of a trial of the attempt stage `stage` of the
+/// run `run` (resolved as `resolved`) is made under when none is named: the
+/// run's first `dataset.project` stage that previews (a supervised dataset
+/// of that stage's attempts, no negative control), else a dataset for the
+/// model role the stage's attempts were made with, else the first dataset
+/// specification of the project `project` that learns from the stage
+/// ([`spec_dataset`]).
 ///
 /// # Errors
-/// No dataset of the run reads the stage and the stage names no model.
-pub fn default_dataset(resolved: &Resolved, stage: &str) -> Result<PreviewDataset, Error> {
+/// No dataset of the run reads the stage, the stage names no model, and no
+/// specification of the project learns from it.
+pub fn default_dataset(
+    resolved: &Resolved,
+    project: &Path,
+    run: &Path,
+    stage: &str,
+) -> Result<PreviewDataset, Error> {
     let built = resolved.plan.stages.iter().find(|s| {
         s.operation == "dataset.project"
             && s.sources("attempts").contains(&stage)
@@ -303,19 +311,57 @@ pub fn default_dataset(resolved: &Resolved, stage: &str) -> Result<PreviewDatase
         .plan
         .stage(stage)
         .and_then(|s| s.params.get("model"))
-        .and_then(serde_json::Value::as_str)
-        .ok_or_else(|| {
-            refused(format!(
-                "no dataset of the run reads {stage}, and {stage} names no model to preview a \
-                 record for"
-            ))
-        })?;
-    Ok(PreviewDataset::Target {
-        target: model.to_owned(),
-        projection: None,
-        productive: false,
-        thinking: false,
-        max_block: None,
+        .and_then(serde_json::Value::as_str);
+    if let Some(model) = model {
+        return Ok(PreviewDataset::Target {
+            target: model.to_owned(),
+            projection: None,
+            productive: false,
+            thinking: false,
+            max_block: None,
+        });
+    }
+    spec_dataset(project, run, stage).ok_or_else(|| {
+        refused(format!(
+            "no dataset of the run reads {stage}, {stage} names no model (its agent brings its \
+             own), and no dataset specification of the project (datasets/) learns from it: name \
+             the model the record is for"
+        ))
+    })
+}
+
+/// The settings of the first dataset specification of `project`
+/// (`datasets/*.yaml`, by file name) with a source that is the run `run`
+/// and takes the attempt stage `stage`: the record a trial would become in
+/// the dataset being built from it. `None` when no readable specification
+/// learns from the stage.
+#[must_use]
+pub fn spec_dataset(project: &Path, run: &Path, stage: &str) -> Option<PreviewDataset> {
+    let same = |a: &Path, b: &Path| {
+        std::fs::canonicalize(a).is_ok_and(|a| std::fs::canonicalize(b).is_ok_and(|b| a == b))
+    };
+    let mut files: Vec<_> = std::fs::read_dir(project.join("datasets"))
+        .ok()?
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|e| e == "yaml" || e == "yml"))
+        .collect();
+    files.sort();
+    files.iter().find_map(|file| {
+        let spec = std::fs::read_to_string(file)
+            .ok()
+            .and_then(|text| splinter_factory::dataset_spec::DatasetSpec::parse(&text).ok())?;
+        let learns = spec.sources.iter().any(|source| {
+            same(&project.join(&source.run), run)
+                && (source.stages.is_empty() || source.stages.iter().any(|s| s == stage))
+        });
+        learns.then(|| PreviewDataset::Target {
+            target: spec.target.clone(),
+            projection: spec.projection.clone(),
+            productive: spec.supervise == splinter_factory::ops::Supervise::Productive,
+            thinking: spec.thinking,
+            max_block: spec.max_seq_len,
+        })
     })
 }
 
@@ -330,7 +376,7 @@ pub fn preview_as_built(
     subject: Subject,
 ) -> Result<(PreviewDataset, Preview), Error> {
     let resolved = resolved_run(config, &trial.run)?;
-    let dataset = default_dataset(&resolved, &trial.stage)?;
+    let dataset = default_dataset(&resolved, &config.working_dir, &trial.run, &trial.stage)?;
     let settings = preview_settings(&resolved, &dataset)?;
     let trainer = crate::factory::trainer(config);
     let preview = splinter_factory::trajectories::preview(
@@ -451,5 +497,36 @@ mod tests {
         assert_eq!(after("--seed"), "9");
         assert_eq!(after("--teacher"), "teacher");
         assert!(command.iter().any(|a| a.starts_with("--state=")));
+    }
+
+    #[test]
+    fn a_trial_no_dataset_of_its_run_reads_previews_for_the_specification_that_learns_from_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = dir.path();
+        std::fs::create_dir_all(project.join("runs/base")).unwrap();
+        std::fs::create_dir_all(project.join("datasets")).unwrap();
+        // seed: a specification states its seed; nothing is drawn here.
+        std::fs::write(
+            project.join("datasets/a-other.yaml"),
+            "schema: splinter.dataset-spec/v1\nname: other\ntarget: \"brain:org/other\"\n\
+             sources: [{ run: runs/elsewhere }]\nseed: 1\n",
+        )
+        .unwrap();
+        std::fs::write(
+            project.join("datasets/b-sums.yaml"),
+            "schema: splinter.dataset-spec/v1\nname: sums\ntarget: \"brain:local/toy\"\n\
+             sources: [{ run: runs/base, stages: [attempts] }]\nmax_seq_len: 512\nseed: 1\n",
+        )
+        .unwrap();
+        let run = project.join("runs/base");
+        let Some(PreviewDataset::Target {
+            target, max_block, ..
+        }) = spec_dataset(project, &run, "attempts")
+        else {
+            panic!("the specification that learns from the run names the target")
+        };
+        assert_eq!((target.as_str(), max_block), ("brain:local/toy", Some(512)));
+        assert!(spec_dataset(project, &run, "other-stage").is_none());
+        assert!(spec_dataset(project, &project.join("runs/none"), "attempts").is_none());
     }
 }
