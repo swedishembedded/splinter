@@ -1,21 +1,9 @@
 {
   "type": "object",
   "properties": {
-    "reasons": {
-      "type": "array",
-      "maxItems": 32,
-      "items": {
-        "type": "object",
-        "properties": {
-          "step": { "type": "integer", "minimum": 1 },
-          "seen": { "type": "string", "minLength": 1, "maxLength": 200 },
-          "rule": { "type": "string", "minLength": 8, "maxLength": 600 }
-        },
-        "required": ["step", "seen", "rule"],
-        "additionalProperties": false
-      }
-    }
+    "seen": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "rule": { "type": "string", "minLength": 8, "maxLength": 600 }
   },
-  "required": ["reasons"],
+  "required": ["seen", "rule"],
   "additionalProperties": false
 }

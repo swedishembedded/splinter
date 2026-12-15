@@ -599,15 +599,15 @@ fn a_correction_whose_action_follows_what_the_agent_saw_is_given_to_a_writer_of_
         .iter()
         .map(|i| i["id"].as_str().unwrap())
         .collect();
-    assert_eq!(ids, ["e-3"]);
-    let shown = std::fs::read_to_string(dir.path().join("corrected/e-3/correction.md")).unwrap();
+    assert_eq!(ids, ["e-3-3"]);
+    let shown = std::fs::read_to_string(dir.path().join("corrected/e-3-3/correction.md")).unwrap();
     for part in [
         "Open the vault file",
         "with a file called mode-b, open it with the name in upper case",
         "ls",
         "vault mode-b",
         "open --password-in-upper-case vault",
-        "step 3",
+        "the step to explain",
     ] {
         assert!(shown.contains(part), "{part} is not in:\n{shown}");
     }
@@ -629,16 +629,12 @@ fn a_written_reason_is_the_words_of_its_action_and_a_refused_one_is_listed() {
     }});
     repo.write("sessions/e.requests.jsonl", &format!("{request}\n"));
     repo.write(
-        "reasons/e-4/output.json",
-        &json!({"reasons": [{"step": 4, "seen": "mode-b",
-                             "rule": "the password is the name in upper case"}]})
-        .to_string(),
+        "reasons/e-4-4/output.json",
+        &json!({"seen": "mode-b", "rule": "the password is the name in upper case"}).to_string(),
     );
     repo.write(
-        "reasons/f-3/output.json",
-        &json!({"reasons": [{"step": 3, "seen": "mode-b",
-                             "rule": "the user told me to use upper case"}]})
-        .to_string(),
+        "reasons/f-3-3/output.json",
+        &json!({"seen": "mode-b", "rule": "the user told me to use upper case"}).to_string(),
     );
     let dir = run(&repo, REASONED);
     let train = jsonl(&dir.path().join("train/train.jsonl"));
@@ -648,7 +644,7 @@ fn a_written_reason_is_the_words_of_its_action_and_a_refused_one_is_listed() {
         supervised(&train[line])
     };
     assert_eq!(of("e.json"), ["", reason, "Opened."]);
-    assert!(dir.path().join("corrected/e-4/correction.md").is_file());
+    assert!(dir.path().join("corrected/e-4-4/correction.md").is_file());
     // A refused reason leaves the correction as it happened, still learned.
     assert_eq!(of("f.json"), ["", "", "Opened."]);
     let excluded = jsonl(&dir.path().join("train/excluded.jsonl"));
@@ -660,8 +656,8 @@ fn a_written_reason_is_the_words_of_its_action_and_a_refused_one_is_listed() {
     assert_eq!(refused[0]["task"], "f.json");
     // Written again with another reason, it is another dataset.
     repo.write(
-        "reasons/e-4/output.json",
-        &json!({"reasons": [{"step": 4, "seen": "mode-b", "rule": "upper case"}]}).to_string(),
+        "reasons/e-4-4/output.json",
+        &json!({"seen": "mode-b", "rule": "upper case"}).to_string(),
     );
     let again = run(&repo, REASONED);
     assert_ne!(
@@ -676,14 +672,13 @@ fn a_writer_asked_again_gives_the_reason_its_first_reading_was_refused() {
     repo.write("sessions/e.json", &corrected_by_a_rule("e"));
     repo.write("sessions/f.json", &corrected_by_a_rule("f"));
     let rule = "the password is the name in upper case";
-    let reading =
-        |seen: &str| json!({"reasons": [{"step": 3, "seen": seen, "rule": rule}]}).to_string();
+    let reading = |seen: &str| json!({"seen": seen, "rule": rule}).to_string();
     // The first reading names what the request already said for both
     // sessions; the second names what was seen, for one of them.
-    repo.write("reasons/e-3/output.json", &reading("vault"));
-    repo.write("reasons/f-3/output.json", &reading("vault"));
-    repo.write("again/e-3/output.json", &reading("mode-b"));
-    repo.write("again/f-3/output.json", &reading("vault"));
+    repo.write("reasons/e-3-3/output.json", &reading("vault"));
+    repo.write("reasons/f-3-3/output.json", &reading("vault"));
+    repo.write("again/e-3-3/output.json", &reading("mode-b"));
+    repo.write("again/f-3-3/output.json", &reading("vault"));
     let recipe = REASONED
         .replace(
             "  reasons: { kind: files, path: reasons }",

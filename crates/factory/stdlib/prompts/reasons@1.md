@@ -2,10 +2,10 @@
 <!-- Copyright (c) 2026 Martin Schröder <info@swedishembedded.com> -->
 
 You are given `correction.md`: a request an agent received, what the person said after the agent's first attempt
-failed, and the steps the agent then took, each with its result. Some steps are marked "state the reason for this
-step". Give a reason for those steps and for no other.
+failed, and the steps the agent then took, each earlier one with its result. The last is the step to explain.
 
-A reason has two parts. They are joined for you into "I see SEEN, so RULE.", so write each to fit that sentence:
+Give the reason for that step in two parts. They are joined for you into "I see SEEN, so RULE.", so write each to fit
+that sentence:
 
 - `seen`: the one thing in the result of an earlier step that tells this case apart from the cases where another
   rule would apply, copied from that result character for character and nothing more. It is something the agent
@@ -16,4 +16,4 @@ A reason has two parts. They are joined for you into "I see SEEN, so RULE.", so 
   Not an instruction to check, look or decide, and not "the rule applies".
 
 Never mention the person, the correction, or having been told anything. Do not copy the command or its arguments
-into `rule`. At most 40 words. Give the step's number with each reason.
+into `rule`. At most 40 words.

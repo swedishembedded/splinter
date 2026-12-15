@@ -230,10 +230,11 @@ there. A log that cannot be read leaves its session out as `request_log_unreadab
   answer acted on something the agent saw. A person's correction often says when a rule applies; the conversation that
   should have happened leaves the correction out, so its record shows which action followed what the agent saw and never
   why, and a learner shown a few such records learns the actions without their condition. `sessions.corrections` gives
-  each such correction as an item (`correction.md`: the request, what the person said, the steps the agent then took
-  with their results, the steps to explain marked: every tool call of the answer that follows a result of the answer);
-  an `agent` stage over it with `std:prompts/reasons@1.md` and `std:schemas/reasons@1.json` writes, a marked step, what
-  the agent saw that decides it (`seen`) and the rule that then applies (`rule`); and `dataset.sessions` given that
+  each step to explain as an item of its own (`correction.md`: the request, what the person said, and the agent's steps
+  up to that one with the results it had seen; a step to explain is a tool call of the answer that follows a result of
+  the answer), so the writer answers one question and names no step;
+  an `agent` stage over it with `std:prompts/reasons@1.md` and `std:schemas/reasons@1.json` writes what
+  the agent saw that decides the step (`seen`) and the rule that then applies (`rule`); and `dataset.sessions` given that
   stage's product says the two in one form before the action ("I see SEEN, so RULE."), supervised with it. The form is
   fixed because reasons worded differently teach the wording: a learner shown a few names what it sees correctly and
   then finishes the sentence with another rule's words. A reason is refused, and its action left as it happened, when

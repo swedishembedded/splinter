@@ -1963,7 +1963,7 @@
           "type": "object"
         },
         "reproducibility": "seeded",
-        "revision": 8,
+        "revision": 9,
         "schema": "splinter.operation/1",
         "summary": "a developer's recorded sven sessions as supervised records of the agent's good actions, one side of them"
       },
@@ -3537,12 +3537,12 @@
           "type": "object"
         },
         "reproducibility": "deterministic",
-        "revision": 4,
+        "revision": 5,
         "schema": "splinter.operation/1",
-        "summary": "the corrections of recorded sessions whose answer acted on what the agent saw, for a writer of the reasons"
+        "summary": "the steps of the corrections of recorded sessions whose answer acted on what the agent saw, for a writer of the reasons"
       },
       "traits": {
-        "computes": "sessions.corrections 4",
+        "computes": "sessions.corrections 5",
         "may_halt": false,
         "sends_document_text": false
       }
