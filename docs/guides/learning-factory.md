@@ -1018,6 +1018,12 @@ student without making it a teacher (its answers stay a student's, and a stage
 that serves a candidate may set it, which a teacher role with a candidate may
 not).
 
+`model.train`'s `improvement: FILE` names a repository file `splinter improve
+--decision FILE` wrote: the recipe is refused when it resolves unless that
+decision permits training (a harness or retrieval arm was measured and none of
+the arms that train nothing is worth applying), naming the arm to apply
+instead; the file is pinned with the run's inputs.
+
 `dataset.floor` (`min_records`) reads a dataset and ends the run at its datasets
 and exports, saying how many records it holds and the floor, when it holds fewer
 (as `model.train`'s own `min_records` does, with the same rule for continued

@@ -65,6 +65,7 @@ mod harness_pass;
 mod harness_search;
 mod hinted;
 mod import;
+mod improvement_precondition;
 mod in_process_eval;
 mod interrupted_runs;
 mod interventions;

@@ -3118,6 +3118,13 @@
               "description": "The training engine.",
               "type": "string"
             },
+            "improvement": {
+              "description": "A repository file holding the improvement decision for the\ncapability (`splinter improve --decision FILE`): the run is refused\nunless it permits training, that is unless a harness or retrieval arm\nwas measured and no arm that trains nothing was worth applying. The\nfile is pinned with the run's inputs.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "method": {
               "description": "The method (`lora`, `full`).",
               "type": "string"

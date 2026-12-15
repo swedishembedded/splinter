@@ -278,6 +278,13 @@ pub struct TrainParams {
     /// it got and the floor, and no stage that depends on it runs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub min_records: Option<u64>,
+    /// A repository file holding the improvement decision for the
+    /// capability (`splinter improve --decision FILE`): the run is refused
+    /// unless it permits training, that is unless a harness or retrieval arm
+    /// was measured and no arm that trains nothing was worth applying. The
+    /// file is pinned with the run's inputs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub improvement: Option<String>,
     /// The training seed.
     pub seed: u64,
 }

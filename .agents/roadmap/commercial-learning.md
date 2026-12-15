@@ -196,8 +196,10 @@ Built:
   (`splinter_core::improvement::TrainingPrecondition`) is permitted only when
   a harness or retrieval arm was measured and the rule over the arms that
   train nothing changes nothing; `improve --decision FILE` writes it as a
-  `splinter.improvement-decision/1` file (`splinter-pipelines/it`
-  `improve`).
+  `splinter.improvement-decision/1` file, and a `model.train` stage's
+  `improvement: FILE` (pinned with the run's inputs) refuses the recipe at
+  resolve unless it permits training (`splinter-pipelines/it` `improve`,
+  `splinter-factory/it` `improvement_precondition`).
 - **Manual page.** `docs/concepts/customer-data.md`: availability, limits,
   deletion behaviour and the statement that nothing is unlearned.
 
@@ -255,8 +257,9 @@ Decisions taken here:
   store's `Held` walk.
 - A full candidate's release cannot be admitted to the release store, which
   keeps one file per release; it leaves the run by export or publication.
-- Improvement selection: no recipe stage reads the decision file yet.
-  `improve` runs in
+- Improvement selection: the decision file names the capability and task
+  set it was measured on, and `model.train` does not check that they are
+  the recipe's (a recipe's datasets name no capability). `improve` runs in
   the state root, not as factory stages: one intervention interface and one
   execution path for both is SC-2 in `engineering-cleanup.md`.
 - A recipe for each bench suite (protected plans on `exam.<suite>` with

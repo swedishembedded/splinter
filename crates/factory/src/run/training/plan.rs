@@ -9,6 +9,8 @@
 //! What resolving checks of a `model.train` stage, and what `splinter plan`
 //! says it will do.
 
+use splinter_core::improvement::ImprovementDecision;
+
 use crate::describe::Describing;
 use crate::graph::CompiledPlan;
 use crate::ops::{names, ProjectParams, TrainParams};
@@ -17,7 +19,8 @@ use crate::recipe::ModelRef;
 use crate::resolve::StageCheck;
 
 /// Resolving's checks of the stage: a base model that is no champion, an
-/// objective its dataset holds, its replay and its budget.
+/// objective its dataset holds, its replay and its budget, and an
+/// improvement decision it names that permits training.
 pub(crate) fn check(c: &mut StageCheck<'_, '_>) {
     let (stage, compiled) = (c.stage, c.compiled);
     let Ok(params) = stage.params::<TrainParams>() else {
@@ -29,6 +32,15 @@ pub(crate) fn check(c: &mut StageCheck<'_, '_>) {
         .is_some_and(ModelRef::is_champion)
     {
         c.problem("a champion is served, never trained from: a variant trains from a base model");
+    }
+    if let Some(path) = &params.improvement {
+        if let Some(text) = c.read(path) {
+            if let Err(why) = ImprovementDecision::parse(text.as_bytes())
+                .and_then(|decision| decision.permits_training())
+            {
+                c.problem(&format!("{path}: {why}"));
+            }
+        }
     }
     let problems = trained_objective_problems(stage, compiled)
         .into_iter()
