@@ -426,6 +426,19 @@ In order; each is usable on its own and ends in its acceptance.
   recipe measures refused at resolve); the Capabilities view lists them
   and opens the run's datasets from one not met. Verified with the
   scripted worker and trainer (`splinter-factory/it/capability_acceptance`).
+  Evaluate and promote without a recipe is built: `splinter capability
+  evaluate CAPABILITY --candidate RUN#STAGE [--promote [--requires
+  PURPOSE]] [--final] [--plan]` (`splinter_factory::capability::evaluate`,
+  `splinter_sdk::capabilities::evaluate`) forks the candidate's run with
+  one evaluation per evaluation collection of the capability, each against
+  the base under the same agent, budget and environment, the plans written
+  under `evaluations/CAPABILITY/` by content, and a promotion held to the
+  capability's requirements (a promotion that does not require a target
+  is held to the retention limit alone); the Models view's candidate menu
+  (`:evaluate CAPABILITY`) and the Capabilities view's capability menu
+  call it (`splinter-factory/it/capability_evaluation`,
+  `splinter/it/authoring_cli`, `splinter-app` spec
+  `capability_evaluation`).
   Acceptance: train a candidate and measure its improvement on unseen
   tasks and its retention.
 - **IL-7 Release.** The Models view with parentage and decisions;
@@ -643,19 +656,32 @@ In order; each is usable on its own and ends in its acceptance.
   mid-training, the workbench reopened, `project recover --apply`; the run
   finished with no stage computed again, one training job and every step
   once; the candidate and the base evaluated on held-out, transfer and
-  retention tasks through sven against brain; the capability's gate
-  refusing the candidate with each requirement judged (the toy does not
-  learn to call a tool, so its pass rate stays at the base's); a release
-  that requires only retention exported, served by plain brain under its
-  digest, published to a private model repository with its card, and its
-  lineage read (the run's `observe`: the release's candidate, its training,
-  its dataset and the attempt stages it drew from, and the snapshot's
-  curation policy). Result (2026-12-15): 46 of the 47 mandatory checks
-  pass; the one that fails is the completion criterion that no standard
-  operation needs a recipe written by hand: evaluating a candidate on its capability's collections and
-  promoting it is a hand-written fork recipe (with its plans and
-  evaluation environment), so the qualification reports failed until such
-  a command exists. Fixed on the way, each with a regression test: a
+  retention tasks through sven against brain by `splinter capability
+  evaluate --promote` (its recipe and plans generated, the run keeping the
+  recipe); the capability's gate refusing the candidate with each
+  requirement judged (the toy does not learn to call a tool, so its pass
+  rate stays at the base's); a second `capability evaluate --promote
+  --requires retention` over the same evaluations (none computed again)
+  making a release held to the retention limit alone; the Models view
+  listing the candidate once with both decisions; that release exported,
+  served by plain brain under its digest, published to a private model
+  repository with its card, and its lineage read (the run's `observe`: the
+  release's candidate, its training, its dataset and the attempt stages it
+  drew from, and the snapshot's curation policy). The product measurements
+  in the run's report: time to the first attempt, review time, wrong
+  automated decisions (only decisions the decision model made on its own
+  that a person reversed; its calibration disagreements are reported
+  apart), work repeated after the kill, transfer, retention, improvement
+  per training record, hand-written configuration files (card hours not
+  measured: no card). Result (2026-12-15, after `capability evaluate`):
+  every mandatory check passes, the completion criterion that no standard
+  operation needs a recipe or an evaluation plan written by hand among
+  them. The configuration still written by hand, each a choice no command
+  can make: the capability and its three collections, sven's mock
+  responses and the profile that runs them, the live and the evaluation
+  environments (a confined sandbox; the machine's strongest would be
+  Docker), the grading and curation policies and the dataset
+  specification. Fixed on the way, each with a regression test: a
   confined attempt with a confined network failed before its session
   started (its socket filter refuses the control socket); the worker's
   progress reached `--json` answers; an approval had no command
@@ -665,11 +691,14 @@ In order; each is usable on its own and ends in its acceptance.
   it); a promotion narrowed to retention promoted nothing; a snapshot could
   not be trained without a recipe; a release trained on trajectories could
   not be published (no terms could be stated, and a training report's
-  token counts were taken for credentials). Seen and not fixed: the
-  Models view lists a candidate once per promotion stage of its run, the
-  second time with its evaluations' purposes unrecorded; a candidate's
-  detail says "another model's: " for records of an agent that brings its
-  own model.
+  token counts were taken for credentials); the Models view listed a
+  candidate once per promotion stage of its run, the second time with its
+  evaluations' purposes unrecorded (`splinter-app` spec `candidates`); a
+  candidate's detail said "another model's: " for records of an agent that
+  brings its own model (`splinter-factory/it/observe`); a promotion naming
+  a capability judged its acceptance criteria whatever it required, so a
+  release requiring only retention could not name the capability
+  (`capability_acceptance`).
 
 ## Needs a GPU run or hardware
 
