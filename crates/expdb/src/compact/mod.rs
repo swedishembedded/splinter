@@ -16,7 +16,10 @@
 //! files, which readers fold together and the next compaction removes.
 
 mod blobs;
+mod erase;
 mod segments;
+
+pub use erase::{ErasePlan, Erased};
 
 /// What a compaction did.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

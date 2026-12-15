@@ -20,6 +20,7 @@ mod concurrency;
 mod crash;
 mod derivations;
 mod entities;
+mod erasure;
 mod evaluations;
 mod experiments;
 mod families;

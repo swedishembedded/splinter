@@ -15,5 +15,6 @@ mod pack;
 mod store;
 mod tree;
 
+pub(crate) use store::PackEntry;
 pub use store::{BlobRef, BlobStats, BlobStore};
 pub use tree::{Entry, Tree};

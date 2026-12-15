@@ -30,6 +30,16 @@ pub struct BlobRef {
     pub len: u64,
 }
 
+/// One entry of a blob pack, as erasure reads it.
+pub(crate) struct PackEntry {
+    /// Its id.
+    pub(crate) id: ContentId,
+    /// The chunks it lists, when it is a chunk list.
+    pub(crate) chunks: Option<Vec<ContentId>>,
+    /// Its bytes.
+    pub(crate) data: Vec<u8>,
+}
+
 /// What a store has written since it was opened.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct BlobStats {
@@ -113,6 +123,55 @@ impl BlobStore {
             name,
             file.len() as u64,
         ))
+    }
+
+    /// Every entry of `pack`, verified.
+    pub(crate) fn pack_entries(db: &Database, pack: &ContentId) -> Result<Vec<PackEntry>> {
+        Ok(read_all(db.backend(), pack)?
+            .into_iter()
+            .map(|(id, kind, data)| {
+                let listed = (kind == EntryKind::ChunkList).then(|| {
+                    data.as_chunks::<36>()
+                        .0
+                        .iter()
+                        .map(|item| {
+                            let mut chunk = [0u8; 32];
+                            chunk.copy_from_slice(&item[..32]);
+                            ContentId::from_bytes(chunk)
+                        })
+                        .collect()
+                });
+                PackEntry {
+                    id,
+                    chunks: listed,
+                    data,
+                }
+            })
+            .collect())
+    }
+
+    /// Writes `pack` again without the entries in `drop`; `None` when no
+    /// entry is left, so the pack only leaves the snapshot.
+    pub(crate) fn repack_without(
+        db: &Database,
+        pack: &ContentId,
+        drop: &std::collections::HashSet<ContentId>,
+    ) -> Result<Option<crate::manifest::ObjectRef>> {
+        let mut builder = PackBuilder::default();
+        for (id, kind, data) in read_all(db.backend(), pack)? {
+            if !drop.contains(&id) {
+                builder.add(id, kind, data);
+            }
+        }
+        if builder.is_empty() {
+            return Ok(None);
+        }
+        let (name, file, _) = builder.finish();
+        db.backend().write_once(&pack_key(&name)?, &file)?;
+        Ok(Some(crate::manifest::ObjectRef::blob_pack(
+            name,
+            file.len() as u64,
+        )))
     }
 
     /// What this store has written.

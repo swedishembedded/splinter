@@ -124,6 +124,24 @@ impl Database {
         Ok(report)
     }
 
+    /// Deletes those of `objects` nothing needs any more, at once, with no
+    /// grace period: for files an erasure replaced, which no writer is about
+    /// to publish. Returns how many were deleted; one something still needs
+    /// is left.
+    pub(crate) fn remove_unneeded(&self, objects: &[ObjectRef]) -> Result<usize> {
+        let (needed, _) = self.needed()?;
+        let mut removed = 0;
+        for object in objects {
+            let key = object.key()?;
+            if needed.contains(key.name()) || !self.backend().exists(&key)? {
+                continue;
+            }
+            self.backend().remove(&key)?;
+            removed += 1;
+        }
+        Ok(removed)
+    }
+
     fn past_grace(&self, key: &Key) -> Result<bool> {
         let modified = match self.backend().modified(key) {
             Ok(time) => time,
