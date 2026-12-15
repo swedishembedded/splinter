@@ -98,6 +98,18 @@ impl Readers {
         }
     }
 
+    /// Reads `sub` again now when its reader runs: the running reader is
+    /// stopped (a read it has under way is never delivered) and a new one
+    /// starts, which reads at once. Nothing when no view subscribes to it.
+    pub fn reread(&mut self, sub: &Subscription) {
+        if let Some(stop) = self.running.remove(sub) {
+            stop.store(true, Ordering::Relaxed);
+            let wanted: BTreeSet<Subscription> =
+                self.running.keys().cloned().chain([sub.clone()]).collect();
+            self.subscribe(&wanted);
+        }
+    }
+
     /// How many readers run.
     #[must_use]
     pub fn len(&self) -> usize {

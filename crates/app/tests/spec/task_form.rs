@@ -244,3 +244,40 @@ fn a_task_just_written_is_selected_in_the_tasks_view_once_it_is_listed() {
         Some(RowId::Task("vim".into(), "train/c".into()))
     );
 }
+
+#[test]
+fn whatever_changes_the_tasks_reads_the_inventory_again_at_once() {
+    let reread = |s: &Session, from: usize| {
+        s.effects[from..].contains(&Effect::Reread(splinter_app::Subscription::Inventory))
+    };
+    for kind in [
+        DocumentKind::NewTask("vim:train/d".into()),
+        DocumentKind::Task {
+            collection: "collections/vim.yaml".into(),
+            id: "train/a".into(),
+            manifest: "tasks/vim/train/a.yaml".into(),
+        },
+        DocumentKind::ImportTasks,
+        DocumentKind::Proposal {
+            proposal: "aa110123456789abcdef".into(),
+            id: "train/sort".into(),
+        },
+    ] {
+        let mut s = writable();
+        s.keys(&[Key::ch('t')]);
+        let before = s.effects.len();
+        s.event(Event::Controlled(Outcome::DocumentSaved {
+            kind: kind.clone(),
+            notice: "saved".into(),
+        }));
+        assert!(reread(&s, before), "{kind:?}: {:?}", &s.effects[before..]);
+    }
+    // A save that changes no task reads nothing again.
+    let mut s = writable();
+    let before = s.effects.len();
+    s.event(Event::Controlled(Outcome::DocumentSaved {
+        kind: DocumentKind::ProjectConfig,
+        notice: "saved".into(),
+    }));
+    assert!(!reread(&s, before));
+}

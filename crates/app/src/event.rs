@@ -42,6 +42,9 @@ pub enum Event {
 pub enum Effect {
     /// Keep exactly these reads running.
     Subscribe(BTreeSet<Subscription>),
+    /// Read this subscription again now, instead of at its next poll:
+    /// what it reads was just changed.
+    Reread(Subscription),
     /// Hand the terminal back and stop until resumed.
     Suspend,
     /// End the session.

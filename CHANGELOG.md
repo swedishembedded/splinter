@@ -12,6 +12,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Fixed (a task just written is listed at once)
+- The workbench listed a task just written, revised, imported or admitted only at the inventory's next read, a few seconds after the notice. Saving any of them now reads the inventory again at once (`splinter_app::Effect::Reread`, which restarts the running reader of a subscription).
+
 ### Added (a candidate evaluated from the workbench)
 - The Models view's menu on a candidate offers *Evaluate it on a capability and promote it* (`:evaluate CAPABILITY`, the project's one capability filled in), and the Capabilities view's on a capability *Evaluate its newest candidate and promote it*: each calls `splinter_sdk::capabilities::evaluate` as `splinter capability evaluate --promote` does, the fork started as a detached job; a read-only session says the command.
 

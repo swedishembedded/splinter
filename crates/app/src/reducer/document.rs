@@ -19,7 +19,7 @@ use crate::document::{DocCheck, DocFocus, DocumentForm, DocumentKind};
 use crate::input::{Hit, Key, KeyCode, MouseAction};
 use crate::state::{Mode, State};
 use crate::value::Slot;
-use crate::Effect;
+use crate::{Effect, Subscription};
 
 /// Opens the form of `kind` and asks for its document.
 pub(super) fn open(state: &mut State, kind: DocumentKind, effects: &mut Vec<Effect>) {
@@ -61,6 +61,16 @@ pub(super) fn outcome(
             normal(state);
         }
         state.notify(notice, false, now + NOTICE_FOR);
+        // A task or proposal just written is listed at once.
+        if matches!(
+            kind,
+            DocumentKind::NewTask(_)
+                | DocumentKind::Task { .. }
+                | DocumentKind::ImportTasks
+                | DocumentKind::Proposal { .. }
+        ) {
+            effects.push(Effect::Reread(Subscription::Inventory));
+        }
         match &kind {
             DocumentKind::NewTask(reference) => super::tasks::show_written(state, reference),
             DocumentKind::ImportTasks => super::tasks::show_proposed(state),

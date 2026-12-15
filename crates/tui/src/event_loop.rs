@@ -170,6 +170,7 @@ impl Loop {
                     self.readers.subscribe(&wanted);
                     self.model.retain(&wanted);
                 }
+                Effect::Reread(sub) => self.readers.reread(&sub),
                 Effect::Suspend => {
                     self.term.suspend()?;
                     self.state.dirty = true;
