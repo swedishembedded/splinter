@@ -114,9 +114,11 @@ opening one not met goes to the run's datasets, where the next revision is built
 A `promotion` stage that names the capability (`capability: NAME`) holds every candidate to the same requirements at
 the release, beside its purpose gates: a candidate failing an acceptance criterion or a retention limit, or with one
 unmeasured, is not promoted. The release records the judgement of every requirement under each candidate
-(`requirements` in `release.json`, a table in its report). A capability whose acceptance criteria no target
-evaluation of the recipe measures, or whose retention limit no retention evaluation measures, is refused when the
-recipe resolves.
+(`requirements` in `release.json`, a table in its report). Its acceptance criteria measure a target improvement, so a
+promotion whose `requires` leaves out `target` (a release that requires only that nothing was lost) is not held to
+them; its retention limit holds whatever the promotion requires. A capability whose acceptance criteria no target
+evaluation of a promotion requiring one measures, or whose retention limit no retention evaluation measures, is refused
+when the recipe resolves.
 
 ```yaml
 - id: release

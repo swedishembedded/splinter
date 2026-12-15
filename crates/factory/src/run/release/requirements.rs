@@ -65,16 +65,24 @@ fn measured(stage: &str, purpose: Purpose, result: &EvalResult) -> Measured {
 }
 
 /// Each requirement of `capability` judged on the evaluations of the
-/// candidate `name` among `evaluated` (stage, purpose, result).
+/// candidate `name` among `evaluated` (stage, purpose, result), for a
+/// promotion that requires `required`: its acceptance criteria measure a
+/// target improvement, so they are judged only when the promotion requires
+/// one; its retention limit is judged whatever it requires.
 pub(super) fn judged(
     capability: &Capability,
     name: &str,
     evaluated: &[(String, Purpose, EvalResult)],
+    required: &[Purpose],
 ) -> Vec<RequirementEvidence> {
     let measured: Vec<Measured> = evaluated
         .iter()
         .filter(|(_, _, result)| result.name == name)
         .map(|(stage, purpose, result)| measured(stage, *purpose, result))
         .collect();
-    crate::capability::judge(&capability.file, &measured)
+    let mut file = capability.file.clone();
+    if !required.contains(&Purpose::Target) {
+        file.acceptance = crate::capability::Acceptance::default();
+    }
+    crate::capability::judge(&file, &measured)
 }

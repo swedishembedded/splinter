@@ -177,3 +177,60 @@ fn a_candidate_past_its_capabilitys_retention_limit_is_not_promoted() {
     assert_eq!(retention["measured"], 0.25);
     assert_eq!(retention["next"], "retain");
 }
+
+/// A promotion narrowed to retention is held to the capability's retention
+/// limit and not to its acceptance criteria, which measure an improvement it
+/// does not require; the retention limit is judged whatever it requires.
+#[test]
+fn a_promotion_narrowed_to_retention_is_held_to_the_retention_limit_alone() {
+    let dir = project();
+    let root = dir.path();
+    write(
+        &root.join("capabilities/greeting.yaml"),
+        &format!(
+            "{CAPABILITY}retention: {{ collections: [collections/kept.yaml], max_drop: 0.1 }}\n"
+        ),
+    );
+    let text = recipe(
+        root,
+        "with: { promote: true, requires: [retention], retention_margin: 0.5, capability: greeting }",
+    )
+    .replace(
+        "  - id: release\n",
+        "  - { id: kept-tasks, uses: tasks.pin, inputs: { collection: $inputs.tasks }, with: { split: retention } }\n\
+         \x20 - id: eval-kept\n    uses: evaluation\n    inputs: { candidate: $stages.lora.model, tasks: $stages.kept-tasks.tasks }\n    \
+         with: { plan: eval/held.yaml, agent: sven, baseline: student, purpose: retention }\n  - id: release\n",
+    )
+    .replace(
+        "inputs: { evaluations: [$stages.eval.evaluation] }",
+        "inputs: { evaluations: [$stages.eval-kept.evaluation] }",
+    );
+    // The base and the candidate both keep every retention task.
+    let fakes = Fakes::new(&["train/001-hello"], 4);
+    fakes
+        .backend
+        .script("retention/001-keep", &[Outcome::Pass; 8]);
+    run_text(root, &text, &root.join("runs/kept"), &fakes);
+    let record = release(&root.join("runs/kept"));
+    assert_eq!(record["promoted"], "lora", "{record:#}");
+    let judged: Vec<&str> = record["candidates"][0]["requirements"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|r| r["requirement"].as_str())
+        .collect();
+    assert_eq!(judged, ["retention.max_drop"], "{record:#}");
+
+    // Past the limit, it is not promoted.
+    let fakes = failing_slots("retention/001-keep", 2);
+    fakes
+        .backend
+        .script("retention/001-keep", &[Outcome::Pass; 8]);
+    run_text(root, &text, &root.join("runs/forgot"), &fakes);
+    let record = release(&root.join("runs/forgot"));
+    assert_eq!(record["promoted"], Value::Null, "{record:#}");
+    assert_eq!(
+        record["candidates"][0]["requirements"][0]["state"], "failed",
+        "{record:#}"
+    );
+}

@@ -50,7 +50,8 @@ with its decision and the reason (the sign test's counts, the unpaired share aga
 `max_unpaired_share`, the retention margin), read from `release.json`. An absorption that does not pass its gate makes no release, and the alias stays.
 A promotion that names a project capability (`capability: NAME`) also holds each candidate to that capability's
 acceptance criteria and retention limits, each requirement recorded with its evidence and listed in the report; a
-candidate that fails one is not promoted ([evaluation reference](../reference/evaluation.md#capabilities)).
+candidate that fails one is not promoted ([evaluation reference](../reference/evaluation.md#capabilities)). A
+promotion that does not require a target improvement (`requires: [retention]`) is held to the retention limits alone.
 
 ## What a release is
 

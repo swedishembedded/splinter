@@ -156,7 +156,7 @@ pub(crate) fn produce(
         let diverging = matches!(alarm, Some(Signal::Diverging(_)));
         let judged = capability
             .as_ref()
-            .map(|c| requirements::judged(c, &name, &staged));
+            .map(|c| requirements::judged(c, &name, &staged, &params.required()));
         let eligible = held.values().all(|(g, _)| g.met())
             && params.required().iter().all(|p| held.contains_key(p))
             && !diverging

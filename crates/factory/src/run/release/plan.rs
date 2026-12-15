@@ -35,7 +35,7 @@ pub(crate) fn check(c: &mut StageCheck<'_, '_>) {
     }
     match crate::capability::load(c.repository(), name) {
         Ok(capability) => {
-            for text in capability_problems(stage, &capability, compiled) {
+            for text in capability_problems(stage, &params, &capability, compiled) {
                 c.problem(&text);
             }
         }
@@ -44,16 +44,19 @@ pub(crate) fn check(c: &mut StageCheck<'_, '_>) {
 }
 
 /// The evaluations a capability's requirements read that the promotion is
-/// not given: a mandatory limit nothing measures could never be met.
+/// not given: a mandatory limit nothing measures could never be met. Its
+/// acceptance criteria are read only by a promotion that requires a target
+/// improvement; its retention limit by every one.
 fn capability_problems(
     stage: &PlannedStage,
+    params: &PromotionParams,
     capability: &crate::capability::Capability,
     compiled: &CompiledPlan,
 ) -> Vec<String> {
     let purposes = purposes_of(stage, compiled);
-    let acceptance = &capability.file.acceptance;
     let mut out = Vec::new();
-    if (acceptance.min_pass_rate.is_some() || acceptance.min_difference.is_some())
+    if capability.file.acceptance.is_stated()
+        && params.required().contains(&Purpose::Target)
         && !purposes.contains(&Purpose::Target)
     {
         out.push(format!(

@@ -266,6 +266,14 @@ pub struct Acceptance {
     pub min_difference: Option<f64>,
 }
 
+impl Acceptance {
+    /// Whether it states a criterion.
+    #[must_use]
+    pub fn is_stated(&self) -> bool {
+        self.min_pass_rate.is_some() || self.min_difference.is_some()
+    }
+}
+
 /// What a candidate must keep: its pass rate on these collections may fall
 /// below its baseline's by no more than `max_drop`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

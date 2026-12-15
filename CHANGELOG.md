@@ -12,6 +12,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Changed (a promotion narrowed to retention under a capability)
+- A `promotion` that names a capability and does not require a target improvement (`requires: [retention]`) is held to the capability's retention limit alone: its acceptance criteria, which measure a target improvement, are neither judged nor required to be measured when the recipe resolves. The retention limit is judged whatever the promotion requires.
+
 ### Changed (a full candidate is served by the brain that trained it)
 - A checkpoint brain installs for a `full_train` is served at once on the running server, so a full candidate's load check passes without restarting brain. The job result's `served`, `base_manifest_digest` and `installed_manifest_digest` are read: a full candidate records the manifest digests of its base and of its installed checkpoint (`schemas/factory` candidate; absent when brain does not report them), and a checkpoint brain says it did not serve fails the stage with brain's refusal and the installed model's name. `splinter_model::consolidate::Checkpoint` and `splinter_factory::training::TrainedModel::Checkpoint` carry them. The scripted service lists an installed checkpoint at once and reports the same (`JobScript::serves_installed`, `reports_install`).
 
