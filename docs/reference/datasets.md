@@ -241,7 +241,10 @@ there. A log that cannot be read leaves its session out as `request_log_unreadab
   (`reason_names_nothing_seen`), when its rule is empty (`reason_empty`), leans on the person or on having been told
   (`reason_names_the_correction`) or holds an argument of its action word for word (`reason_repeats_the_action`), when
   the sentence is longer than 60 words (`reason_too_long`) or it names a step that has none
-  (`reason_not_a_decided_step`); each is listed among the exclusions. What was seen is checked against the session;
+  (`reason_not_a_decided_step`). The input takes several products, each one reading of the corrections by a writer
+  (`reasons: [$stages.reasons.output, $stages.again.output]`): an action takes the first reason given for it that is
+  not refused, so a writer asked again supplies what an earlier reading got wrong, and only an action left without a
+  reason is listed among the exclusions, by its last refusal. What was seen is checked against the session;
   whether the rule is the true one is not decided, so the candidate trained on it is measured like any other.
 
   ```yaml

@@ -671,6 +671,48 @@ fn a_written_reason_is_the_words_of_its_action_and_a_refused_one_is_listed() {
 }
 
 #[test]
+fn a_writer_asked_again_gives_the_reason_its_first_reading_was_refused() {
+    let repo = repo();
+    repo.write("sessions/e.json", &corrected_by_a_rule("e"));
+    repo.write("sessions/f.json", &corrected_by_a_rule("f"));
+    let rule = "the password is the name in upper case";
+    let reading =
+        |seen: &str| json!({"reasons": [{"step": 3, "seen": seen, "rule": rule}]}).to_string();
+    // The first reading names what the request already said for both
+    // sessions; the second names what was seen, for one of them.
+    repo.write("reasons/e-3/output.json", &reading("vault"));
+    repo.write("reasons/f-3/output.json", &reading("vault"));
+    repo.write("again/e-3/output.json", &reading("mode-b"));
+    repo.write("again/f-3/output.json", &reading("vault"));
+    let recipe = REASONED
+        .replace(
+            "  reasons: { kind: files, path: reasons }",
+            "  reasons: { kind: files, path: reasons }\n  again: { kind: files, path: again }",
+        )
+        .replace(
+            "reasons: $inputs.reasons }",
+            "reasons: [$inputs.reasons, $inputs.again] }",
+        );
+    let dir = run(&repo, &recipe);
+    let train = jsonl(&dir.path().join("train/train.jsonl"));
+    let accepted = jsonl(&dir.path().join("train/accepted.jsonl"));
+    let of = |file: &str| -> Vec<String> {
+        let line = accepted.iter().position(|a| a["task"] == file).unwrap();
+        supervised(&train[line])
+    };
+    assert_eq!(of("e.json")[1], format!("I see mode-b, so {rule}."));
+    assert_eq!(of("f.json")[1], "");
+    // Only an action left without a reason is listed, once, by its last refusal.
+    let excluded = jsonl(&dir.path().join("train/excluded.jsonl"));
+    let refused: Vec<&str> = excluded
+        .iter()
+        .filter(|e| e["reason"] == "reason_names_nothing_seen")
+        .map(|e| e["task"].as_str().unwrap())
+        .collect();
+    assert_eq!(refused, ["f.json"]);
+}
+
+#[test]
 fn a_session_is_learned_as_it_was_said_unless_secrets_are_asked_to_be_removed() {
     let repo = repo();
     // Ordinary words about a password are not a secret, and a filter that

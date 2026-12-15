@@ -40,7 +40,7 @@
 //! learned from.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde_json::json;
 use splinter_core::annotation::Strength;
@@ -91,9 +91,9 @@ struct Resolved {
     params: SessionsDatasetParams,
     target: ModelRef,
     sessions: Source,
-    /// The reasons written for the corrections, when the stage is given any
-    /// ([`crate::corrections_op`]).
-    reasons: Option<Source>,
+    /// The readings of the corrections a writer gave their reasons in, when
+    /// the stage is given any ([`crate::corrections_op`]).
+    reasons: Vec<Source>,
 }
 
 fn resolved(factory: &Factory<'_>, stage: &PlannedStage) -> Result<Resolved, RunError> {
@@ -114,11 +114,7 @@ fn resolved(factory: &Factory<'_>, stage: &PlannedStage) -> Result<Resolved, Run
         .and_then(|sources| sources.first())
         .cloned()
         .ok_or_else(|| stage_error(&stage.key, "reads no sessions"))?;
-    let reasons = stage
-        .inputs
-        .get("reasons")
-        .and_then(|sources| sources.first())
-        .cloned();
+    let reasons = stage.inputs.get("reasons").cloned().unwrap_or_default();
     Ok(Resolved {
         params,
         target,
@@ -155,10 +151,10 @@ pub(crate) fn identity(
 ) -> Result<StageIdentity, RunError> {
     let r = resolved(factory, stage)?;
     let (_, digest) = product_of(factory, &r.sessions)?;
-    let reasons = match &r.reasons {
-        Some(source) => Some(product_of(factory, source)?.1),
-        None => None,
-    };
+    let mut reasons = Vec::new();
+    for source in &r.reasons {
+        reasons.push(product_of(factory, source)?.1);
+    }
     let p = &r.params;
     let mut parameters = json!({
         "sessions": digest, "target": r.target, "side": p.side,
@@ -167,7 +163,7 @@ pub(crate) fn identity(
         "control": p.control, "corrections": p.corrections, "redact": p.redact,
         "validation_records": p.validation_records,
     });
-    if let Some(reasons) = reasons {
+    if !reasons.is_empty() {
         parameters["reasons"] = json!(reasons);
     }
     // The sessions a withdrawal the controller knows of leaves out: a new
@@ -232,14 +228,14 @@ pub(crate) fn produce(
     let fail = |why: String| stage_error(&stage.key, why);
     let r = resolved(factory, stage)?;
     let (root, _) = product_of(factory, &r.sessions)?;
-    let reasons = match &r.reasons {
-        Some(source) => Some(product_of(factory, source)?.0),
-        None => None,
-    };
+    let mut reasons = Vec::new();
+    for source in &r.reasons {
+        reasons.push(product_of(factory, source)?.0);
+    }
     let mut read = read_sessions(
         &stage.key,
         &root,
-        reasons.as_deref(),
+        &reasons,
         &r.params,
         factory.services.withdrawals,
     )
@@ -425,7 +421,7 @@ fn wanted(side: SessionSide) -> Side {
 fn read_sessions(
     key: &str,
     root: &Path,
-    reasons: Option<&Path>,
+    reasons: &[PathBuf],
     params: &SessionsDatasetParams,
     known: Option<&Withdrawals>,
 ) -> Result<Read, String> {
@@ -502,7 +498,6 @@ fn read_sessions(
                 let mut found = counterfactuals(&session);
                 *read.without_correction.get_or_insert(0) += u64::from(found.is_empty());
                 for conversation in found.iter_mut() {
-                    let Some(reasons) = reasons else { continue };
                     for (step, why) in state_reasons(reasons, &name, conversation) {
                         read.excluded.push(Excluded {
                             pass: key.to_owned(),

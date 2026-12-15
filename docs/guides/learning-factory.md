@@ -161,7 +161,7 @@ outputs: { dataset: $stages.sft.dataset }
 | `dataset.extend` | `base`, `candidates` (datasets) | `dataset` |
 | `dataset.floor` | `dataset` | `floor` (files) |
 | `dataset.text` | `documents` (a recipe input, or the product of a stage) | `dataset` |
-| `dataset.sessions` | `sessions` (a recipe input, or the product of a stage), `reasons` (an `agent` stage's product, optional) | `dataset` |
+| `dataset.sessions` | `sessions` (a recipe input, or the product of a stage), `reasons` (the products of `agent` stages, optional) | `dataset` |
 | `sessions.corrections` | `sessions` | `corrections` (files) |
 | `dataset.export` | `dataset` | `export` (files) |
 | `harness.search` | `tasks` | `harness` |

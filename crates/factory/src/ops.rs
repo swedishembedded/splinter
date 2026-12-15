@@ -580,13 +580,13 @@ pub(crate) fn register(registry: Registry) -> Registry {
         .with(Builtin::<SessionsDatasetParams> {
             contract: || Contract {
                 name: names::SESSIONS_DATASET,
-                revision: 7,
+                revision: 8,
                 summary:
                     "a developer's recorded sven sessions as supervised records of the agent's \
                     good actions, one side of them",
                 inputs: vec![
                     Port::new("sessions", ArtifactKind::Files),
-                    Port::new("reasons", ArtifactKind::Files).optional(),
+                    Port::new("reasons", ArtifactKind::Files).many().optional(),
                 ],
                 output: Port::new("dataset", ArtifactKind::Dataset),
                 reproducibility: Reproducibility::Seeded,

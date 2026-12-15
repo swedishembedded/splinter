@@ -1182,6 +1182,38 @@
           }
         ],
         "parameters": {
+          "$defs": {
+            "UsagePolicy": {
+              "description": "The usage-policy classification a source's data is under: the label a\nperson states, mapped by [`UsagePolicy::terms`] onto the three axes of\n[`Terms`]. The mapping is a decision recorded here, not inferred:\n\n| label | training | commercial use | redistribution |\n|---|---|---|---|\n| `redistributable` | allowed | allowed | allowed |\n| `research_only` | allowed | forbidden | forbidden |\n| `noncommercial` | allowed | forbidden | allowed |\n| `restricted_DUA` | allowed | forbidden | forbidden, plus the condition that the data use agreement governs every use |\n| `unknown` | unknown | unknown | unknown |\n\n`unknown` fails closed: no axis is allowed, so no release made from it is\ndistributable. A label allows training only where the data holder permits\nit; a source whose licence forbids training has no label here and is\nstated as explicit [`Terms`] instead.",
+              "oneOf": [
+                {
+                  "const": "redistributable",
+                  "description": "Free to use, release and pass on.",
+                  "type": "string"
+                },
+                {
+                  "const": "research_only",
+                  "description": "Research use only: no commercial use, no redistribution.",
+                  "type": "string"
+                },
+                {
+                  "const": "noncommercial",
+                  "description": "Any non-commercial use; may be passed on.",
+                  "type": "string"
+                },
+                {
+                  "const": "restricted_DUA",
+                  "description": "Held under a data use agreement that restricts every use.",
+                  "type": "string"
+                },
+                {
+                  "const": "unknown",
+                  "description": "Not stated or not read.",
+                  "type": "string"
+                }
+              ]
+            }
+          },
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "additionalProperties": false,
           "description": "`dataset.import`: training records made elsewhere, as a dataset\n([`crate::run::dataset_import`]).",
@@ -1204,6 +1236,17 @@
               "default": false,
               "description": "The records keep the target's reasoning (it is trained to reason\nbefore it answers); off: no-think mode, and a record that carries\nreasoning is refused.",
               "type": "boolean"
+            },
+            "usage_policy": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/UsagePolicy"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "What the caller states about the records' terms (training on them,\ncommercial use, passing on what is built), carried by the dataset\nand by a release trained on it; unstated when not given, and such a\nrelease is not published."
             }
           },
           "required": [
@@ -1683,6 +1726,7 @@
           },
           {
             "kind": "files",
+            "many": true,
             "name": "reasons",
             "optional": true
           }
@@ -1919,7 +1963,7 @@
           "type": "object"
         },
         "reproducibility": "seeded",
-        "revision": 7,
+        "revision": 8,
         "schema": "splinter.operation/1",
         "summary": "a developer's recorded sven sessions as supervised records of the agent's good actions, one side of them"
       },
@@ -3424,6 +3468,10 @@
             "promote": {
               "default": false,
               "description": "Promote the best candidate that meets every requirement.",
+              "type": "boolean"
+            },
+            "require_signed": {
+              "description": "Hold every evaluation of a required purpose to an examiner-signed\nverdict: one measured by an unprotected plan, or by a protected plan\nwhose verdict did not verify, leaves its candidate ineligible. A\nrelease made from customer data sets it, so that only the independent\nexaminer's verdict releases it.",
               "type": "boolean"
             },
             "requires": {

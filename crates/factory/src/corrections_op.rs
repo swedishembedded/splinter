@@ -27,7 +27,8 @@
 //! its session no check here decides: the candidate trained on it is
 //! measured like any other.
 
-use std::path::Path;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
 
 use atif::{StepOrigin, Trajectory};
 use schemars::JsonSchema;
@@ -206,30 +207,48 @@ struct WrittenReasons {
     reasons: Vec<Written>,
 }
 
-/// Make the reasons the collection at `reasons` holds for `conversation`
+/// Make the reasons the collections at `readings` hold for `conversation`
 /// (a correction of the session file `name`) the words of its actions, and
-/// say which were refused and why. A correction the collection holds nothing
-/// for, or nothing readable, is left as it happened.
+/// say which actions were left without one and why. Each collection is one
+/// reading of the corrections by a writer; an action takes the first reason
+/// given for it that is not refused, so a writer asked again supplies what
+/// its earlier reading got wrong. An action no reading has a reason for is
+/// left as it happened and listed by its last refusal; one no reading
+/// mentions is left as it happened.
 pub fn state_reasons(
-    reasons: &Path,
+    readings: &[PathBuf],
     name: &str,
     conversation: &mut Trajectory,
 ) -> Vec<(u64, ReasonRefused)> {
-    let written = correction_item(name, conversation)
-        .and_then(|item| std::fs::read(bound_files(reasons).join(item).join(REASONS_FILE)).ok())
-        .and_then(|bytes| serde_json::from_slice::<WrittenReasons>(&bytes).ok())
-        .map(|w| w.reasons)
-        .unwrap_or_default();
-    written
-        .iter()
-        .filter_map(|w| {
-            let stated = Stated {
+    let Some(item) = correction_item(name, conversation) else {
+        return Vec::new();
+    };
+    let mut stated = BTreeSet::new();
+    let mut refused = BTreeMap::new();
+    for reading in readings {
+        let written = std::fs::read(bound_files(reading).join(&item).join(REASONS_FILE))
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<WrittenReasons>(&bytes).ok())
+            .map(|w| w.reasons)
+            .unwrap_or_default();
+        for w in &written {
+            if stated.contains(&w.step) {
+                continue;
+            }
+            let reason = Stated {
                 seen: &w.seen,
                 rule: &w.rule,
             };
-            state_reason(conversation, w.step, &stated)
-                .err()
-                .map(|why| (w.step, why))
-        })
-        .collect()
+            match state_reason(conversation, w.step, &reason) {
+                Ok(()) => {
+                    stated.insert(w.step);
+                    refused.remove(&w.step);
+                }
+                Err(why) => {
+                    refused.insert(w.step, why);
+                }
+            }
+        }
+    }
+    refused.into_iter().collect()
 }
