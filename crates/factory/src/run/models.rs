@@ -98,8 +98,9 @@ pub(crate) fn serve(
 }
 
 /// `binding`, the connection of the model role `model`, served from the
-/// adapter of the candidate committed at `view` through the trainer. The
-/// candidate must be an adapter of `model`, which is not a champion.
+/// candidate committed at `view` through the trainer: its adapter on
+/// `model`, or the full model the trainer installed it as. The candidate
+/// must have been trained from `model`, which is not a champion.
 pub(crate) fn serve_candidate(
     factory: &Factory<'_>,
     key: &str,
@@ -107,14 +108,29 @@ pub(crate) fn serve_candidate(
     binding: &ModelBinding,
     view: &std::path::Path,
 ) -> Result<ModelBinding, RunError> {
-    let adapter = super::training::adapter_for(view, model)
+    let candidate = super::training::candidate_of(view)?;
+    if candidate.base != model.to_string() {
+        return Err(stage_error(
+            key,
+            format!(
+                "the candidate was trained from {}, not from the base {model}",
+                candidate.base
+            ),
+        ));
+    }
+    let (served, adapter) = super::training::served_from(view, &candidate, model)
         .map_err(|why| stage_error(key, format!("the candidate {why}")))?;
+    if candidate.kind == splinter_core::factory::product::CandidateKind::Adapter
+        && adapter.is_none()
+    {
+        return Err(stage_error(key, "the candidate holds no adapter file"));
+    }
     let trainer = factory
         .services
         .trainer
         .ok_or_else(|| stage_error(key, "a candidate is served through the trainer"))?;
     let id = trainer
-        .serve(model, Some(&adapter))
+        .serve(&served, adapter.as_deref())
         .map_err(|e| stage_error(key, e))?;
     Ok(ModelBinding {
         model: id,

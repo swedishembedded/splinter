@@ -272,9 +272,45 @@ pub struct ModelCandidate {
     /// The model id the candidate is served under once loaded.
     #[serde(default)]
     pub served_as: Option<String>,
+    /// A full candidate's name in the trainer's model store
+    /// (`local/<name>`), the model it is served from; `None` for an adapter
+    /// and for weights the trainer did not install.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub installed_as: Option<String>,
     /// The serving check passed: the trainer's server loaded the candidate
     /// and answered.
     pub load_checked: bool,
+}
+
+/// Where a full candidate's checkpoint files sit in its product.
+pub const CHECKPOINT_PREFIX: &str = "checkpoint/";
+
+impl ModelCandidate {
+    /// The adapter file among the artifacts, for an adapter.
+    #[must_use]
+    pub fn adapter_artifact(&self) -> Option<&FileRef> {
+        match self.kind {
+            CandidateKind::Adapter => self
+                .artifacts
+                .iter()
+                .find(|a| a.path.ends_with(".safetensors")),
+            CandidateKind::Full => None,
+        }
+    }
+
+    /// The checkpoint's files among the artifacts, for a full candidate, by
+    /// their path in the product (under [`CHECKPOINT_PREFIX`]).
+    #[must_use]
+    pub fn checkpoint_artifacts(&self) -> Vec<&FileRef> {
+        match self.kind {
+            CandidateKind::Full => self
+                .artifacts
+                .iter()
+                .filter(|a| a.path.starts_with(CHECKPOINT_PREFIX))
+                .collect(),
+            CandidateKind::Adapter => Vec::new(),
+        }
+    }
 }
 
 /// One evaluated arm.

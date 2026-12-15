@@ -26,16 +26,14 @@
 //! The release also names the champion the run leaves in use, which a
 //! later generation's recipe names `champion:RUN` ([`crate::champion`]):
 //! the promoted candidate; else the evaluation's baseline, kept (a champion
-//! baseline stays the champion). A trained champion's adapter is copied
-//! into the product, so the record is whole without the run's other
-//! products.
+//! baseline stays the champion). A trained champion's adapter (a full
+//! one's checkpoint, every file with its digest) is copied into the product,
+//! so the record is whole without the run's other products.
 //!
-//! The product holds `release.json` and the champion's adapter.
-
-use std::path::PathBuf;
+//! The product holds `release.json` and the champion's adapter or
+//! checkpoint.
 
 use serde_json::json;
-use splinter_core::digest::Digest;
 use splinter_core::factory::identity::StageIdentity;
 use splinter_core::factory::product::Decision;
 use splinter_knowledge::factory::alarm::Signal;
@@ -45,16 +43,18 @@ use super::eval::result_of;
 use super::training::candidate_of;
 use super::{io, stage_error, write_json, Factory, RunError};
 use crate::capability::RequirementEvidence;
-use crate::champion::{Champion, ChampionRecord, TrainedFrom, ADAPTER_FILE, RELEASE_SCHEMA};
+use crate::champion::{Champion, TrainedFrom, RELEASE_SCHEMA};
 use crate::ops::{EvaluationParams, PromotionParams, Purpose};
 use crate::plan::PlannedStage;
 use crate::recipe::ModelRef;
 
 pub use crate::champion::RELEASE_FILE;
+use champion::{champion_record, kept_file, Weights};
 pub(crate) use divergence::divergence;
 pub use divergence::Point;
 use divergence::{lineage_of, point_of, signal_name};
 
+mod champion;
 mod divergence;
 mod plan;
 mod reasons;
@@ -206,22 +206,57 @@ pub(crate) fn produce(
         Some(name) => {
             let view = factory.view(name);
             let candidate = candidate_of(&view)?;
-            let adapter = candidate
-                .artifacts
-                .iter()
-                .find(|a| a.path.ends_with(".safetensors"))
-                .map(|a| (view.join(&a.path), a.digest.clone()));
-            let base = super::eval::training_base(factory, name)?.clone();
-            champion_record(staging, base, adapter, Some(name.clone()))?
+            let base = super::eval::training_base(factory, name)?;
+            // The champion is served as the candidate is: an adapter on its
+            // base, or the full model the trainer installed it as.
+            let (served, adapter) = super::training::served_from(&view, &candidate, base)
+                .map_err(|e| stage_error(&stage.key, e))?;
+            let weights = match adapter {
+                Some(file) => {
+                    let digest = candidate
+                        .adapter_artifact()
+                        .map(|a| a.digest.clone())
+                        .ok_or_else(|| stage_error(name, "records no adapter digest"))?;
+                    Weights::Adapter(file, digest)
+                }
+                None => Weights::Checkpoint(
+                    candidate
+                        .checkpoint_artifacts()
+                        .into_iter()
+                        .map(|a| (view.join(&a.path), a.clone()))
+                        .collect(),
+                ),
+            };
+            champion_record(staging, served, weights, Some(name.clone()))?
         }
         None => match kept_champion(factory, stage)? {
-            (_, Some(kept)) => champion_record(
-                staging,
-                kept.record.base.clone(),
-                kept.adapter.clone().zip(kept.record.adapter_digest.clone()),
-                kept.record.candidate.clone(),
-            )?,
-            (base, None) => champion_record(staging, base, None, None)?,
+            (_, Some(kept)) => {
+                let weights = match (
+                    &kept.adapter,
+                    &kept.record.adapter_digest,
+                    &kept.checkpoint,
+                    &kept.record.checkpoint,
+                ) {
+                    (Some(file), Some(digest), _, _) => {
+                        Weights::Adapter(file.clone(), digest.clone())
+                    }
+                    (_, _, Some(dir), Some(record)) => Weights::Checkpoint(
+                        record
+                            .files
+                            .iter()
+                            .map(|f| (dir.join(&f.path), kept_file(f)))
+                            .collect(),
+                    ),
+                    _ => Weights::None,
+                };
+                champion_record(
+                    staging,
+                    kept.record.base.clone(),
+                    weights,
+                    kept.record.candidate.clone(),
+                )?
+            }
+            (base, None) => champion_record(staging, base, Weights::None, None)?,
         },
     };
     let trained_from = promoted
@@ -519,34 +554,10 @@ fn baseline_of(
 }
 
 /// A champion record, its adapter copied into the release product.
-fn champion_record(
-    staging: &Staging,
-    base: ModelRef,
-    adapter: Option<(PathBuf, Digest)>,
-    candidate: Option<String>,
-) -> Result<ChampionRecord, RunError> {
-    let (adapter, adapter_digest) = match adapter {
-        Some((source, digest)) => {
-            let target = staging.path().join(ADAPTER_FILE);
-            if let Some(parent) = target.parent() {
-                std::fs::create_dir_all(parent).map_err(io(parent))?;
-            }
-            std::fs::copy(&source, &target).map_err(io(&source))?;
-            (Some(ADAPTER_FILE.to_owned()), Some(digest))
-        }
-        None => (None, None),
-    };
-    Ok(ChampionRecord {
-        base,
-        adapter,
-        adapter_digest,
-        candidate,
-    })
-}
-
 #[cfg(test)]
 mod retention_spec {
     use super::*;
+    use splinter_core::digest::Digest;
     use splinter_core::factory::product::{EvalResult, EVAL_SCHEMA};
 
     fn result(protected: bool, statistics: serde_json::Value) -> EvalResult {

@@ -17,7 +17,9 @@
 //! newest release that promoted a candidate (by when its product was
 //! committed), and is refused when none did. `champion:RUN#STAGE` names the release stage `STAGE`,
 //! whatever it promoted. The record holds the champion's base model and, for a
-//! trained one, its adapter, copied into the release product; so a chain of
+//! trained one, its adapter (or, for a full candidate, the checkpoint the
+//! trainer installed and serves by name as that base), copied into the
+//! release product; so a chain of
 //! generations needs only each run's release, not the products that trained
 //! it. A recipe names the champion of the run in `RUN` (a directory
 //! relative to the task repository, or absolute) wherever an agent's model
@@ -43,6 +45,19 @@ pub use crate::view::RELEASE_FILE;
 pub const RELEASE_SCHEMA: &str = "splinter.release/1";
 /// Where in a release product the champion's adapter is kept.
 pub const ADAPTER_FILE: &str = "champion/adapter.safetensors";
+/// Where in a release product a full champion's checkpoint is kept.
+pub const CHECKPOINT_DIR: &str = "champion/checkpoint";
+
+/// A full champion's checkpoint, as its release keeps it: the directory
+/// relative to the release product and every file in it with its SHA-256.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CheckpointRecord {
+    /// The directory, relative to the release product.
+    pub dir: String,
+    /// Its files, by path relative to the directory.
+    pub files: Vec<splinter_core::factory::execution::FileRef>,
+}
 
 /// The champion record of a release (`release.json`, `champion`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -58,6 +73,10 @@ pub struct ChampionRecord {
     /// The candidate that became the champion, in the run that trained it;
     /// `None` for a base model.
     pub candidate: Option<String>,
+    /// A full champion's checkpoint, which `base` (the model the trainer
+    /// installed it as) serves; `None` for an adapter or a base model.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checkpoint: Option<CheckpointRecord>,
 }
 
 /// What a release's promoted candidate was trained on, as the release
@@ -82,6 +101,9 @@ pub struct Champion {
     pub record: ChampionRecord,
     /// The adapter file, verified against its digest.
     pub adapter: Option<PathBuf>,
+    /// A full champion's checkpoint directory, every file verified against
+    /// its digest.
+    pub checkpoint: Option<PathBuf>,
     /// The record's and adapter's digest: what a stage using it depends on.
     pub digest: Digest,
     /// The release product it was read from.
@@ -147,10 +169,31 @@ pub fn load(
             ))
         }
     };
+    let checkpoint = match &record.checkpoint {
+        None => None,
+        Some(kept) => {
+            let dir = release.join(&kept.dir);
+            for file in &kept.files {
+                let path = dir.join(&file.path);
+                let found = std::fs::File::open(&path)
+                    .and_then(Digest::sha256_of_reader)
+                    .map_err(|e| format!("{}: {e}", path.display()))?;
+                if found != file.digest {
+                    return Err(format!(
+                        "{}: the champion's checkpoint does not match its record",
+                        path.display()
+                    ));
+                }
+                digest_input.extend_from_slice(found.as_str().as_bytes());
+            }
+            Some(dir)
+        }
+    };
     Ok(Champion {
         reference: reference.clone(),
         record,
         adapter,
+        checkpoint,
         digest: Digest::of(&digest_input),
         release,
     })

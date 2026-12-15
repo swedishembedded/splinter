@@ -445,6 +445,7 @@ fn serve_candidate(
         adapter: Some(ADAPTER_FILE.into()),
         adapter_digest: Some(digest),
         candidate: Some(format!("{}#{TRAIN_STAGE}", training.run.display())),
+        checkpoint: None,
     };
     let served = project.join(&training.dir).join(SERVED_STAGE);
     let path = served.join(RELEASE_FILE);

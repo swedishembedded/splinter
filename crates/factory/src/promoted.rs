@@ -8,11 +8,12 @@
 // info@swedishembedded.com.
 
 //! A release a run's `promotion` stage made, read for it to leave the run:
-//! the champion it promoted (its adapter verified against the record), the
+//! the champion it promoted (its adapter, or a full candidate's checkpoint,
+//! verified against the record), the
 //! promoted candidate's own record (what brain reported it was trained on,
 //! the method and parameters), every candidate's evaluation as the release
 //! judged it, and the terms of the dataset the candidate was trained on.
-//! A release that promoted nothing has no adapter of its own and is refused.
+//! A release that promoted nothing has no model of its own and is refused.
 
 use std::path::{Path, PathBuf};
 
@@ -37,12 +38,13 @@ pub struct PromotedRelease {
     pub stage: String,
     /// Its record (`release.json`) as the stage wrote it.
     pub record: Value,
-    /// The champion it promoted, its adapter verified.
+    /// The champion it promoted, its adapter or checkpoint verified.
     pub champion: Champion,
     /// The promoted candidate as its training stage recorded it.
     pub candidate: ModelCandidate,
-    /// The base checkpoint's digest, as brain reported training on it.
-    pub base_digest: Digest,
+    /// The base checkpoint's digest, as brain reported training on it; an
+    /// adapter always records it, a full candidate when brain reported it.
+    pub base_digest: Option<Digest>,
     /// The terms of the dataset the candidate was trained on; `None` when
     /// it stated none.
     pub terms: Option<Terms>,
@@ -55,7 +57,15 @@ impl PromotedRelease {
         self.champion.adapter.as_deref()
     }
 
-    /// The base model the adapter rides on.
+    /// A full candidate's checkpoint directory, every file verified
+    /// against the record.
+    #[must_use]
+    pub fn checkpoint(&self) -> Option<&Path> {
+        self.champion.checkpoint.as_deref()
+    }
+
+    /// The model the champion is served from: the base an adapter rides on,
+    /// or the model a full candidate was installed as.
     #[must_use]
     pub fn base(&self) -> &ModelRef {
         &self.champion.record.base
@@ -72,9 +82,9 @@ fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T, String> {
 /// `registry` to find its release.
 ///
 /// # Errors
-/// The run has no such release, it promoted no candidate, its adapter is
-/// missing or changed, or the candidate's record cannot be read or names no
-/// base digest.
+/// The run has no such release, it promoted no candidate, its adapter or
+/// checkpoint is missing or changed, or the candidate's record cannot be
+/// read or (for an adapter) names no base digest.
 pub fn promoted(
     repository: &Path,
     name: &str,
@@ -102,24 +112,25 @@ pub fn promoted(
             champion.record.base
         ));
     };
-    if champion.adapter.is_none() {
+    if champion.adapter.is_none() && champion.checkpoint.is_none() {
         return Err(format!(
-            "{name}: the release {stage} records no adapter for {promoted}"
+            "{name}: the release {stage} records no adapter or checkpoint for {promoted}"
         ));
     }
     let candidate: ModelCandidate = read_json(
         &run.join(promoted)
             .join(crate::run::training::CANDIDATE_FILE),
     )?;
-    let base_digest = candidate.report["base_digest"]
-        .as_str()
-        .ok_or_else(|| {
-            format!(
+    let base_digest = match candidate.report["base_digest"].as_str() {
+        Some(d) => Some(Digest::parse(d).map_err(|e| format!("{name}: base digest {d}: {e}"))?),
+        None if champion.adapter.is_some() => {
+            return Err(format!(
                 "{name}: the training of {promoted} recorded no base digest, so the base its \
                  adapter binds to is not known"
-            )
-        })
-        .and_then(|d| Digest::parse(d).map_err(|e| format!("{name}: base digest {d}: {e}")))?;
+            ))
+        }
+        None => None,
+    };
     let terms = match record["trained_from"]["dataset"].as_str() {
         Some(dataset) => read_json::<DatasetProduct>(&run.join(dataset).join(DATASET_FILE))?.terms,
         None => None,

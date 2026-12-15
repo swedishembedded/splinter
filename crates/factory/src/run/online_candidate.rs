@@ -72,6 +72,7 @@ pub(super) fn candidate(
         seed: params.seed,
         report: model.report,
         served_as: model.served_as,
+        installed_as: None,
         load_checked: model.load_checked,
     })
 }

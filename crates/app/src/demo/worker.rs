@@ -22,7 +22,7 @@ use serde_json::{json, Value};
 use splinter_sdk::factory::backend::{read_reports, BackendError, Batch, ExecutionBackend};
 use splinter_sdk::factory::observe::progress::PROGRESS_FILE;
 use splinter_sdk::factory::recipe::ModelRef;
-use splinter_sdk::factory::training::{TrainError, TrainRequest, Trained, Trainer};
+use splinter_sdk::factory::training::{TrainError, TrainRequest, Trained, TrainedModel, Trainer};
 use splinter_sdk::vocabulary::digest::Digest;
 use splinter_sdk::vocabulary::factory::attempt::{AttemptReport, ATTEMPT_SCHEMA};
 use splinter_sdk::vocabulary::factory::execution::{ExecutionSpec, SandboxRecord};
@@ -325,7 +325,7 @@ impl Trainer for DemoTrainer {
         std::fs::write(request.out.join(PROGRESS_FILE), progress_frames()).map_err(train_error)?;
         Ok(Trained {
             files: vec![adapter.clone(), record.clone()],
-            adapter: Some(adapter),
+            model: TrainedModel::Adapter(adapter),
             params: request.params.clone(),
             // As brain reports the base checkpoint it trained on, by
             // digest; the demo's base is a name, not a checkpoint.

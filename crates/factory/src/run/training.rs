@@ -36,11 +36,40 @@ use crate::floor_op::{floor_for, write_halt};
 use crate::ops::TrainParams;
 use crate::plan::PlannedStage;
 use crate::recipe::ModelRef;
-use crate::training::{sha256, TrainRequest, Trainer};
+use crate::training::{sha256, TrainRequest, TrainedModel, Trainer};
 use crate::view::{dataset_of, records_in};
 
 /// The candidate's description in a training product.
 pub const CANDIDATE_FILE: &str = "candidate.json";
+
+/// Where in a training product a full candidate's checkpoint is kept.
+pub const CHECKPOINT_DIR: &str = "checkpoint";
+
+/// Where the trained file `file` of `model` is committed in the product: a
+/// checkpoint's files under [`CHECKPOINT_DIR`] at their place in it, every
+/// other file at the product's top by its name.
+fn committed_path(model: &TrainedModel, file: &std::path::Path) -> Option<String> {
+    if let TrainedModel::Checkpoint { dir, .. } = model {
+        if let Ok(relative) = file.strip_prefix(dir) {
+            let parts: Vec<String> = relative
+                .components()
+                .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                .collect();
+            return (!parts.is_empty()).then(|| format!("{CHECKPOINT_DIR}/{}", parts.join("/")));
+        }
+    }
+    file.file_name().and_then(|n| n.to_str()).map(str::to_owned)
+}
+
+/// The model a checkpoint installed as `installed_as` is served from: the
+/// trainer's model of that name, on the connection of the base it was
+/// trained from.
+pub(crate) fn installed(base: &ModelRef, installed_as: &str) -> ModelRef {
+    ModelRef {
+        connection: base.connection.clone(),
+        model: installed_as.to_owned(),
+    }
+}
 
 /// A `model.train` stage with its base resolved.
 pub(crate) struct Variant {
@@ -356,32 +385,39 @@ pub(crate) fn produce(
     }
     let mut artifacts = Vec::new();
     for file in &trained.files {
-        let name = file.file_name().and_then(|n| n.to_str()).ok_or_else(|| {
+        let name = committed_path(&trained.model, file).ok_or_else(|| {
             stage_error(&stage.key, format!("{} has no file name", file.display()))
         })?;
-        std::fs::copy(file, staging.path().join(name)).map_err(io(file))?;
+        let target = staging.path().join(&name);
+        if let Some(parent) = target.parent() {
+            std::fs::create_dir_all(parent).map_err(io(parent))?;
+        }
+        std::fs::copy(file, &target).map_err(io(file))?;
         artifacts.push(FileRef {
-            path: name.to_owned(),
+            path: name,
             digest: sha256(file).map_err(io(file))?,
         });
     }
-    let adapter = trained
-        .adapter
-        .as_ref()
-        .and_then(|a| a.file_name())
-        .map(|n| staging.path().join(n));
     // The load check: the candidate counts only once the trainer's server lists it.
-    let served_as = trainer
-        .serve(&variant.base, adapter.as_deref())
-        .map_err(|e| stage_error(&stage.key, e))?;
+    let (kind, served_as, installed_as) = match &trained.model {
+        TrainedModel::Adapter(adapter) => {
+            let committed = adapter.file_name().map(|n| staging.path().join(n));
+            let served = trainer
+                .serve(&variant.base, committed.as_deref())
+                .map_err(|e| stage_error(&stage.key, e))?;
+            (CandidateKind::Adapter, served, None)
+        }
+        TrainedModel::Checkpoint { installed_as, .. } => {
+            let served = trainer
+                .serve(&installed(&variant.base, installed_as), None)
+                .map_err(|e| stage_error(&stage.key, e))?;
+            (CandidateKind::Full, served, Some(installed_as.clone()))
+        }
+    };
     let candidate = ModelCandidate {
         schema: CANDIDATE_SCHEMA.into(),
         name: variant.name.clone(),
-        kind: if trained.adapter.is_some() {
-            CandidateKind::Adapter
-        } else {
-            CandidateKind::Full
-        },
+        kind,
         base: variant.base.to_string(),
         artifacts,
         dataset: factory.product(&key)?.1.digest(),
@@ -391,6 +427,7 @@ pub(crate) fn produce(
         seed: variant.seed,
         report: trained.report.clone(),
         served_as: Some(served_as),
+        installed_as,
         load_checked: true,
     };
     write_json(&staging.path().join("report.json"), &trained.report)?;
@@ -449,16 +486,41 @@ pub fn candidate_of(view: &std::path::Path) -> Result<ModelCandidate, RunError> 
     super::read_json(&view.join(CANDIDATE_FILE))
 }
 
-/// The adapter file of `candidate`, committed at `view`, when it holds one.
+/// The adapter file of `candidate`, committed at `view`, when it is an
+/// adapter.
 pub(crate) fn adapter_of(
     view: &std::path::Path,
     candidate: &ModelCandidate,
 ) -> Option<std::path::PathBuf> {
-    candidate
-        .artifacts
-        .iter()
-        .find(|a| a.path.ends_with(".safetensors"))
-        .map(|a| view.join(&a.path))
+    candidate.adapter_artifact().map(|a| view.join(&a.path))
+}
+
+/// What serves the candidate committed at `view`: the model it is served
+/// from and the adapter on it. An adapter rides on `base`, the base it was
+/// trained from; a full candidate is the model the trainer installed it as,
+/// on no adapter.
+///
+/// # Errors
+/// A full candidate the trainer did not install (an online run's weights)
+/// is not served by name.
+pub(crate) fn served_from(
+    view: &std::path::Path,
+    candidate: &ModelCandidate,
+    base: &ModelRef,
+) -> Result<(ModelRef, Option<std::path::PathBuf>), String> {
+    match candidate.kind {
+        CandidateKind::Adapter => Ok((base.clone(), adapter_of(view, candidate))),
+        CandidateKind::Full => candidate
+            .installed_as
+            .as_deref()
+            .map(|name| (installed(base, name), None))
+            .ok_or_else(|| {
+                format!(
+                    "{} is a full candidate its trainer did not install, so nothing serves it by name",
+                    candidate.name
+                )
+            }),
+    }
 }
 
 /// The adapter of the candidate committed at `view`, which must be an

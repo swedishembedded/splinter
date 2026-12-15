@@ -304,7 +304,10 @@ impl AdapterRelease {
             parent: None,
             base_model: release.base().model.clone(),
             base: BaseCheckpoint::Named(release.base().model.clone()),
-            base_digest: release.base_digest.clone(),
+            base_digest: release
+                .base_digest
+                .clone()
+                .ok_or_else(|| refused(format!("{} records no base digest", release.name)))?,
             base_license: base_license.clone(),
             adapter: adapter.to_path_buf(),
             adapter_digest,

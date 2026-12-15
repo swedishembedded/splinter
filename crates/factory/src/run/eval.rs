@@ -52,7 +52,7 @@ use splinter_store::factory::products::Staging;
 
 use super::pass::{RolloutPass, TaskSelector};
 use super::rollout::{run_arm, sandbox_of, Arm};
-use super::training::{adapter_of, candidate_of};
+use super::training::{candidate_of, served_from};
 use super::{io, read_json, stage_error, write_json, Factory, RunError};
 use crate::eval_plan::{EvalPlan, Executor};
 use crate::ops::{names, EvaluationParams, TrainParams};
@@ -608,12 +608,14 @@ pub(crate) fn produce(
     )?;
     // The candidate is served again here: the trainer's server may have
     // restarted since it was trained.
-    let adapter = adapter_of(&factory.view(&training_key), &candidate);
     // A candidate is served from the base it was trained from, which is the
-    // baseline unless the baseline is a champion.
+    // baseline unless the baseline is a champion: an adapter on it, or the
+    // full model the trainer installed, by name.
     let base = &training_base(factory, &section.candidate)?;
+    let (model, adapter) = served_from(&factory.view(&training_key), &candidate, base)
+        .map_err(|e| stage_error(&stage.key, e))?;
     let served = trainer
-        .serve(base, adapter.as_deref())
+        .serve(&model, adapter.as_deref())
         .map_err(|e| stage_error(&stage.key, e))?;
     let mut binding = factory
         .resolved

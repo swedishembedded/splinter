@@ -46,6 +46,7 @@ mod factory_run;
 mod fake_rollouts;
 mod fakes;
 mod foreach;
+mod full_candidates;
 mod fuzz;
 mod generation_request;
 mod generation_throughput;

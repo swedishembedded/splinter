@@ -19,6 +19,13 @@
       "description": "The dataset product it was trained on.",
       "$ref": "#/$defs/Digest"
     },
+    "installed_as": {
+      "description": "A full candidate's name in the trainer's model store\n(`local/<name>`), the model it is served from; `None` for an adapter\nand for weights the trainer did not install.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "kind": {
       "description": "Its form.",
       "$ref": "#/$defs/CandidateKind"

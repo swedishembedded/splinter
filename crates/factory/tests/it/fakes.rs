@@ -10,6 +10,10 @@ use std::collections::{BTreeMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+// Shared with the specs that include this file by path.
+#[path = "fake_checkpoint.rs"]
+mod fake_checkpoint;
+
 use serde_json::json;
 use splinter_core::factory::attempt::{AttemptReport, ATTEMPT_SCHEMA};
 use splinter_core::factory::execution::{ExecutionSpec, SandboxRecord, SlotKey};
@@ -19,7 +23,7 @@ use splinter_factory::backend::{
     read_reports, BackendError, Batch, ExecutionBackend, Import, ImportRefusal, Imported,
 };
 use splinter_factory::recipe::ModelRef;
-use splinter_factory::training::{TrainError, TrainRequest, Trained, Trainer};
+use splinter_factory::training::{TrainError, TrainRequest, Trained, TrainedModel, Trainer};
 
 /// How one attempt ends.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -739,6 +743,9 @@ impl Trainer for FakeTrainer {
         if let Some(why) = &self.fails_with {
             return Err(TrainError(why.clone()));
         }
+        if request.method == splinter_factory::training::FULL {
+            return Ok(fake_checkpoint::trained(request, records));
+        }
         let adapter = request.out.join("adapter.safetensors");
         std::fs::write(
             &adapter,
@@ -756,7 +763,7 @@ impl Trainer for FakeTrainer {
         std::fs::write(&record, json!({"records": records}).to_string()).unwrap();
         Ok(Trained {
             files: vec![adapter.clone(), record.clone()],
-            adapter: Some(adapter),
+            model: TrainedModel::Adapter(adapter),
             params: request.params.clone(),
             report: {
                 let mut report = json!({"records": records, "base_digest": format!("sha256:{}", "e".repeat(64))});

@@ -31,6 +31,7 @@ use splinter_model::{LocalWeights, PolicyError};
 
 use crate::recipe::ModelRef;
 
+mod full;
 mod measure;
 mod monitoring;
 mod params;
@@ -44,6 +45,12 @@ use regimes::Regime;
 /// read from a network disk) before it publishes the policy rollouts are drawn from.
 const POLICY_SERVED_WAIT: std::time::Duration = std::time::Duration::from_secs(900);
 
+/// The method that trains an adapter over the base.
+pub const LORA: &str = "lora";
+
+/// The method that trains every weight of the base into a checkpoint.
+pub const FULL: &str = "full";
+
 /// Why a trainer refused or failed.
 #[derive(Debug, thiserror::Error)]
 #[error("{0}")]
@@ -54,7 +61,8 @@ pub struct TrainError(pub String);
 pub struct TrainRequest<'a> {
     /// The base model.
     pub base: &'a ModelRef,
-    /// The method (`lora`).
+    /// The method: `lora` (an adapter over the base) or `full` (every
+    /// weight).
     pub method: &'a str,
     /// The trainer's own parameters, as the recipe wrote them.
     pub params: &'a Value,
@@ -85,13 +93,30 @@ pub struct TrainRequest<'a> {
     pub out: &'a Path,
 }
 
+/// The model a training produced.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TrainedModel {
+    /// An adapter over the base: its file, among the trained files.
+    Adapter(PathBuf),
+    /// Every weight of the base trained into a checkpoint the trainer
+    /// installed in its model store, where it is served by name.
+    Checkpoint {
+        /// The checkpoint's directory; its files are the trained files under
+        /// it.
+        dir: PathBuf,
+        /// The model-store name it is installed and served under
+        /// (`local/<name>`).
+        installed_as: String,
+    },
+}
+
 /// What training produced.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Trained {
-    /// The trained files, in `out`.
+    /// The trained files: in `out`, or the checkpoint's under its directory.
     pub files: Vec<PathBuf>,
-    /// The adapter, for an adapter.
-    pub adapter: Option<PathBuf>,
+    /// The model they make.
+    pub model: TrainedModel,
     /// The parameters as the trainer took them.
     pub params: Value,
     /// The trainer's report.
@@ -99,6 +124,17 @@ pub struct Trained {
     /// The training record among `files` (a JSON object), if the trainer
     /// writes one.
     pub record: Option<PathBuf>,
+}
+
+impl Trained {
+    /// The adapter file, for an adapter.
+    #[must_use]
+    pub fn adapter(&self) -> Option<&Path> {
+        match &self.model {
+            TrainedModel::Adapter(file) => Some(file),
+            TrainedModel::Checkpoint { .. } => None,
+        }
+    }
 }
 
 /// What trains and serves.
@@ -294,7 +330,7 @@ pub trait Trainer: Send + Sync {
 
 pub use crate::online::seams::{OnlineTrain, PolicyStart};
 
-pub use params::{LoraParams, PolicyGradientParams};
+pub use params::{FullParams, LoraParams, PolicyGradientParams};
 
 /// brain, reached through its API.
 pub struct BrainTrainer {
@@ -324,7 +360,7 @@ impl BrainTrainer {
     ) -> Result<Trained, TrainError> {
         Ok(Trained {
             files: vec![adapter.clone(), record.clone()],
-            adapter: Some(adapter),
+            model: TrainedModel::Adapter(adapter),
             params: serde_json::to_value(params).map_err(error)?,
             report,
             record: Some(record),
@@ -394,27 +430,30 @@ impl Trainer for BrainTrainer {
     }
 
     fn resolve(&self, method: &str, params: &Value) -> Result<Value, TrainError> {
-        if method != "lora" {
-            return Err(TrainError(format!(
-                "brain trainer: method {method} is not supported here (lora)"
-            )));
+        match method {
+            LORA => {
+                let mut lora: LoraParams = serde_json::from_value(params.clone())
+                    .map_err(|e| TrainError(format!("lora params: {e}")))?;
+                lora.alpha.get_or_insert(2.0 * lora.rank as f32);
+                let precision = match &lora.base_precision {
+                    Some(text) => text
+                        .parse::<BasePrecision>()
+                        .map_err(|e| TrainError(format!("lora params: base_precision: {e}")))?,
+                    None => BasePrecision::default(),
+                };
+                lora.base_precision = Some(
+                    serde_json::to_value(precision)
+                        .ok()
+                        .and_then(|v| v.as_str().map(str::to_owned))
+                        .unwrap_or_default(),
+                );
+                serde_json::to_value(&lora).map_err(error)
+            }
+            FULL => serde_json::to_value(full::params(params)?).map_err(error),
+            other => Err(TrainError(format!(
+                "brain trainer: method {other} is not supported here ({LORA}, {FULL})"
+            ))),
         }
-        let mut lora: LoraParams = serde_json::from_value(params.clone())
-            .map_err(|e| TrainError(format!("lora params: {e}")))?;
-        lora.alpha.get_or_insert(2.0 * lora.rank as f32);
-        let precision = match &lora.base_precision {
-            Some(text) => text
-                .parse::<BasePrecision>()
-                .map_err(|e| TrainError(format!("lora params: base_precision: {e}")))?,
-            None => BasePrecision::default(),
-        };
-        lora.base_precision = Some(
-            serde_json::to_value(precision)
-                .ok()
-                .and_then(|v| v.as_str().map(str::to_owned))
-                .unwrap_or_default(),
-        );
-        serde_json::to_value(&lora).map_err(error)
     }
 
     /// One record per micro-batch, `grad_accum` micro-batches a step on
@@ -432,14 +471,13 @@ impl Trainer for BrainTrainer {
             sized[crate::budget::STEPS] = Value::from(1);
         }
         let resolved = self.resolve(method, &sized)?;
-        let lora: LoraParams = serde_json::from_value(resolved)
-            .map_err(|e| TrainError(format!("lora params: {e}")))?;
-        if lora.grad_accum == 0 {
-            return Err(TrainError(
-                "lora params: grad_accum must be at least 1".into(),
-            ));
+        let grad_accum = resolved[full::GRAD_ACCUM].as_u64().unwrap_or(0);
+        if grad_accum == 0 {
+            return Err(TrainError(format!(
+                "{method} params: grad_accum must be at least 1"
+            )));
         }
-        Ok(u64::from(lora.grad_accum) * u64::from(self.endpoints.train_span().ranks()))
+        Ok(grad_accum * u64::from(self.endpoints.train_span().ranks()))
     }
 
     fn measure(&self, target: &ModelRef, lines: &[String]) -> Result<Vec<u64>, TrainError> {
@@ -473,6 +511,9 @@ impl Trainer for BrainTrainer {
     }
 
     fn validate(&self, request: &TrainRequest<'_>) -> Result<TrainCheck, TrainError> {
+        if request.method == FULL {
+            return full::validate(self, request);
+        }
         let params = self.lora(request)?;
         let model_dir = self.base_dir(request.base);
         let brain = &self.endpoints;
@@ -486,6 +527,9 @@ impl Trainer for BrainTrainer {
     }
 
     fn train(&self, request: &TrainRequest<'_>) -> Result<Trained, TrainError> {
+        if request.method == FULL {
+            return full::train(self, request);
+        }
         let params = self.lora(request)?;
         let model_dir = self.base_dir(request.base);
         let brain = &self.endpoints;

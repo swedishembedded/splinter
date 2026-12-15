@@ -7,8 +7,8 @@
 // infrastructure, you can procure our services by sending an email to
 // info@swedishembedded.com.
 
-//! The parameters a recipe gives the brain trainer: the LoRA settings and
-//! the policy-gradient objective's.
+//! The parameters a recipe gives the brain trainer: the LoRA settings, the
+//! full fine-tune's and the policy-gradient objective's.
 
 use splinter_model::policy_gradient::{
     Algorithm, Behaviour, LossAggregation, PolicyGradientOptions, Reference,
@@ -78,6 +78,38 @@ pub struct LoraParams {
     pub patience: u32,
     /// Optimiser steps between the saved states an interrupted supervised
     /// run continues from (brain's interval when absent).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checkpoint_every: Option<u32>,
+}
+
+/// The parameters brain's full fine-tune (`full_train`) takes, from a
+/// recipe's `params` with `method: full`: every weight is trained, so there
+/// is no rank, alpha or base precision, and a setting a full fine-tune does
+/// not take is refused by name.
+#[derive(Clone, Debug, PartialEq, serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct FullParams {
+    /// Optimizer steps.
+    pub steps: u32,
+    /// Records per optimizer step.
+    #[serde(default = "one")]
+    pub grad_accum: u32,
+    /// The peak learning rate (brain's full fine-tune default when absent).
+    #[serde(default)]
+    pub learning_rate: Option<f32>,
+    /// AdamW weight decay.
+    #[serde(default)]
+    pub weight_decay: f32,
+    /// The longest training row in tokens (the longest record when absent).
+    #[serde(default)]
+    pub max_block: Option<u32>,
+    /// What each trainable parameter, its gradient and its optimiser state
+    /// are stored as, in brain's `key=value,...` form (`state=int8,sr=on`);
+    /// fp32 everywhere when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub train_precision: Option<String>,
+    /// Optimiser steps between the saved states an interrupted run
+    /// continues from (brain's interval when absent).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub checkpoint_every: Option<u32>,
 }

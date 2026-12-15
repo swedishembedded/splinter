@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use serde_json::json;
 use splinter_factory::recipe::ModelRef;
-use splinter_factory::training::{BrainTrainer, TrainRequest, Trainer};
+use splinter_factory::training::{BrainTrainer, TrainRequest, TrainedModel, Trainer, FULL};
 use splinter_model::endpoint::BrainEndpoints;
 use splinter_model::scripted::endpoint::{Card, ScriptedEndpoint, SCRIPTED_KEY};
 use splinter_model::scripted::jobs::JobScript;
@@ -90,7 +90,7 @@ fn a_variant_is_a_resumable_brain_job_whose_adapter_is_served_before_it_counts()
         trained.report["held_out"], "train",
         "an empty validation split scores on the training records"
     );
-    let adapter = trained.adapter.clone().unwrap();
+    let adapter = trained.adapter().unwrap().to_path_buf();
     assert!(adapter.starts_with(&out) && adapter.is_file());
 
     // The process that asked died; asked again under its key, nothing trains again.
@@ -102,7 +102,7 @@ fn a_variant_is_a_resumable_brain_job_whose_adapter_is_served_before_it_counts()
     let served = trainer
         .serve(
             &base,
-            Some(&trainer.train(&request).unwrap().adapter.unwrap()),
+            Some(trainer.train(&request).unwrap().adapter().unwrap()),
         )
         .unwrap();
     assert!(
@@ -112,7 +112,12 @@ fn a_variant_is_a_resumable_brain_job_whose_adapter_is_served_before_it_counts()
 
     // A supervised candidate that names a start continues that adapter: brain
     // is sent it, and no rank or alpha of its own (brain keeps the adapter's).
-    let start = trainer.train(&request).unwrap().adapter.unwrap();
+    let start = trainer
+        .train(&request)
+        .unwrap()
+        .adapter()
+        .unwrap()
+        .to_path_buf();
     let out_continued = dir.path().join("lora-r4-continued");
     std::fs::create_dir_all(&out_continued).unwrap();
     trainer
@@ -506,12 +511,114 @@ fn a_variant_is_checked_by_brain_as_its_run_would_be_sent_and_nothing_trains() {
     );
     assert_eq!(service.jobs().trained(), 0, "a check trains nothing");
 
-    let full = TrainRequest {
-        method: "full",
+    // A full fine-tune takes no adapter's settings, and trains chat records.
+    let rank = trainer.validate(&TrainRequest {
+        method: FULL,
         ..request.clone()
+    });
+    assert!(
+        rank.unwrap_err().to_string().contains("rank"),
+        "a rank is refused by name"
+    );
+    let full_params = json!({"steps": 3});
+    let pairs = trainer
+        .validate(&TrainRequest {
+            method: FULL,
+            params: &full_params,
+            objective: "preference",
+            ..request.clone()
+        })
+        .unwrap_err()
+        .to_string();
+    assert!(pairs.contains("chat records"), "{pairs}");
+}
+
+/// A full variant is checked by brain as its `full_train` run would be sent
+/// (resume key, interval and the install name the key derives), trained
+/// under that key into a checkpoint brain installs, and served by that name;
+/// asked again under the key, brain answers from its record.
+#[test]
+fn a_full_variant_is_checked_trained_installed_and_served_by_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = dir.path().join("artifacts");
+    let models = dir.path().join("models");
+    std::fs::create_dir_all(&store).unwrap();
+    std::fs::create_dir_all(models.join("Qwen/Toy")).unwrap();
+    let service = ScriptedEndpoint::start(vec![Card::base("Qwen/Toy")]).with_training(JobScript {
+        models: Some(models.clone()),
+        ..JobScript::over(store.clone())
+    });
+    let endpoints = BrainEndpoints::new(vec![service.url()], SCRIPTED_KEY)
+        .unwrap()
+        .with_artifact_store(ArtifactStore::open(&store).unwrap());
+    let trainer = BrainTrainer::new(endpoints, models.clone());
+    let base: ModelRef = "brain:Qwen/Toy".parse().unwrap();
+    let (train, validation) = (
+        dir.path().join("train.jsonl"),
+        dir.path().join("validation.jsonl"),
+    );
+    records_of(&train, 3);
+    std::fs::write(&validation, "").unwrap();
+    let out = dir.path().join("full-8-0123456789ab");
+    std::fs::create_dir_all(&out).unwrap();
+    let params = json!({"steps": 3, "learning_rate": 1e-5, "checkpoint_every": 2});
+    let request = TrainRequest {
+        base: &base,
+        method: FULL,
+        params: &params,
+        objective: "sft",
+        train: &train,
+        validation: &validation,
+        replay: &[],
+        replay_share: None,
+        seed: std::process::id().into(),
+        thinking: false,
+        resume_key: "full-8-0123456789ab",
+        out: &out,
+        start: None,
     };
-    let refused = trainer.validate(&full).unwrap_err().to_string();
-    assert!(refused.contains("full"), "{refused}");
+
+    let checked = trainer.validate(&request).unwrap();
+    assert_eq!(checked.objective, "full_sft");
+    assert_eq!(checked.datasets["train"].records, 3, "{checked:?}");
+    let asked = service.jobs().created().last().unwrap().clone();
+    assert_eq!(
+        (
+            asked["validate_only"].as_bool(),
+            asked["resume_key"].as_str(),
+            asked["install_as"].as_str(),
+            asked["checkpoint_every"].as_u64(),
+        ),
+        (
+            Some(true),
+            Some("full-8-0123456789ab"),
+            Some("full-8-0123456789ab"),
+            Some(2)
+        ),
+        "{asked}"
+    );
+    assert_eq!(service.jobs().trained(), 0, "a check trains nothing");
+
+    let trained = trainer.train(&request).unwrap();
+    let TrainedModel::Checkpoint {
+        dir: installed,
+        installed_as,
+    } = &trained.model
+    else {
+        panic!("a full variant is a checkpoint: {:?}", trained.model);
+    };
+    assert_eq!(installed_as, "local/full-8-0123456789ab");
+    assert_eq!(installed, &models.join("local/full-8-0123456789ab"));
+    assert!(trained.files.iter().all(|f| f.starts_with(installed)));
+    assert_eq!(trained.report["regime"], "full");
+    let served = trainer
+        .serve(&format!("brain:{installed_as}").parse().unwrap(), None)
+        .unwrap();
+    assert_eq!(served, *installed_as);
+
+    let again = trainer.train(&request).unwrap();
+    assert_eq!(again.model, trained.model);
+    assert_eq!(service.jobs().trained(), 1, "answered from brain's record");
 }
 
 /// A record is rendered by brain for its target: each run of one loss-mask
