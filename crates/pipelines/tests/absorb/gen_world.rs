@@ -232,6 +232,9 @@ fn checkpoint(ctx: &Context, dir: &Path, answers: &Answers, steps: u32) -> Model
         initial_loss: (steps > 0).then_some(2.0),
         final_loss: (steps > 0).then_some(0.1),
         parallel: None,
+        served: None,
+        base_manifest_digest: None,
+        installed_manifest_digest: None,
     }
 }
 

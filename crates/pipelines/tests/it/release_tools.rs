@@ -369,6 +369,9 @@ impl Trainer for Merging {
             initial_loss: None,
             final_loss: None,
             parallel: None,
+            served: None,
+            base_manifest_digest: None,
+            installed_manifest_digest: None,
         })
     }
 

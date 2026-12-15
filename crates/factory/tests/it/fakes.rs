@@ -15,6 +15,8 @@ use std::sync::Mutex;
 mod fake_checkpoint;
 #[path = "fake_harbor.rs"]
 mod fake_harbor;
+// A spec that includes this file by path need not import Harbor trials.
+#[allow(unused_imports)]
 pub use fake_harbor::{harbor_trial, unfinished_harbor_trial};
 
 use serde_json::json;
