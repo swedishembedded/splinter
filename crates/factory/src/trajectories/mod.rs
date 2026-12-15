@@ -58,7 +58,7 @@ pub use batch::{
     BatchReport, BatchRequest, BATCHES_DIR, BATCH_RUNS_DIR, DEFAULT_CONCURRENCY,
 };
 pub use counterfactual::{
-    choose, compare, counterfactual, counterfactuals, derive, Choice, Comparison,
+    check_derive, choose, compare, counterfactual, counterfactuals, derive, Choice, Comparison,
     CounterfactualRequest, CounterfactualStatus, Execution, Side, SideMessage, Trains,
 };
 pub use list::{list, RefinementState, TrajectoryFilter, TrajectoryRow, FILTER_KEYS};

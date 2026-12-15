@@ -19,6 +19,8 @@
 //!   teacher held to the branch point by the schema it answers; its
 //!   guidance is the continuation's turn.
 //! * An injected fault's notice is the turn the continuation adds.
+//! * A counterfactual is checked as it is made, refused for the same reasons,
+//!   and nothing is written by checking it.
 //! * Original and derived execution compare side by side; choosing which
 //!   trains writes both decisions to the review file, and the derived side
 //!   trains only once a run of it passed.
@@ -33,7 +35,7 @@ use splinter_factory::refine::{EvidenceClass, Transformation};
 use splinter_factory::resolve::resolve;
 use splinter_factory::run::{Factory, Services};
 use splinter_factory::trajectories::{
-    self, check_replay, choose, compare, counterfactuals, derive, preview, replay,
+    self, check_derive, check_replay, choose, compare, counterfactuals, derive, preview, replay,
     CounterfactualRequest, PreviewRequest, PreviewSettings, ReplayRequest, Replayed, Subject,
     Trains, TrialName,
 };
@@ -382,4 +384,36 @@ fn an_injected_fault_is_the_turn_the_continuation_adds() {
     let prompt = p.continuation(&replayed.stage).prompt;
     assert!(prompt.ends_with("permission denied"), "{prompt}");
     assert!(prompt.contains("vim-vim"), "{prompt}");
+}
+
+#[test]
+fn a_counterfactual_is_checked_as_it_is_made_and_checking_writes_nothing() {
+    let p = project(Outcome::Pass);
+    let ask = |transformation| CounterfactualRequest {
+        trial: p.trial("0"),
+        transformation,
+        reason: "spec".into(),
+        author: "reviewer".into(),
+        proposal: None,
+    };
+    let before = files(&p.repo.root);
+    check_derive(&p.repo.root, &ask(Transformation::Branch { at: 2 })).unwrap();
+    // The refusals of making one: a corrected reply that calls no tool, and a
+    // generated correction of an attempt that passed.
+    for refused in [
+        Transformation::CorrectAction {
+            at: 2,
+            message: splinter_factory::refine::NewMessage {
+                role: "assistant".into(),
+                content: "done".into(),
+                tool_calls: Vec::new(),
+            },
+        },
+        Transformation::GenerateCorrection { at: 4 },
+    ] {
+        let request = ask(refused);
+        assert!(check_derive(&p.repo.root, &request).is_err());
+        assert!(derive(&p.repo.root, &request).is_err());
+    }
+    assert_eq!(files(&p.repo.root), before);
 }

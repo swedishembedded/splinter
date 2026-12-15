@@ -40,11 +40,11 @@ pub use splinter_factory::counterfactual_ops::{ApplyParams, Made, ProposeParams,
 pub use splinter_factory::refine::counterfactual::{continued, Counterfactual, DEFAULT_FAILURE};
 pub use splinter_factory::refine::{Arity, Transformation, TransformationKind};
 pub use splinter_factory::trajectories::{
-    accept, choose, compare, counterfactual, counterfactuals, derive, import_batch, import_batches,
-    plan_batch, preview_batch, proposals, AcceptRequest, BatchMode, BatchPlan, BatchReport,
-    BatchRequest, Choice, Comparison, CounterfactualRequest, CounterfactualStatus, Execution,
-    ProposalStatus, Side, SideMessage, Trains, BATCHES_DIR, BATCH_RUNS_DIR, CORRECTIONS_DIR,
-    DEFAULT_CONCURRENCY,
+    accept, check_derive, choose, compare, counterfactual, counterfactuals, derive, import_batch,
+    import_batches, plan_batch, preview_batch, proposals, AcceptRequest, BatchMode, BatchPlan,
+    BatchReport, BatchRequest, Choice, Comparison, CounterfactualRequest, CounterfactualStatus,
+    Execution, ProposalStatus, Side, SideMessage, Trains, BATCHES_DIR, BATCH_RUNS_DIR,
+    CORRECTIONS_DIR, DEFAULT_CONCURRENCY,
 };
 pub use splinter_factory::transform_proposal::{
     Proposed, TransformationProposal, PROPOSALS_FILE, PROPOSAL_SCHEMA,

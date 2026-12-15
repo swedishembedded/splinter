@@ -11,7 +11,7 @@
 //! side by side with their source, and chosen to train or not
 //! ([`crate::refine::counterfactual`] holds the format).
 //!
-//! - [`derive`]: a transformation of a trial's trajectory kept as a
+//! - [`check_derive`] and [`derive`]: a transformation of a trial's trajectory kept as a
 //!   counterfactual (`trajectories/HEX.json`) and named by a
 //!   `counterfactual` annotation event; the trial is not changed. It is run
 //!   by [`super::replay`].
@@ -51,15 +51,13 @@ pub struct CounterfactualRequest {
     pub proposal: Option<Digest>,
 }
 
-/// Makes the counterfactual `request` asks of its trial's trajectory, kept
-/// in the project and named by a `counterfactual` event in its annotation
-/// file; the recorded trajectory is not changed.
-///
-/// # Errors
-/// The trial cannot be read; a generated correction of a trial that passed
-/// (it corrects a failed step); the transformation cannot apply
-/// ([`DerivedTrajectory::counterfactual`]); the files cannot be written.
-pub fn derive(project: &Path, request: &CounterfactualRequest) -> Result<Committed, RefineError> {
+/// The counterfactual `request` asks of its trial's trajectory, laid out
+/// and checked: the recorded trace it is of and the derived trajectory,
+/// nothing written.
+fn laid_out(
+    request: &CounterfactualRequest,
+    project: &Path,
+) -> Result<(Digest, DerivedTrajectory), RefineError> {
     let found = recorded(&request.trial)?;
     if request.transformation.kind() == TransformationKind::GenerateCorrection
         && found.trial.verified_success()
@@ -83,10 +81,32 @@ pub fn derive(project: &Path, request: &CounterfactualRequest) -> Result<Committ
         &found.trajectory,
     )
     .map_err(RefineError::Refused)?;
+    Ok((found.trace, derived))
+}
+
+/// Checks the counterfactual `request` asks of its trial's trajectory as
+/// [`derive`] does, without keeping anything.
+///
+/// # Errors
+/// As [`derive`], but for writing.
+pub fn check_derive(project: &Path, request: &CounterfactualRequest) -> Result<(), RefineError> {
+    laid_out(request, project).map(|_| ())
+}
+
+/// Makes the counterfactual `request` asks of its trial's trajectory, kept
+/// in the project and named by a `counterfactual` event in its annotation
+/// file; the recorded trajectory is not changed.
+///
+/// # Errors
+/// The trial cannot be read; a generated correction of a trial that passed
+/// (it corrects a failed step); the transformation cannot apply
+/// ([`DerivedTrajectory::counterfactual`]); the files cannot be written.
+pub fn derive(project: &Path, request: &CounterfactualRequest) -> Result<Committed, RefineError> {
+    let (trace, derived) = laid_out(request, project)?;
     let id = derived.store(project).map_err(RefineError::one)?;
     let made = derived.counterfactual.as_ref().map(|c| c.branch_point);
     let event = AnnotationEvent::now(
-        found.trace,
+        trace,
         Annotation::Counterfactual {
             derived: id.clone(),
             transformation: request.transformation.kind(),
