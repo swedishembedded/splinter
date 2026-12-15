@@ -77,6 +77,15 @@ pub(super) fn outcome(
             // A message written into a derived trajectory commits it:
             // what came before may no longer be undone.
             DocumentKind::Message { trial, .. } => state.undo.retain(|u| u.trial != **trial),
+            // A change written from the conversation viewer ends its draft.
+            DocumentKind::CurationDecision { proposal, .. }
+                if state
+                    .curation_draft
+                    .as_ref()
+                    .is_some_and(|d| d.proposal == *proposal) =>
+            {
+                state.curation_draft = None;
+            }
             _ => {}
         }
         return;

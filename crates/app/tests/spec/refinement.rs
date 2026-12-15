@@ -47,7 +47,8 @@ use splinter_app::{Effect, Event};
 
 use crate::fixture::{key, model, Session, ENTER};
 
-const TRACE: &str = "sha256:abababababababababababababababababababababababababababababababab";
+pub(crate) const TRACE: &str =
+    "sha256:abababababababababababababababababababababababababababababababab";
 
 fn trial() -> TrialKey {
     key("train/b", 0)
@@ -105,7 +106,7 @@ fn record(derived: Option<&str>, replay_required: bool) -> ProjectedRecord {
     }
 }
 
-fn refinement(committed: Option<&str>, replay_required: bool) -> Refinement {
+pub(crate) fn refinement(committed: Option<&str>, replay_required: bool) -> Refinement {
     Refinement {
         trace: TRACE.into(),
         effective: BTreeMap::from([(2, Disposition::ContextOnly), (4, Disposition::Omit)]),

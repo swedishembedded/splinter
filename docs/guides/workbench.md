@@ -797,8 +797,14 @@ each message's disposition and reason to edit, checked by the policy's own
 checks on every edit. Each verdict is written through the review and
 annotation files, and a correction is kept as a curation example. A
 proposal without a decision is never accepted, only changed. The menu
-(`m`) also grades the trajectory as a person, kept apart from a model's
-grades.
+(`m`) also changes the proposal where its messages are: its trajectory opens
+in the conversation viewer with the proposal's dispositions as a draft in
+place of the refinement's (the first line says so); `S`, `X`, `D` and `U`
+change a message's disposition in the draft, with a reason, and write
+nothing; `W` writes the change as your decision through the verdict's save,
+the proposal's admission and reason kept, and the correction is kept as a
+curation example as from the form. The menu also grades the trajectory as a
+person, kept apart from a model's grades.
 
 With the policies in focus, the pane below shows the selected policy's
 problems, its queue's counts, its released decision model and each

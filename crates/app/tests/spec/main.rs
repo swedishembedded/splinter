@@ -28,6 +28,7 @@ mod counterfactuals;
 mod cross_host;
 mod curation;
 mod curation_control;
+mod curation_draft;
 mod datasets;
 mod editor;
 mod filter;

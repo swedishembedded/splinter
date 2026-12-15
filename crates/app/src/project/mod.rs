@@ -725,6 +725,7 @@ pub fn conversation_view(state: &State, model: &Model) -> Vec<conversation::Line
             &conv.steps,
             refined.and_then(Slot::value),
             &state.marked_messages,
+            state.curation_draft.as_ref().filter(|d| d.trial == *key),
         );
     }
     lines

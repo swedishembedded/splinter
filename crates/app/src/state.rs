@@ -21,7 +21,7 @@ use crate::history::XAxis;
 use crate::ids::{ColumnId, Pane, RowId, SplitId, View};
 use crate::input::Key;
 use crate::menu::Menu;
-use crate::model::{Marking, MessageId, RecordSplit, RunId, TrialKey};
+use crate::model::{Disposition, Marking, MessageId, RecordSplit, RunId, TrialKey};
 use crate::nav::{History, Location};
 
 /// What the keyboard is doing.
@@ -118,6 +118,28 @@ pub struct Reason {
     pub purpose: ReasonFor,
     /// The text so far.
     pub text: String,
+}
+
+/// A curation proposal's change being made in the conversation viewer: its
+/// dispositions, prefilled from the proposal, stand in for the
+/// refinement's on its trajectory until the change is written as the
+/// person's decision.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CurationDraft {
+    /// The proposal's identity (`blake3:HEX`).
+    pub proposal: String,
+    /// Its task.
+    pub task: String,
+    /// The trial whose trajectory it decides.
+    pub trial: TrialKey,
+    /// The admission it keeps: `approve` or `reject`.
+    pub admission: String,
+    /// The objectives it keeps.
+    pub objectives: Vec<String>,
+    /// Why, for the trajectory as a whole.
+    pub reason: String,
+    /// Each changed message's disposition and why, by step.
+    pub dispositions: BTreeMap<u64, (Disposition, String)>,
 }
 
 /// A result read whole.
@@ -291,6 +313,8 @@ pub struct State {
     /// The dispositions made in this session that undo can still reverse,
     /// latest last; a trial's go when it is committed.
     pub undo: Vec<Undo>,
+    /// A curation proposal's change being made in the conversation viewer.
+    pub curation_draft: Option<CurationDraft>,
 }
 
 impl State {
@@ -326,6 +350,7 @@ impl State {
             marked_messages: BTreeSet::new(),
             projected: false,
             undo: Vec::new(),
+            curation_draft: None,
         }
     }
 

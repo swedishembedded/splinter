@@ -108,7 +108,7 @@ fn approve(id: &str) -> ProposalView {
     }
 }
 
-fn with_curation() -> Model {
+pub(crate) fn with_curation() -> Model {
     let mut model = fixture::model();
     let mut sft = policy("vim-sft", PolicyKind::Curation);
     sft.counts = BTreeMap::from([("needs-person".to_owned(), 1), ("unreviewed".to_owned(), 1)]);
@@ -169,7 +169,7 @@ fn detail(s: &Session) -> Vec<String> {
         .collect()
 }
 
-fn choose(s: &mut Session, action: MenuAction) {
+pub(crate) fn choose(s: &mut Session, action: MenuAction) {
     s.keys(&[Key::ch('m')]);
     let Mode::Menu(menu) = &s.state.mode else {
         panic!("no menu: {:?}", s.state.mode);

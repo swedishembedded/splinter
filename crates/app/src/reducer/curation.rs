@@ -23,10 +23,10 @@ use crate::document::{BatchScope, DocumentKind};
 use crate::event::Effect;
 use crate::ids::{Pane, RowId, View};
 use crate::menu::{Menu, MenuAction};
-use crate::model::{Model, PolicyKind};
+use crate::model::{Disposition, Model, PolicyKind};
 use crate::nav::Location;
 use crate::project::curation;
-use crate::state::State;
+use crate::state::{CurationDraft, State};
 
 fn refused_read_only(state: &mut State, command: &str, now: Instant) -> bool {
     if state.read_only {
@@ -106,6 +106,109 @@ fn decide(state: &mut State, model: &Model, now: Instant, effects: &mut Vec<Effe
         task: entry.trial.task,
     };
     document::open(state, kind, effects);
+}
+
+/// Opens the selected proposal's trajectory in the conversation viewer with
+/// the proposal's dispositions as a draft: the refinement's commands change
+/// the draft, and committing it writes the change as the person's decision.
+fn change_in_conversation(state: &mut State, model: &Model, now: Instant) {
+    let Some(entry) = curation::selected_entry(state, model).cloned() else {
+        return;
+    };
+    let Some(proposal) = entry.proposal.filter(|p| p.admission.is_some()) else {
+        state.notify(
+            "no decision to change yet: run a batch (B), or change it in its form (Enter)",
+            false,
+            now + NOTICE_FOR,
+        );
+        return;
+    };
+    let command = format!("splinter curation change {} --decision FILE", proposal.id);
+    if refused_read_only(state, &command, now) {
+        return;
+    }
+    let dispositions = proposal
+        .messages
+        .iter()
+        .filter_map(|m| {
+            let disposition = match m.disposition.as_str() {
+                "supervise" => Disposition::Supervise,
+                "context-only" => Disposition::ContextOnly,
+                "omit" => Disposition::Omit,
+                _ => return None,
+            };
+            Some((m.step, (disposition, m.reason.clone())))
+        })
+        .collect();
+    state.curation_draft = Some(CurationDraft {
+        proposal: proposal.id,
+        task: entry.trial.task.clone(),
+        trial: entry.trial.clone(),
+        admission: proposal.admission.unwrap_or_default(),
+        objectives: proposal.objectives,
+        reason: proposal.reason,
+        dispositions,
+    });
+    conversation(state, model, None);
+    state.focus = Pane::Conversation;
+    state.notify(
+        "the proposal's dispositions are a draft: S, X, D and U change a message, W writes the \
+         change as your decision",
+        false,
+        now + NOTICE_FOR,
+    );
+}
+
+/// The verdict that writes `draft` as the person's decision on the
+/// trajectory whose trace is `trace`: a change, keeping the proposal's
+/// admission and reason, with the draft's dispositions.
+pub(super) fn change_text(draft: &CurationDraft, trace: &str) -> String {
+    use serde_yaml::{Mapping, Value};
+    let entry = |pairs: Vec<(&str, Value)>| {
+        Value::Mapping(
+            pairs
+                .into_iter()
+                .map(|(k, v)| (Value::from(k), v))
+                .collect::<Mapping>(),
+        )
+    };
+    let messages = draft
+        .dispositions
+        .iter()
+        .map(|(step, (disposition, reason))| {
+            entry(vec![
+                ("message", Value::from(format!("{trace}#{step}"))),
+                ("disposition", Value::from(disposition.as_str())),
+                ("reason", Value::from(reason.as_str())),
+            ])
+        })
+        .collect();
+    let decision = entry(vec![
+        (
+            "admission",
+            entry(vec![
+                ("decision", Value::from(draft.admission.as_str())),
+                (
+                    "objectives",
+                    Value::Sequence(
+                        draft
+                            .objectives
+                            .iter()
+                            .map(|o| Value::from(o.as_str()))
+                            .collect(),
+                    ),
+                ),
+            ]),
+        ),
+        ("messages", Value::Sequence(messages)),
+        ("reason", Value::from(draft.reason.as_str())),
+    ]);
+    let verdict = entry(vec![
+        ("verdict", Value::from("change")),
+        ("reason", Value::from("")),
+        ("decision", decision),
+    ]);
+    serde_yaml::to_string(&verdict).unwrap_or_default()
 }
 
 /// Accepts the selected proposal as it stands.
@@ -236,6 +339,7 @@ pub(super) fn activate(
 ) {
     match action {
         MenuAction::AcceptProposal => accept(state, model, now, effects),
+        MenuAction::ChangeInConversation => change_in_conversation(state, model, now),
         MenuAction::AcceptRoutine => accept_routine(state, model, now, effects),
         MenuAction::CurationBatch => batch(state, model, now, effects),
         MenuAction::Grade => grade(state, model, now, effects),
@@ -331,7 +435,7 @@ pub(super) fn menu(state: &State, model: &Model) -> Option<Menu> {
                         "Accept the proposal as it stands",
                         MenuAction::AcceptProposal,
                         &format!("splinter curation accept {id}"),
-                        undecided,
+                        undecided.clone(),
                     ),
                     item(
                         state,
@@ -342,6 +446,13 @@ pub(super) fn menu(state: &State, model: &Model) -> Option<Menu> {
                             .proposal
                             .is_none()
                             .then(|| "no proposal yet".to_owned()),
+                    ),
+                    item(
+                        state,
+                        "Change its dispositions in the conversation, prefilled as a draft",
+                        MenuAction::ChangeInConversation,
+                        &format!("splinter curation change {id} --decision FILE"),
+                        undecided,
                     ),
                     item(
                         state,
@@ -362,5 +473,46 @@ pub(super) fn menu(state: &State, model: &Model) -> Option<Menu> {
             })
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_draft_is_written_as_a_decision_the_curation_operations_read() {
+        let trace = "sha256:abababababababababababababababababababababababababababababababab";
+        let draft = CurationDraft {
+            proposal: "blake3:00".into(),
+            task: "train/b".into(),
+            trial: crate::model::TrialKey {
+                run: crate::model::RunId("runs/a".into()),
+                stage: "local".into(),
+                pass: "local".into(),
+                task: "train/b".into(),
+                slot: 0,
+                attempt: 0,
+            },
+            admission: "approve".into(),
+            objectives: vec!["sft".into()],
+            reason: "the verifier passed it: \"twice\"".into(),
+            dispositions: [
+                (2, (Disposition::ContextOnly, "read only".into())),
+                (3, (Disposition::Omit, "a repeat: yes".into())),
+            ]
+            .into(),
+        };
+        let text = change_text(&draft, trace);
+        let verdict: serde_yaml::Value = serde_yaml::from_str(&text).unwrap();
+        assert_eq!(verdict["verdict"], "change");
+        let decision: splinter_sdk::curation::DecisionReply =
+            serde_yaml::from_value(verdict["decision"].clone()).unwrap();
+        assert_eq!(decision.messages.len(), 2);
+        assert_eq!(
+            decision.messages[1].message.to_string(),
+            format!("{trace}#3")
+        );
+        assert_eq!(decision.reason, "the verifier passed it: \"twice\"");
     }
 }

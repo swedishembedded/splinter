@@ -354,6 +354,7 @@ pub(super) fn activate(
         MenuAction::Attach => super::attempts::attach(state, model, now, effects),
         MenuAction::Steer => super::attempts::open_steer(state, model, now),
         MenuAction::AcceptProposal
+        | MenuAction::ChangeInConversation
         | MenuAction::AcceptRoutine
         | MenuAction::CurationBatch
         | MenuAction::Grade

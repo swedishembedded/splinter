@@ -98,6 +98,9 @@ pub enum MenuAction {
     Steer,
     /// Accept the selected curation proposal as it stands.
     AcceptProposal,
+    /// Change the selected curation proposal's dispositions in the
+    /// conversation viewer.
+    ChangeInConversation,
     /// Accept every proposal of the policy no person must review.
     AcceptRoutine,
     /// Run a batch of proposals or grades.

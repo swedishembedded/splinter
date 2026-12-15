@@ -195,8 +195,20 @@ pub(super) fn run(
         }
         RefineCmd::ReplaceMessage | RefineCmd::AddMessage => edit(state, model, cmd, now, effects),
         RefineCmd::Commit => {
-            if let Some((trial, _)) = current(state, model) {
-                effects.push(Effect::Control(Request::CommitRefinement { trial }));
+            if let Some((trial, refinement)) = current(state, model) {
+                match state.curation_draft.as_ref().filter(|d| d.trial == trial) {
+                    Some(draft) => match refinement {
+                        Some(refinement) => effects.push(Effect::Control(Request::SaveDocument {
+                            kind: DocumentKind::CurationDecision {
+                                proposal: draft.proposal.clone(),
+                                task: draft.task.clone(),
+                            },
+                            text: super::curation::change_text(draft, &refinement.trace),
+                        })),
+                        None => say(state, "the trajectory's messages are still being read", now),
+                    },
+                    None => effects.push(Effect::Control(Request::CommitRefinement { trial })),
+                }
             }
         }
         RefineCmd::Replay => replay(state, model, now, effects),
@@ -265,6 +277,31 @@ pub(super) fn submit_reason(
         return say(state, "say why: the reason is recorded with it", now);
     }
     normal(state);
+    if let ReasonFor::Disposition(marking) = reason.purpose {
+        if let Some(draft) = state
+            .curation_draft
+            .as_mut()
+            .filter(|d| d.trial == reason.trial)
+        {
+            for message in &reason.messages {
+                match marking.disposition() {
+                    Some(disposition) => {
+                        draft
+                            .dispositions
+                            .insert(message.step, (disposition, reason.text.clone()));
+                    }
+                    None => {
+                        draft.dispositions.remove(&message.step);
+                    }
+                }
+            }
+            return say(
+                state,
+                "the draft changed; W writes it as your decision",
+                now,
+            );
+        }
+    }
     let request = match reason.purpose {
         ReasonFor::Disposition(marking) => Request::Annotate(Box::new(AnnotateAsk {
             trial: reason.trial,
@@ -287,6 +324,17 @@ pub(super) fn submit_reason(
 
 fn undo(state: &mut State, now: Instant, effects: &mut Vec<Effect>) {
     let trial = state.location.trial.clone();
+    if state
+        .curation_draft
+        .as_ref()
+        .is_some_and(|d| Some(&d.trial) == trial.as_ref())
+    {
+        return say(
+            state,
+            "the draft of the proposal's change is changed again by S, X, D or U, and written by W",
+            now,
+        );
+    }
     let Some(at) = state
         .undo
         .iter()

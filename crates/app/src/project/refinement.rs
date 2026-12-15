@@ -13,13 +13,14 @@
 //! loss mask, validation, evidence class, replays and the record line.
 //! Every value shown is the SDK's; nothing is computed here.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::cells::{Tone, PENDING};
 use super::conversation::{notice, push, Line, LineKind, BODY_INDENT, TEXT_INDENT};
 use crate::model::{
     disposition_word, Disposition, MessageId, ProjectedRecord, Refinement, Step, Tokens,
 };
+use crate::state::CurationDraft;
 use crate::value::Slot;
 
 /// The step id of `step`, when its trajectory numbers it.
@@ -31,15 +32,30 @@ pub fn step_id(step: &Step) -> Option<u64> {
 /// Marks the recorded trajectory's lines with the refinement: each step's
 /// heading names its disposition, an omitted step's lines are struck, a
 /// marked message's lines are marked; a first line says where the
-/// refinement stands.
+/// refinement stands. A curation proposal's change being made on the
+/// trajectory (`draft`) shows its dispositions in place of the
+/// refinement's.
 pub fn mark(
     lines: &mut Vec<Line>,
     steps: &[Step],
     refinement: Option<&Refinement>,
     marked: &BTreeSet<MessageId>,
+    draft: Option<&CurationDraft>,
 ) {
     let Some(refinement) = refinement else {
         return;
+    };
+    let drafted: BTreeMap<u64, Disposition>;
+    let effective = match draft {
+        Some(draft) => {
+            drafted = draft
+                .dispositions
+                .iter()
+                .map(|(step, (d, _))| (*step, *d))
+                .collect();
+            &drafted
+        }
+        None => &refinement.effective,
     };
     let mut headed = BTreeSet::new();
     for line in lines.iter_mut() {
@@ -50,7 +66,7 @@ pub fn mark(
             continue;
         };
         line.marked = refinement.message(id).is_ok_and(|m| marked.contains(&m));
-        let Some(disposition) = refinement.effective.get(&id) else {
+        let Some(disposition) = effective.get(&id) else {
             continue;
         };
         if line.kind == LineKind::Header && headed.insert(line.step) {
@@ -60,7 +76,15 @@ pub fn mark(
             line.tone = Tone::Struck;
         }
     }
-    lines.insert(0, notice(standing(refinement, marked), Tone::Dim));
+    let standing = match draft {
+        Some(draft) => format!(
+            "a draft of the curation proposal's change: {} dispositions; S, X, D and U change a \
+             message, W writes it as your decision",
+            draft.dispositions.len()
+        ),
+        None => standing(refinement, marked),
+    };
+    lines.insert(0, notice(standing, Tone::Dim));
 }
 
 /// Where the refinement stands, in one line.
