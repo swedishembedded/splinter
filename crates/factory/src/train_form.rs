@@ -294,7 +294,8 @@ impl TrainingForm {
     /// `validation.jsonl`) as the stage `import` and trains the form's base
     /// on them: a `dataset.import`, then the stage [`Self::forked_recipe`]
     /// adds. What a dataset made outside a run trains with, without a recipe
-    /// written by hand.
+    /// written by hand. `terms` is what the records' maker states about
+    /// their terms (`dataset.import`'s `usage_policy`).
     ///
     /// # Errors
     /// The base is not a model reference.
@@ -303,6 +304,7 @@ impl TrainingForm {
         name: &str,
         import: &str,
         records: &Path,
+        terms: Option<splinter_core::terms::UsagePolicy>,
     ) -> Result<String, String> {
         use crate::task_run::{map, value, yaml};
         let base: ModelRef = self.base.parse()?;
@@ -310,7 +312,11 @@ impl TrainingForm {
             ("id", value(import)),
             ("uses", value("dataset.import")),
             ("inputs", map(vec![("records", value("$inputs.records"))])),
-            ("with", map(vec![("target", value(BASE_ROLE))])),
+            ("with", {
+                let mut with = vec![("target", value(BASE_ROLE))];
+                with.extend(terms.map(|t| ("usage_policy", value(t.as_str()))));
+                map(with)
+            }),
         ]);
         let files = map(vec![
             ("kind", value("files")),

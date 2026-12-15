@@ -340,7 +340,7 @@ pub(crate) fn produce(
         control: None,
         composition: None,
         sessions: std::collections::BTreeMap::new(),
-        terms: None,
+        terms: import.params.usage_policy.map(|p| p.terms(p.as_str())),
         block: None,
         record_kind: None,
         annotations: None,

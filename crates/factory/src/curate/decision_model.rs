@@ -163,7 +163,7 @@ pub fn plan_decision_training(
         base: base.to_string(),
         ..form.clone()
     }
-    .imported_recipe("decision-model", IMPORT_STAGE, &dataset)
+    .imported_recipe("decision-model", IMPORT_STAGE, &dataset, None)
     .map_err(CurateError::one)?;
     Ok(DecisionTraining {
         schema: TRAINING_SCHEMA.into(),

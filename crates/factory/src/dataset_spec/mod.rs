@@ -164,6 +164,12 @@ pub struct DatasetSpec {
     /// they examine may be in the training records.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub transfer: Vec<String>,
+    /// What the dataset's maker states about the terms of its material
+    /// (training on it, commercial use, passing on what is built): the
+    /// terms a candidate trained on the snapshot, and its release, carry.
+    /// Unstated when not given, and such a release is not published.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usage_policy: Option<splinter_core::terms::UsagePolicy>,
     /// The seed of the split and of every draw.
     pub seed: u64,
 }

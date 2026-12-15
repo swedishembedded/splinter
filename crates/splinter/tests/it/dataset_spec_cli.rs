@@ -133,7 +133,8 @@ fn a_snapshot_trains_without_a_recipe_checked_by_brain_first() {
         root.join("datasets/demo.yaml"),
         format!(
             "schema: splinter.dataset-spec/v1\nname: demo\ntarget: \"brain:Qwen/Qwen3-4B\"\n\
-             sources:\n  - run: {}\n    slots: [local/train/001-first/0]\nseed: 7\n",
+             sources:\n  - run: {}\n    slots: [local/train/001-first/0]\n\
+             usage_policy: redistributable\nseed: 7\n",
             demo::RUN
         ),
     )
@@ -164,6 +165,10 @@ fn a_snapshot_trains_without_a_recipe_checked_by_brain_first() {
     let recipe = planned["plan"]["recipe"].as_str().unwrap();
     assert!(recipe.contains("dataset.import"), "{recipe}");
     assert!(recipe.contains("model.train"), "{recipe}");
+    assert!(
+        recipe.contains("usage_policy: redistributable"),
+        "the import states the specification's terms: {recipe}"
+    );
     assert!(
         recipe.contains(planned["plan"]["records"].as_str().unwrap()),
         "the recipe imports the snapshot's own records: {recipe}"

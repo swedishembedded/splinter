@@ -675,7 +675,9 @@ Every line must be a chat record in which every message states `train` (the trai
 is supervised (`train: true`); one that is not is refused with its file and line, and the stage fails rather than drop it. A task in both files is refused, and so is a record that
 keeps a turn's reasoning while `thinking` is false (the default, no-think mode). A record longer than `max_block`
 tokens of the target is excluded and listed in `excluded.jsonl`. The records are the caller's word: the stage cannot
-tell whether a trial was verified or a task is examination material, so keep exam tasks out of the files.
+tell whether a trial was verified or a task is examination material, so keep exam tasks out of the files. So are their
+terms: `usage_policy` (`redistributable`, `research_only`, `noncommercial`, `restricted_DUA`) states them, and the
+dataset and a release trained on it carry them; without it they are unstated, and such a release is not published.
 
 The records may also be the product of a stage above: an operator of the task repository that writes `train.jsonl`
 and `validation.jsonl` its own way (a projection the built-in ones do not have, a draw of a given size) and is then

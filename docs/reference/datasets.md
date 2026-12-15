@@ -516,6 +516,7 @@ validation: { group_by: task_family, percent: 20 }
 per_task: 2
 prefer: fewest-actions
 transfer: [eval/transfer.yaml]
+usage_policy: redistributable     # the terms of the material, as its maker states them
 seed: 13
 ```
 
@@ -531,6 +532,9 @@ seed: 13
   policy's name, version and digest and every trace it accepted, so a new decision is a new snapshot.
 - `transfer` names evaluation plans of the project that measure transfer: no task family they examine may be in
   the training records.
+- `usage_policy` is what the dataset's maker states about the terms of its material (`redistributable`,
+  `research_only`, `noncommercial`, `restricted_DUA`): a candidate trained on the snapshot (`snapshot train`) and its
+  release carry those terms. Without it the terms are unstated, and a release trained on it is not published.
 - Each objective is made by its own projection: an `sft` dataset by `native-sft` or `portable-sft`, every other
   objective by its own view. A specification that names an objective with a projection it is not made by is refused
   with why.

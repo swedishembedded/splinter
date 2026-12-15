@@ -10,8 +10,9 @@
 //! snapshot's own records (its readable directory under
 //! `datasets/snapshots/`, verified when it is read) imported by a
 //! `dataset.import` stage and trained by the `model.train` stage a training
-//! form adds ([`TrainingForm::imported_recipe`]). The run is named by the
-//! snapshot and the settings, so the same request names the same run.
+//! form adds ([`TrainingForm::imported_recipe`]), under the terms its
+//! specification states (`usage_policy`). The run is named by the snapshot
+//! and the settings, so the same request names the same run.
 
 use std::path::{Path, PathBuf};
 
@@ -80,7 +81,12 @@ pub fn plan_snapshot_training(
         })?
         .to_path_buf();
     let recipe = form
-        .imported_recipe(&format!("{}-training", record.name), IMPORT_STAGE, &records)
+        .imported_recipe(
+            &format!("{}-training", record.name),
+            IMPORT_STAGE,
+            &records,
+            record.spec.usage_policy,
+        )
         .map_err(SpecError::one)?;
     let run = match out {
         Some(out) => out.to_path_buf(),

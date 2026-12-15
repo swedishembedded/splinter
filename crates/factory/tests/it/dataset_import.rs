@@ -264,3 +264,35 @@ fn records_a_stage_made_are_imported_like_the_repositorys() {
         .contains("aleph"));
     assert_eq!(trainer.trained.lock().unwrap().len(), 2);
 }
+
+#[test]
+fn imported_records_carry_the_terms_their_caller_states() {
+    let train = [record("a", true)];
+    let repo = repo(&train, &[]);
+    let unstated = tempfile::tempdir().unwrap();
+    let backend = FakeBackend::with(Outcome::Pass);
+    let trainer = FakeTrainer::default();
+    run(
+        &resolved(&repo, RECIPE),
+        unstated.path(),
+        &backend,
+        &trainer,
+    )
+    .unwrap();
+    assert_eq!(
+        dataset_of(&unstated.path().join("sft")).unwrap().terms,
+        None
+    );
+
+    let stated = RECIPE.replace(
+        "with: { target: student }",
+        "with: { target: student, usage_policy: redistributable }",
+    );
+    let dir = tempfile::tempdir().unwrap();
+    run(&resolved(&repo, &stated), dir.path(), &backend, &trainer).unwrap();
+    let terms = dataset_of(&dir.path().join("sft")).unwrap().terms.unwrap();
+    assert_eq!(
+        terms,
+        splinter_core::terms::UsagePolicy::Redistributable.terms("redistributable")
+    );
+}

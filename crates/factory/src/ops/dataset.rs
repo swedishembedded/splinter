@@ -28,6 +28,12 @@ pub struct ImportDatasetParams {
     /// reasoning is refused.
     #[serde(default)]
     pub thinking: bool,
+    /// What the caller states about the records' terms (training on them,
+    /// commercial use, passing on what is built), carried by the dataset
+    /// and by a release trained on it; unstated when not given, and such a
+    /// release is not published.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usage_policy: Option<splinter_core::terms::UsagePolicy>,
 }
 
 /// `dataset.extend`: new records admitted into an existing dataset only as
