@@ -406,7 +406,8 @@ fn a_release_is_exported_from_the_models_view_as_brain_serves_it() {
     s.press(b"j");
     s.press(b"m");
     s.wait_for("model release", Duration::from_secs(10));
-    s.press(b"j\r");
+    // Past what trained it and the evaluation a release does not take.
+    s.press(b"jj\r");
     s.wait_for("COMMAND", Duration::from_secs(10));
     s.press(b"exports/vim\r");
     // Written as plain brain serves it: the champion's adapter verified,
