@@ -319,12 +319,17 @@ impl Report for ReleaseList {
                 } else {
                     ""
                 };
+                let deleted = if r.artifact_deleted {
+                    "  artifact deleted"
+                } else {
+                    ""
+                };
                 let run = r
                     .run
                     .as_ref()
                     .map_or_else(String::new, |run| format!("  from run {run}"));
                 format!(
-                    "{}  {}  {}  parent {}{}{}{}\n",
+                    "{}  {}  {}  parent {}{}{}{}{}\n",
                     r.id,
                     r.created_at,
                     r.candidate,
@@ -333,7 +338,8 @@ impl Report for ReleaseList {
                         .map_or("none".to_string(), ToString::to_string),
                     run,
                     aliases,
-                    withdrawn
+                    withdrawn,
+                    deleted
                 )
             })
             .collect()

@@ -302,6 +302,7 @@ Every command takes these.
   - [splinter release list](#splinter-release-list) - List the releases and the aliases pointing at them
   - [splinter release export](#splinter-release-export) - Write a release as a directory plain brain serves without Splinter
   - [splinter release admit](#splinter-release-admit) - Take a learning-factory run's release into the release store
+  - [splinter release delete-artifact](#splinter-release-delete-artifact) - Delete the artifact (adapter or checkpoint) of a release trained on withdrawn data, as `release list` flags it
   - [splinter release merge](#splinter-release-merge) - Fold an adapter release into its base through brain's merge job
 - [splinter rollback](#splinter-rollback) - Point an alias back at an earlier release
 - [splinter eval](#splinter-eval) - Evaluate a factory run's candidates under another plan into a new run (`RUN --plan PLAN --out DIR`)
@@ -3865,6 +3866,7 @@ Subcommands:
 - [`list`](#splinter-release-list) - List the releases and the aliases pointing at them
 - [`export`](#splinter-release-export) - Write a release as a directory plain brain serves without Splinter
 - [`admit`](#splinter-release-admit) - Take a learning-factory run's release into the release store
+- [`delete-artifact`](#splinter-release-delete-artifact) - Delete the artifact (adapter or checkpoint) of a release trained on withdrawn data, as `release list` flags it
 - [`merge`](#splinter-release-merge) - Fold an adapter release into its base through brain's merge job
 
 #### splinter release list
@@ -3913,6 +3915,22 @@ Options:
 
 - `--alias <ALIAS>` (required): The alias moved to it.
 - `--unrestricted`: Release it unrestricted; refused unless the terms of its dataset allow every use. Restricted (kept where it was made) by default.
+
+#### splinter release delete-artifact
+
+Delete the artifact (adapter or checkpoint) of a release trained on withdrawn data, as `release list` flags it. The file is written off as erased, so every later use of it is refused with its digest; the release's manifest and lineage stay, and `withdraw affected` still finds it. Nothing is unlearned: copies exported, published or loaded by a server keep the model. Without --apply it only says what would be deleted. Refused for a release that holds no withdrawn data
+
+```text
+splinter release delete-artifact [OPTIONS] <RELEASE>
+```
+
+Arguments:
+
+- `<RELEASE>` (required): The release: an alias, its id, or a unique prefix of its digits.
+
+Options:
+
+- `--apply`: Delete, rather than say what would be deleted.
 
 #### splinter release merge
 

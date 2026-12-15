@@ -17,11 +17,10 @@ use splinter_core::experience::{Environment, Experience, Span, Task};
 use splinter_store::experiences::StoreError;
 use splinter_store::sources::SourceStore;
 
-use crate::train::{candidate_ids, load_candidate};
+use crate::train::candidate_lineages;
 use splinter_core::training::{RehearsalSample, ReplaySample};
 use splinter_orchestrator::context::Context;
 use splinter_orchestrator::error::OrchestratorError;
-use splinter_orchestrator::releases::StoredRelease;
 
 use super::graph::Graph;
 use super::{NodeKind, Relation};
@@ -409,10 +408,10 @@ struct Trained<'a> {
 }
 
 fn candidates(ctx: &Context, graph: &mut Graph) -> Result<(), OrchestratorError> {
-    for id in candidate_ids(ctx)? {
-        let candidate = load_candidate(ctx, &id)?;
+    for candidate in candidate_lineages(ctx)? {
+        let id = candidate.candidate.as_str();
         graph.record(
-            &id,
+            id,
             NodeKind::Candidate,
             format!(
                 "candidate trained from {} on {} record(s)",
@@ -421,7 +420,7 @@ fn candidates(ctx: &Context, graph: &mut Graph) -> Result<(), OrchestratorError>
         );
         training(
             graph,
-            &id,
+            id,
             &Trained {
                 datasets: &candidate.datasets,
                 parent: candidate.parent.as_ref(),
@@ -438,7 +437,9 @@ fn releases(ctx: &Context, graph: &mut Graph) -> Result<(), OrchestratorError> {
     let store = ctx.releases();
     let aliases = store.aliases()?;
     for id in store.list()? {
-        let StoredRelease { manifest, .. } = store.get(&id)?;
+        // The manifest alone: a release whose artifact was deleted keeps its
+        // place in the lineage.
+        let manifest = store.manifest(&id)?;
         let release = id.0.as_str();
         let named: Vec<&str> = aliases
             .iter()

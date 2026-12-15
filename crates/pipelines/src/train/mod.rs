@@ -70,8 +70,8 @@ mod tuning;
 
 pub use brain::BrainTrainer;
 pub use candidate::{
-    adopt_candidate, adopt_checkpoint, candidate_count, candidate_ids, candidate_record,
-    load_candidate, Candidate, Checkpoint,
+    adopt_candidate, adopt_checkpoint, candidate_count, candidate_ids, candidate_lineages,
+    candidate_record, load_candidate, Candidate, CandidateLineage, Checkpoint,
 };
 pub use full::{
     train_full_candidate, train_full_recorded_as, FullCandidate, FullRequest,

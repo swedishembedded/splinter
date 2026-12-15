@@ -85,10 +85,19 @@ pub fn verified_artifact(release: &StoredRelease) -> Result<Digest, Orchestrator
 /// # Errors
 /// None or several match.
 pub fn named_release(ctx: &Context, wanted: &str) -> Result<StoredRelease, OrchestratorError> {
+    ctx.releases().get(&named_release_id(ctx, wanted)?)
+}
+
+/// The id of the release `wanted` names, as [`named_release`] finds it,
+/// without reading its artifact.
+///
+/// # Errors
+/// None or several match.
+pub fn named_release_id(ctx: &Context, wanted: &str) -> Result<ReleaseId, OrchestratorError> {
     let store = ctx.releases();
     if splinter_core::model_ref::is_alias_name(wanted) {
         if let Some(id) = store.alias(wanted)? {
-            return store.get(&id);
+            return Ok(id);
         }
     }
     let digits = wanted.split_once(':').map_or(wanted, |(_, hex)| hex);
@@ -98,7 +107,7 @@ pub fn named_release(ctx: &Context, wanted: &str) -> Result<StoredRelease, Orche
         .filter(|id| !digits.is_empty() && id.0.hex().starts_with(digits))
         .collect();
     match found.as_slice() {
-        [one] => store.get(one),
+        [one] => Ok(one.clone()),
         [] => Err(OrchestratorError::Refused(format!(
             "no release or alias {wanted} under this state root"
         ))),

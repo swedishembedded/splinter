@@ -12,6 +12,12 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Added (a flagged release's artifact deleted on request)
+- `splinter release delete-artifact RELEASE [--apply]` deletes the artifact of a release trained on withdrawn data and writes it off as erased; without `--apply` it says what it would delete, which candidates have the same file and which aliases point at the release. Refused for a release that holds no withdrawn data. The manifest and lineage stay, and the report says nothing is unlearned. `release list` reads manifests only and shows such a release with `artifact_deleted`; `splinter_pipelines::erasure::{delete_artifact, ArtifactDeletion}`, `splinter_pipelines::train::{candidate_lineages, CandidateLineage}`, `release::standalone::named_release_id`.
+
+### Fixed (withdraw affected after an erasure)
+- After `withdraw erase --apply`, `withdraw affected` no longer listed the datasets, candidates and releases made from the erased records. Each erasure now stores an `ErasureRecord` (ids, terms, session and content digests; no content) beside the withdrawals, and lineage reads it.
+
 ### Fixed (a url-less brain connection reached whatever server the agent found)
 - A `brain` connection without a `url` left the agent to discover a server, which could be another one than the brain Splinter started or `--brain-endpoint` named, and `--brain-endpoint` did not override a url a project's `connections.yaml` stated for `brain`. The `brain` connection's url is now the run's brain endpoint whenever there is one (`Connections::with_brain_endpoint`), every other connection is used as written (a url-less OpenAI-protocol one still reaches OpenAI's API), and a url-less `brain` connection with no endpoint is refused when a model is bound to it, naming the connection. The lock pins the resolved url.
 

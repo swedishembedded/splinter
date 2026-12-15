@@ -8,13 +8,15 @@
 // info@swedishembedded.com.
 
 //! `rollback`, `release admit`, `release export` (an adapter directory, or a
-//! GGUF with `--gguf`) and `release merge`: argument handling, approval and
-//! output only; the work is `splinter_sdk::release`'s.
+//! GGUF with `--gguf`), `release merge` and `release delete-artifact`:
+//! argument handling, approval and output only; the work is
+//! `splinter_sdk::release`'s and `splinter_sdk::erasure`'s.
 
 use std::io::{BufRead, IsTerminal, Write};
 use std::path::Path;
 
 use serde_json::json;
+use splinter_sdk::erasure::{self, ArtifactDeletion};
 use splinter_sdk::release::admit::{AdmitRequest, Admitted};
 use splinter_sdk::release::gguf::GgufRelease;
 use splinter_sdk::release::merge::Merged;
@@ -106,6 +108,54 @@ pub fn admit(
     })?;
     emit(format, &admitted);
     Ok(())
+}
+
+/// `release delete-artifact RELEASE [--apply]`, recorded as a run when it
+/// deletes.
+pub fn delete_artifact(
+    ctx: &Context,
+    format: Format,
+    wanted: &str,
+    apply: bool,
+) -> Result<(), Error> {
+    if apply {
+        let arguments = json!({ "release": wanted, "apply": true });
+        let deleted = record(ctx, "release delete-artifact", &arguments, |_| {
+            erasure::delete_artifact(ctx, wanted, true)
+        })?;
+        emit(format, &deleted);
+    } else {
+        emit(format, &erasure::delete_artifact(ctx, wanted, false)?);
+    }
+    Ok(())
+}
+
+impl Report for ArtifactDeletion {
+    fn human(&self) -> String {
+        let verb = if self.deleted {
+            "deleted"
+        } else if self.already_deleted {
+            "already deleted"
+        } else {
+            "would delete (pass --apply to delete)"
+        };
+        let mut out = format!(
+            "{verb}: the {:?} {} of release {}, trained on withdrawn data; its manifest and \
+             lineage stay\n",
+            self.kind, self.artifact, self.release
+        );
+        for candidate in &self.candidates {
+            out.push_str(&format!("  candidate {candidate} has the same file\n"));
+        }
+        for alias in &self.aliases {
+            out.push_str(&format!(
+                "  alias {alias} points at it: nothing following it can load it; move it \
+                 (splinter rollback {alias})\n"
+            ));
+        }
+        out.push_str(&format!("note: {}\n", self.not_unlearned));
+        out
+    }
 }
 
 /// `release merge RELEASE --out DIR`, through the trainer the session has.

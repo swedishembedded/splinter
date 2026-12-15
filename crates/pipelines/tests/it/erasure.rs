@@ -19,6 +19,11 @@
 //!   finds nothing, and `withdraw affected` answers as it did before the
 //!   erasure: the same sources, experiences, datasets, candidates and
 //!   releases, by grant and by source.
+//! * `release delete-artifact` deletes, on request, the artifact of a
+//!   release that holds withdrawn data and no other's: without `--apply` it
+//!   only says what it would delete; with it the file is written off as
+//!   erased, the release stays listed (flagged, its artifact deleted) and in
+//!   the lineage, and it never claims the model unlearned anything.
 
 #![allow(clippy::unwrap_used)]
 
@@ -29,7 +34,7 @@ use crate::common::gate::{candidate_on, gate_context, Brain};
 use crate::observed_intake::{customer, intake, sft_build, write};
 use splinter_core::withdrawal::Withdrawn;
 use splinter_orchestrator::Context;
-use splinter_pipelines::erasure::erase;
+use splinter_pipelines::erasure::{delete_artifact, erase};
 use splinter_pipelines::lineage::affected;
 use splinter_pipelines::observed::ingest_observed_sessions;
 use splinter_pipelines::release::list;
@@ -69,9 +74,19 @@ fn grant(reference: &str) -> Withdrawn {
     }
 }
 
-#[test]
-fn erase_takes_out_what_a_withdrawal_covers_and_keeps_the_rest() {
-    let (scratch, ctx) = gate_context("erasure", Brain::Missing);
+/// What a release made from two customers' sessions leaves: the state, the
+/// dataset, the candidate and the release trained on both; the session
+/// files themselves are in the scratch directory, outside the state root.
+struct Made {
+    scratch: crate::common::Scratch,
+    ctx: Context,
+    dataset: splinter_core::dataset::DatasetId,
+    candidate: splinter_pipelines::train::Candidate,
+    release: splinter_core::release::ReleaseId,
+}
+
+fn made(name: &str) -> Made {
+    let (scratch, ctx) = gate_context(name, Brain::Missing);
     let dir = scratch.0.join("customer");
     write(&dir, "c.json", &customer("c", "g-1", SAID));
     write(
@@ -96,6 +111,25 @@ fn erase_takes_out_what_a_withdrawal_covers_and_keeps_the_rest() {
     let dataset = sft_build(&ctx, &set).dataset;
     let (candidate, _) = candidate_on(&ctx, dataset.clone(), &[]);
     let release = release_of(&ctx, &candidate);
+    Made {
+        scratch,
+        ctx,
+        dataset,
+        candidate,
+        release,
+    }
+}
+
+#[test]
+fn erase_takes_out_what_a_withdrawal_covers_and_keeps_the_rest() {
+    let Made {
+        scratch,
+        ctx,
+        dataset,
+        candidate,
+        release,
+    } = made("erasure");
+    let dir = scratch.0.join("customer");
     withdraw(&ctx, grant("g-1"), "customer request").unwrap();
     let state = ctx.root().path().to_path_buf();
     // The session itself sits outside the state root, where the customer
@@ -157,4 +191,48 @@ fn erase_takes_out_what_a_withdrawal_covers_and_keeps_the_rest() {
     assert_eq!(affected(&ctx, &grant("g-1")).unwrap(), affected_before);
     assert_eq!(affected(&ctx, &by_source).unwrap(), source_affected_before);
     assert!(erase(&ctx, false).unwrap().plan.is_empty());
+}
+
+#[test]
+fn a_flagged_releases_artifact_is_deleted_on_request_and_its_lineage_stays() {
+    // The scratch directory is removed when it is dropped.
+    let Made {
+        scratch: _scratch,
+        ctx,
+        candidate,
+        release,
+        ..
+    } = made("artifact-deletion");
+    let wanted = release.0.hex().to_string();
+    let refused = delete_artifact(&ctx, &wanted, true)
+        .unwrap_err()
+        .to_string();
+    assert!(refused.contains("holds no withdrawn data"), "{refused}");
+    ctx.releases().get(&release).unwrap();
+
+    withdraw(&ctx, grant("g-1"), "customer request").unwrap();
+    let before = affected(&ctx, &grant("g-1")).unwrap();
+    let planned = delete_artifact(&ctx, &wanted, false).unwrap();
+    assert!(!planned.deleted && !planned.already_deleted);
+    assert_eq!(planned.aliases, ["default"]);
+    assert_eq!(
+        planned.candidates,
+        std::slice::from_ref(&candidate.candidate)
+    );
+    assert!(planned.not_unlearned.contains("nothing is unlearned"));
+    ctx.releases().get(&release).unwrap();
+
+    let done = delete_artifact(&ctx, "default", true).unwrap();
+    assert!(done.deleted);
+    assert_eq!(done.release, release);
+    let missing = ctx.releases().get(&release).unwrap_err().to_string();
+    assert!(missing.contains(done.artifact.hex()), "{missing}");
+    assert!(!candidate.adapter.exists(), "the file is gone");
+    ctx.releases().manifest(&release).unwrap();
+    let listed = list(&ctx).unwrap();
+    assert!(listed.releases[0].holds_withdrawn && listed.releases[0].artifact_deleted);
+    assert_eq!(affected(&ctx, &grant("g-1")).unwrap(), before);
+
+    let again = delete_artifact(&ctx, &wanted, true).unwrap();
+    assert!(!again.deleted && again.already_deleted);
 }

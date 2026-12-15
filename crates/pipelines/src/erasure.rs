@@ -21,16 +21,23 @@
 //! reaches what descended from it. Nothing is unlearned: a release trained on the data stays as it
 //! was and is never continued. Copies outside the state root (archives,
 //! exports, published models) are beyond its reach.
+//!
+//! [`delete_artifact`] (`splinter release delete-artifact`) deletes, on
+//! request, the artifact of one release that holds withdrawn data, writing
+//! it off as erased; the release's manifest and its place in the lineage
+//! stay. The model is gone from the state root, not unlearned.
 
 use serde::Serialize;
 use splinter_core::annotation::AnnotationBody;
 use splinter_core::dataset::DatasetId;
+use splinter_core::digest::Digest;
 use splinter_core::experience::ExperienceId;
 use splinter_core::release::ReleaseId;
 use splinter_core::source::SourceId;
 use splinter_core::withdrawal::{ErasedExperience, ErasedSource, ErasureRecord};
 use splinter_orchestrator::context::Context;
 use splinter_orchestrator::error::OrchestratorError;
+use splinter_orchestrator::releases::ArtifactKind;
 use splinter_store::erasure::{Erasure, StoreErased};
 
 use crate::withdrawals::{list, Held};
@@ -38,6 +45,12 @@ use crate::withdrawals::{list, Held};
 /// What the copies outside the state root are, for the report.
 pub const BEYOND_REACH: &str = "archives taken before the erasure, exports and published models \
      are outside the state root and keep what they hold";
+
+/// What deleting a release's artifact does and does not do, for the report.
+pub const NOT_UNLEARNED: &str = "nothing is unlearned: the model trained on the withdrawn data is \
+     deleted from the state root, not edited; copies exported, published or loaded by a server \
+     keep it, and the way on is a model trained from the base on a dataset built after the \
+     withdrawal";
 
 /// What an erasure would take, or took.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
@@ -213,4 +226,101 @@ fn record_of(ctx: &Context, plan: &ErasurePlan) -> Result<ErasureRecord, Orchest
         });
     }
     Ok(record)
+}
+
+/// What `release delete-artifact` reports.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct ArtifactDeletion {
+    /// The release.
+    pub release: ReleaseId,
+    /// What kind of file its artifact is.
+    pub kind: ArtifactKind,
+    /// The artifact, as the artifact store keeps it.
+    pub artifact: Digest,
+    /// The aliases pointing at the release: nothing following them can load
+    /// it once its artifact is deleted.
+    pub aliases: Vec<String>,
+    /// The candidates whose adapter is the same artifact, deleted with it.
+    pub candidates: Vec<String>,
+    /// Whether it was deleted by this call (`false` for a plan, or when it
+    /// was deleted before).
+    pub deleted: bool,
+    /// Whether it had been deleted already.
+    pub already_deleted: bool,
+    /// What the deletion does not do.
+    pub not_unlearned: &'static str,
+}
+
+/// Deletes, with `apply`, the artifact of the release `wanted` names (an
+/// alias, its id or a unique prefix of its digits), which must hold
+/// withdrawn data; without it, only says what would be deleted. The file
+/// is written off as erased, so every later use of it is refused with its
+/// digest; the manifest, the candidate record and the lineage stay.
+/// Deleting it again changes nothing.
+///
+/// # Errors
+/// [`OrchestratorError::Refused`] when the release holds no withdrawn data,
+/// or a release that holds none keeps the same artifact; a store that
+/// cannot be read or written.
+pub fn delete_artifact(
+    ctx: &Context,
+    wanted: &str,
+    apply: bool,
+) -> Result<ArtifactDeletion, OrchestratorError> {
+    let id = crate::release::standalone::named_release_id(ctx, wanted)?;
+    let store = ctx.releases();
+    let manifest = store.manifest(&id)?;
+    let mut held = Held::new(ctx)?;
+    if !held.release(&id)? {
+        return Err(OrchestratorError::Refused(format!(
+            "release {id} holds no withdrawn data (splinter release list flags those that do); \
+             only such a release's artifact is deleted on request"
+        )));
+    }
+    let artifact = manifest.artifact.stored().clone();
+    for other in store.list()? {
+        if other != id
+            && store.manifest(&other)?.artifact.stored() == &artifact
+            && !held.release(&other)?
+        {
+            return Err(OrchestratorError::Refused(format!(
+                "release {other} holds no withdrawn data and keeps the same artifact {artifact} \
+                 as release {id}; it is not deleted"
+            )));
+        }
+    }
+    let aliases = store
+        .aliases()?
+        .into_iter()
+        .filter(|(_, target)| *target == id)
+        .map(|(name, _)| name)
+        .collect();
+    let candidates = crate::train::candidate_lineages(ctx)?
+        .into_iter()
+        .filter(|c| c.adapter_artifact == artifact)
+        .map(|c| c.candidate)
+        .collect();
+    let already_deleted = ctx.artifacts().written_off(&artifact)?;
+    let deleted = apply && !already_deleted;
+    if deleted {
+        ctx.workspace().erase(&Erasure {
+            artifacts: vec![(
+                artifact.clone(),
+                format!(
+                    "the artifact of release {id}, trained on withdrawn data, deleted on request"
+                ),
+            )],
+            ..Erasure::default()
+        })?;
+    }
+    Ok(ArtifactDeletion {
+        release: id,
+        kind: manifest.artifact.kind(),
+        artifact,
+        aliases,
+        candidates,
+        deleted,
+        already_deleted,
+        not_unlearned: NOT_UNLEARNED,
+    })
 }

@@ -40,6 +40,9 @@ pub struct ReleaseLine {
     /// was: it still holds what it learned from it, and training does not
     /// continue it.
     pub holds_withdrawn: bool,
+    /// Its artifact was deleted on request (`release delete-artifact`): it
+    /// stays listed as lineage, and nothing can load it.
+    pub artifact_deleted: bool,
 }
 
 /// What `release list` reports.
@@ -49,31 +52,39 @@ pub struct ReleaseList {
     pub releases: Vec<ReleaseLine>,
 }
 
-/// Every release under the state root, verified, oldest first.
+/// Every release under the state root, each manifest checked against its
+/// id, oldest first. A release whose artifact was deleted is listed as
+/// such.
 pub fn list(ctx: &Context) -> Result<ReleaseList, OrchestratorError> {
     let store = ctx.releases();
     let aliases = store.aliases()?;
     let mut held = crate::withdrawals::Held::new(ctx)?;
+    let artifacts = ctx.artifacts();
     let mut releases = Vec::new();
     for id in store.list()? {
-        let release = store.get(&id)?;
+        let manifest = store.manifest(&id)?;
+        let artifact_deleted = artifacts.written_off(manifest.artifact.stored())?;
+        if !artifact_deleted {
+            // Its file is there at the size kept.
+            store.get(&id)?;
+        }
         releases.push(ReleaseLine {
+            artifact_deleted,
             holds_withdrawn: held.release(&id)?,
             aliases: aliases
                 .iter()
                 .filter(|(_, target)| **target == id)
                 .map(|(name, _)| name.clone())
                 .collect(),
-            run: release
-                .manifest
+            run: manifest
                 .gate
                 .factory()
                 .map(|f| format!("{}#{}", f.run, f.stage)),
-            created_at: release.manifest.created_at,
-            candidate: release.manifest.candidate,
-            parent: release.manifest.parent,
-            kind: release.manifest.artifact.kind(),
-            artifact_digest: release.manifest.artifact.content_digest().clone(),
+            kind: manifest.artifact.kind(),
+            artifact_digest: manifest.artifact.content_digest().clone(),
+            created_at: manifest.created_at,
+            candidate: manifest.candidate,
+            parent: manifest.parent,
             id,
         });
     }

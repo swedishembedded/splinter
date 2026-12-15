@@ -165,6 +165,16 @@ Built:
   withdrawals before it erases, and lineage reads it: `withdraw affected`
   lists the same sources, experiences, datasets, candidates and releases
   after the erasure as before, by grant and by source.
+- **Deleting a flagged release's artifact (section 12.6).** `splinter
+  release delete-artifact RELEASE [--apply]`
+  (`splinter_pipelines::erasure::delete_artifact`) says which artifact of a
+  release that holds withdrawn data it would delete, the candidates with the
+  same file and the aliases pointing at it; with `--apply` it deletes the
+  file and writes it off as erased. Refused for a release that holds none,
+  or when a release that holds none keeps the same artifact. `release list`
+  and lineage read manifests and candidate records only (a written-off
+  artifact is listed as deleted, not an error); the report states that
+  nothing is unlearned (`splinter-pipelines/it` `erasure`).
 - **Factory runs know the withdrawals.** `Services::withdrawals` carries the
   state root's withdrawal record into a run's controller (`splinter_sdk::
   factory::withdrawals_of`, given by `carry_out` and `play`). A
@@ -222,12 +232,11 @@ Decisions taken here:
   corrections that named no kept step in no product field.
 - `dataset.sessions` reads session files and has no state root, so it does not
   check the root's rule.
-- Erasure: deleting a flagged release's artifact on request (the ADR's
-  third case) has no command yet; the release store reads every release's
-  artifact when it lists, so a written-off adapter needs `release list` to
-  read manifests only first. Erasure does not reach replay or rehearsal
-  sample files of a training run, or a factory run's own products (its
-  dataset under the run directory).
+- Erasure does not reach replay or rehearsal sample files of a training
+  run, or a factory run's own products (its dataset under the run
+  directory). `release delete-artifact` deletes the artifact in the release
+  store; other commands that read a release's file (`release export`,
+  `merge`, `rollback` to it) refuse it as written off.
 - A recipe naming `champion:RUN` reads the run, not the release store, so a
   champion is held to the withdrawals its controller knows, not to the
   store's `Held` walk.

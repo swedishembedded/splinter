@@ -63,6 +63,13 @@ records what it took out as lineage metadata without content (the ids of the era
 terms, session digests and part content digests they were matched by), so `withdraw affected` answers after an erasure
 exactly as before it, and `release list` still flags a release trained on them.
 
+`splinter release delete-artifact RELEASE` says which artifact (an adapter or a checkpoint) of a flagged release it
+would delete, which candidates have the same file and which aliases point at the release; with `--apply` it deletes the
+file and writes it off as erased, so every later use of it is refused with its digest. It is refused for a release that
+holds no withdrawn data. The release's manifest stays: `release list` shows it as flagged with its artifact deleted, and
+it keeps its place in the lineage. A server following an alias that points at it can no longer load it; move the alias
+first (`splinter rollback ALIAS`).
+
 **Splinter does not unlearn.** A model that was trained on withdrawn data still holds what it learned from it; no
 operation on its weights takes that back, and Splinter never claims one does. Withdrawn data leaves the models only when
 they are replaced by a model trained from the base on datasets that no longer hold it, which is what the refusals above

@@ -587,6 +587,9 @@ impl Session {
                     &out,
                 );
             }
+            Command::Release(ReleaseCommand::DeleteArtifact { release, apply }) => {
+                crate::release_session::delete_artifact(ctx, format, &release, apply)?;
+            }
             Command::Release(ReleaseCommand::Admit {
                 run,
                 alias,

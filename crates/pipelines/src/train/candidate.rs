@@ -334,6 +334,52 @@ fn stored_candidates(ctx: &Context) -> Result<Vec<StoredCandidate>, Orchestrator
     Ok(all)
 }
 
+/// What a candidate was trained from, as its record states it, without its
+/// adapter file: what lineage reads, which holds for a candidate whose
+/// adapter was deleted.
+#[derive(Clone, Debug)]
+pub struct CandidateLineage {
+    /// Its id.
+    pub candidate: String,
+    /// The reference it was trained from.
+    pub from: String,
+    /// The release it was trained from.
+    pub parent: Option<ReleaseId>,
+    /// The new datasets trained on.
+    pub datasets: Vec<DatasetId>,
+    /// The replayed sample, when one was mixed in.
+    pub replay: Option<ReplaySample>,
+    /// The rehearsal sample, when one was mixed in.
+    pub rehearsal: Option<RehearsalSample>,
+    /// The artifact its adapter is kept as.
+    pub adapter_artifact: Digest,
+    /// The SHA-256 of its adapter.
+    pub adapter_digest: String,
+    /// The records trained on.
+    pub records: usize,
+}
+
+/// Every trained candidate's lineage, in id order.
+///
+/// # Errors
+/// The store cannot be read.
+pub fn candidate_lineages(ctx: &Context) -> Result<Vec<CandidateLineage>, OrchestratorError> {
+    Ok(stored_candidates(ctx)?
+        .into_iter()
+        .map(|c| CandidateLineage {
+            candidate: c.candidate,
+            from: c.from,
+            parent: c.parent,
+            datasets: c.datasets,
+            replay: c.replay,
+            rehearsal: c.rehearsal,
+            adapter_artifact: c.adapter_artifact,
+            adapter_digest: c.adapter_digest,
+            records: c.records,
+        })
+        .collect())
+}
+
 /// Every trained candidate's id, oldest first.
 pub fn candidate_ids(ctx: &Context) -> Result<Vec<String>, OrchestratorError> {
     Ok(stored_candidates(ctx)?

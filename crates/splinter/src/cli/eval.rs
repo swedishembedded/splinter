@@ -78,6 +78,21 @@ pub enum ReleaseCommand {
         #[arg(long)]
         unrestricted: bool,
     },
+    /// Delete the artifact (adapter or checkpoint) of a release trained on
+    /// withdrawn data, as `release list` flags it. The file is written off
+    /// as erased, so every later use of it is refused with its digest; the
+    /// release's manifest and lineage stay, and `withdraw affected` still
+    /// finds it. Nothing is unlearned: copies exported, published or loaded
+    /// by a server keep the model. Without --apply it only says what would
+    /// be deleted. Refused for a release that holds no withdrawn data.
+    DeleteArtifact {
+        /// The release: an alias, its id, or a unique prefix of its digits.
+        #[arg(value_name = "RELEASE")]
+        release: String,
+        /// Delete, rather than say what would be deleted.
+        #[arg(long)]
+        apply: bool,
+    },
     /// Fold an adapter release into its base through brain's merge job; the
     /// merged checkpoint's weights are checked against the digest brain
     /// reports, and `merged.json` relates it to the release and candidate. A
