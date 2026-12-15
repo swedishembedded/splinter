@@ -447,3 +447,30 @@ converts another agent's logs into sven's session store writes it as
 `extra.import.working_directory`. A session that records none is in the
 project `unknown`. The same sessions taken in again change nothing, and a file
 that is not a session is listed in `refused` with the reason (exit 1).
+
+### What a host recorded about an execution
+
+A host that runs an agent for a customer keeps one directory per execution.
+When a session file is named `trajectory.json`, `experiences ingest-sessions`
+reads what lies beside it:
+
+| File | What it holds | Read as |
+|---|---|---|
+| `trajectory.json` | the ATIF session | the experiences, as above |
+| `summary.json` | the run's finish summary: `plan_digest`, `bundle_digest`, `steps`, and `gates`, each `{gate, task, passed, kind, exit_code, evaluations}` | a verdict by `host/verification`: pass when every gate passed, fail when one did not, no judgement without gates |
+| `feedback.json` | the customer's review: `decision` (`accepted` or `rejected`), `by` (`person` or `review_period`), `reason`, and `corrections`, each `{step, correction}` | a verdict by `host/acceptance` (a person's acceptance passes, a rejection fails, the review period's decision judges nothing), and a bad label by `host/correction` on each corrected step, with the correction as its evidence |
+| `trace.jsonl`, `audit.jsonl` | the run's trace and audit log | their SHA-256, cited by the verification verdict |
+
+```json
+{"decision": "rejected", "by": "person", "reason": "gross, not net",
+ "corrections": [{"step": 2, "correction": "Sum the net amounts: 380."}]}
+```
+
+Verification and acceptance stay two verdicts by two producers: the gates say
+the work ran and checked, the customer whether it was what they wanted. Both
+annotate the execution's last experience (the stretch that ended it); a
+correction's `step` is the session's own ATIF `step_id` and labels the step in
+the stretch that holds it (`unplaced_corrections` counts those naming a step
+no stretch kept). The summary and review are never read as sessions, fields
+the reader does not know are ignored, and one that cannot be read refuses its
+session with the file named.

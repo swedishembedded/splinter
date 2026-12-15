@@ -41,6 +41,7 @@ mod generation_trace;
 mod graded_items;
 mod guided_tasks;
 mod harbor_interop;
+mod host_review;
 mod hub_bundle;
 mod hub_model;
 mod improve;

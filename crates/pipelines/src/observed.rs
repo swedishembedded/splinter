@@ -28,6 +28,13 @@
 //!   ([`splinter_data::observed::side`]); the experiences of each side are one
 //!   experience set.
 //!
+//! A trajectory named `trajectory.json` is an execution a host recorded, and
+//! what it kept beside it is read too ([`crate::host_review`]): the
+//! verification verdict of its gates and the customer's acceptance verdict
+//! annotate the execution's last experience (the stretch that ended it), and
+//! each correction labels the step it names in the experience that holds
+//! it. A summary or review that cannot be read refuses the session.
+//!
 //! The experience is stamped with the session's own start, not the time of
 //! the intake, so taking the same sessions in again stores nothing new and
 //! returns the same sets.
@@ -37,13 +44,17 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
+use atif::Trajectory;
 use splinter_core::annotation::{Annotation, AnnotationBody, Producer};
 use splinter_core::terms::UsagePolicy;
 use splinter_data::observed::{experiences, project, side, started, Side, SidePolicy};
+use splinter_data::observed::{locate_step, ObservedExperience};
 use splinter_knowledge::capture::{read_session, session_terms, Secrets};
 use splinter_orchestrator::context::Context;
 use splinter_orchestrator::error::OrchestratorError;
 use splinter_store::experiences::{ExperienceSet, SetId};
+
+use crate::host_review::{is_review_file, read_host_review, HostReview};
 
 /// How sessions are taken in.
 #[derive(Clone, Debug)]
@@ -99,6 +110,11 @@ pub struct IngestedObserved {
     pub sides: BTreeMap<String, SideSet>,
     /// Step labels written, by `label:reason`.
     pub labels: BTreeMap<String, usize>,
+    /// Sessions a host recorded a summary or a review for.
+    pub reviewed: usize,
+    /// Corrections naming a step no experience of their session holds (a
+    /// step left out with its stretch), not written.
+    pub unplaced_corrections: usize,
     /// Files not taken in.
     pub refused: Vec<ObservedRefused>,
 }
@@ -122,6 +138,8 @@ pub fn ingest_observed_sessions(
         without_instruction: 0,
         sides: BTreeMap::new(),
         labels: BTreeMap::new(),
+        reviewed: 0,
+        unplaced_corrections: 0,
         refused: Vec::new(),
     };
     let admission = crate::tenancy::admission(ctx)?;
@@ -158,6 +176,13 @@ pub fn ingest_observed_sessions(
             report.refused.push(ObservedRefused { file, reason: why });
             continue;
         }
+        let review = match read_host_review(&file) {
+            Ok(review) => review,
+            Err(reason) => {
+                report.refused.push(ObservedRefused { file, reason });
+                continue;
+            }
+        };
         let session = read.trajectory;
         report.sessions += 1;
         let side_name = side_name(side(
@@ -168,7 +193,7 @@ pub fn ingest_observed_sessions(
         let (found, without_instruction) = experiences(&session)?;
         report.without_instruction += without_instruction;
         let store = ctx.experiences();
-        for observed in found {
+        for observed in &found {
             ctx.tasks().put(&observed.task)?;
             let id = store.put(&observed.experience)?;
             store.annotate(&Annotation {
@@ -206,6 +231,10 @@ pub fn ingest_observed_sessions(
                 list.push(id);
             }
         }
+        if let Some(review) = review {
+            report.reviewed += 1;
+            report.unplaced_corrections += annotate_review(ctx, &session, &found, review)?;
+        }
     }
     let store = ctx.experiences();
     for (name, list) in members {
@@ -217,6 +246,46 @@ pub fn ingest_observed_sessions(
         report.sides.insert(name, SideSet { set, experiences });
     }
     Ok(report)
+}
+
+/// Writes what a host recorded about one execution: its verdicts on the
+/// last of `found` (the stretch that ended it), each correction on the
+/// experience holding its step (the session's step id read as the
+/// stretch's). Returns how many corrections name a step none holds.
+fn annotate_review(
+    ctx: &Context,
+    session: &Trajectory,
+    found: &[ObservedExperience],
+    review: HostReview,
+) -> Result<usize, OrchestratorError> {
+    let store = ctx.experiences();
+    let note = |observed: &ObservedExperience, producer: Producer, body: AnnotationBody| {
+        Ok::<_, OrchestratorError>(store.annotate(&Annotation {
+            experience: observed.experience.id()?,
+            producer,
+            body,
+        })?)
+    };
+    if let Some(last) = found.last() {
+        for (producer, body) in review.verdicts {
+            note(last, producer, body)?;
+        }
+    }
+    let mut unplaced = 0;
+    for (producer, mut body) in review.corrections {
+        let AnnotationBody::StepLabel { step, .. } = &mut body else {
+            continue;
+        };
+        let holder = locate_step(session, *step).and_then(|(stretch, local)| {
+            *step = local;
+            found.iter().find(|observed| observed.segment == stretch)
+        });
+        match holder {
+            Some(observed) => note(observed, producer, body)?,
+            None => unplaced += 1,
+        }
+    }
+    Ok(unplaced)
 }
 
 /// The files under `paths`: a file as given, a directory's `*.json` files
@@ -250,7 +319,7 @@ fn collect(dir: &Path, files: &mut Vec<PathBuf>, refused: &mut Vec<ObservedRefus
         let path = entry.path();
         if path.is_dir() {
             collect(&path, files, refused);
-        } else if path.extension().is_some_and(|e| e == "json") {
+        } else if path.extension().is_some_and(|e| e == "json") && !is_review_file(&path) {
             files.push(path);
         }
     }

@@ -64,6 +64,32 @@ pub fn segments(session: &Trajectory) -> Vec<Trajectory> {
         .collect()
 }
 
+/// Where the session's step `step_id` is in [`segments`]: the stretch's
+/// index and the step's `step_id` there (stretches number their steps from
+/// one). `None` for a compaction marker or a step the session does not hold.
+#[must_use]
+pub fn locate_step(session: &Trajectory, step_id: u64) -> Option<(usize, u64)> {
+    let mut stretch = 0;
+    let mut position = 0;
+    for step in &session.steps {
+        if is_compaction(step) {
+            if position > 0 {
+                stretch += 1;
+                position = 0;
+            }
+            if step.step_id == step_id {
+                return None;
+            }
+            continue;
+        }
+        position += 1;
+        if step.step_id == step_id {
+            return Some((stretch, position));
+        }
+    }
+    None
+}
+
 fn segment(session: &Trajectory, index: usize, mut steps: Vec<TraceStep>) -> Trajectory {
     for (position, step) in steps.iter_mut().enumerate() {
         step.step_id = position as u64 + 1;

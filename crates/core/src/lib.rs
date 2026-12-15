@@ -67,6 +67,8 @@
 //!   and grant reference.
 //! * [`session_grant`] - the usage record a session's producer files in
 //!   `extra`, read as terms.
+//! * [`host_review`] - what a host recorded about how an execution turned
+//!   out (its gates, the customer's review), read as annotations.
 //! * [`terms`] - the terms data came under, combined most-restrictively
 //!   over sources and carried to datasets and releases.
 //! * [`tool_calls`] - the calls of a trajectory, each with the output it
@@ -103,6 +105,7 @@ pub mod extra;
 pub mod factory;
 pub mod family;
 pub mod harness;
+pub mod host_review;
 pub mod job;
 pub mod kinds;
 pub mod longitudinal;

@@ -73,6 +73,17 @@ Built:
   from the stored parts (`splinter-knowledge/it` `customer_scrub`) and from a
   dataset built through intake (`observed_intake`). Redaction stays opt-in for
   sessions with no record.
+- **Outcome and feedback intake (SPL-005, SPL-006).** An execution directory
+  (`trajectory.json` with `summary.json`, `feedback.json`, `trace.jsonl`,
+  `audit.jsonl` beside it; `splinter_core::host_review`) taken in by
+  `experiences ingest-sessions` adds a `host/verification` verdict from the
+  gates (citing the trace and audit log by digest), a separate
+  `host/acceptance` verdict from the customer's decision (the review period's
+  auto-acceptance abstains), and a `host/correction` bad label with the
+  correction on each corrected step, mapped from the session's step id to its
+  stretch (`splinter-pipelines/it` `host_review`). This is the structured
+  correction source for customer data; the DX-3 judge for a person's
+  unstructured later turns stays open in `developer-experience.md`.
 - **Held withdrawn data (deletion lineage).** `splinter_pipelines::withdrawals::Held`
   walks up from a dataset (its experiences' intake statements and evidence,
   its source contents) or a release (its datasets, rehearsal, parent and
@@ -105,9 +116,11 @@ Decisions taken here:
 - `affected` covers the state root's stores. A factory run's own datasets
   and releases are found through `DatasetProduct.sources` (the session files)
   only; the factory's run index does not feed the lineage graph.
+- `dataset.sessions` reads no `summary.json`/`feedback.json`: outcome
+  annotations exist on the experience-database path only, and the factory
+  stage records the scrub in no product field.
 - `dataset.sessions` reads session files and has no state root, so it does not
   check the root's rule.
-- Not started: outcome and feedback intake.
 - Physical erasure of a withdrawn record's stored bytes is not built.
   Experiences, sources and datasets are content-addressed and immutable, and
   `splinter_store::maintenance` collects only what nothing reaches; a dataset
