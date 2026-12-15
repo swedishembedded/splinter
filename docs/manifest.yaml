@@ -47,6 +47,7 @@ navigation:
       - docs/concepts/provenance.md
       - docs/concepts/release-policy.md
       - docs/concepts/limitations.md
+      - docs/concepts/customer-data.md
   - title: Reference
     pages:
       - docs/reference/cli.md

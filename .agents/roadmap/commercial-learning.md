@@ -106,6 +106,8 @@ Built:
   `exam.<suite>` operator (`splinter-eval/it` `promotion_gate`). A release
   verdict carries no paired gain, so it decides a target or transfer purpose;
   a retention purpose it measures stays inconclusive.
+- **Manual page.** `docs/concepts/customer-data.md`: availability, limits,
+  deletion behaviour and the statement that nothing is unlearned.
 
 Decisions taken here:
 

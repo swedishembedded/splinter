@@ -1,0 +1,57 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+<!-- Copyright (c) 2026 Martin Schröder <info@swedishembedded.com> -->
+
+# Learning from customer executions
+
+Splinter can improve a model from the executions a host ran for its customers: the agent's session, the run's
+verification and the customer's review. This page says what is available, what it is limited to, and what happens when
+a customer takes their data back. The commands are in [agent sessions](../guides/agent-sessions.md).
+
+## What is available
+
+- **Consent travels with the record.** A host writes a usage record into each execution's trajectory when the execution
+  happens (`extra.sven.usage_record`: `training` and the `terms` reference that granted it, optionally `owner_ref`,
+  `scope` and `expires_at`). A session with no record is never trained on; a record that refuses training, cannot be
+  read, or allows training without naming its terms is not trained on either. Nothing about consent is assumed or
+  reconstructed later.
+- **Training fails closed.** Every dataset takes the most restrictive terms of what it holds, and `model.train` and the
+  dataset stores refuse data whose terms do not allow training, including consent past its `expires_at`. Documents,
+  repositories and commands an operator adds keep their own rule: with no stated policy they can be trained on, and a
+  release made from them stays restricted.
+- **Customer records are redacted.** Secrets are removed from a session that carries a usage record whether or not
+  redaction was asked for, and personal data in what was said and done is replaced by typed placeholders. The record keeps
+  the detectors' version and the counts of what was replaced.
+- **Tenants are kept apart by state root.** `splinter tenancy tenant OWNER-REF` makes a state root take in one owner's
+  data only; `splinter tenancy shared` makes it take in only what may improve the shared model.
+- **Outcomes become evidence.** The gates a run passed and the customer's acceptance or rejection are two separate verdicts
+  on the execution, and each correction the customer made labels the step it corrects.
+- **Lineage answers "what holds it".** `splinter withdraw affected grant GRANT-REF` lists every dataset, candidate and
+  release made from a grant's data, whether or not it has been withdrawn.
+
+## Limits
+
+- Splinter does not keep the originals. It stores a redacted copy pinned to the original by the SHA-256 of its bytes; the
+  host keeps the execution as it happened.
+- The personal-data detectors find structure (check digits, known prefixes, address shapes), not every way a person can
+  be described. Treat them as a filter, not as proof that nothing personal remains.
+- A model trained on customer data is evaluated and released like any other: only on held-out evidence, and a release
+  can be held to examiner-signed verdicts. A result is not claimed until it is measured.
+- Outcome records are read by `experiences ingest-sessions`; the factory's `dataset.sessions` stage reads the session
+  and its usage record but not the summary or the review.
+
+## Taking data back
+
+`splinter withdraw grant GRANT-REF` (or `session FILE`, or `source ID`) records a withdrawal. From then on:
+
+- every dataset built leaves out what the withdrawal names and counts it as `withdrawn`;
+- training refuses a dataset built before the withdrawal that still holds such records, and refuses to continue a release
+  trained on one; `release list` marks such a release, and the way on is a dataset built again and training from the
+  base model;
+- what was built before stays as it was: a withdrawal is a record beside the data, never an edit of a stored experience,
+  dataset or release.
+
+**Splinter does not unlearn.** A model that was trained on withdrawn data still holds what it learned from it; no
+operation on its weights takes that back, and Splinter never claims one does. Withdrawn data leaves the models only when
+they are replaced by a model trained from the base on datasets that no longer hold it, which is what the refusals above
+lead to. Physically erasing the stored bytes of a withdrawn record is not done by any command: stored records are
+content-addressed and immutable, and a dataset or snapshot that names them keeps them reachable.
