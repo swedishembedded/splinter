@@ -10,24 +10,22 @@
 //! The requests performed by a [`Splinter`] handle over the project in its
 //! working directory, each through the SDK call its CLI verb makes.
 
+mod recipes;
+mod runs;
+
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
-use splinter_sdk::factory::bindings::Bindings;
-use splinter_sdk::factory::{
-    binding_form, builtins, derive, resolve_recipe, resolve_run, run, stdlib,
-};
-use splinter_sdk::factory::{plan::ExpandedStage, SetupError};
-use splinter_sdk::project::{self, ControllerCommand, Detached, Project};
+use splinter_sdk::factory::run;
+use splinter_sdk::project::{ControllerCommand, Project};
 use splinter_sdk::query::{self, views};
-use splinter_sdk::review::{self, Review, PROJECT_REVIEWS};
 use splinter_sdk::router::{GenerativeClassifier, IntentClassifier};
 use splinter_sdk::{attempts, Config, Error, Splinter};
 
-use super::{CampaignRead, Launch, Outcome, ProjectControl, RecipeEntry, Request};
+use super::{Outcome, ProjectControl, Request};
 use crate::document::DocumentKind;
-use crate::model::{RunId, TrialKey};
-use crate::sanitize::{clean, clean_line};
+use crate::model::RunId;
+use crate::sanitize::clean_line;
 
 /// Where the project keeps its recipes.
 const RECIPES: &str = "recipes";
@@ -122,300 +120,6 @@ impl SdkControl {
             dir.strip_prefix(&root)
                 .map_or_else(|_| dir.display().to_string(), |r| r.display().to_string()),
         )
-    }
-
-    fn recipes(&self) -> Result<Vec<RecipeEntry>, String> {
-        let dir = self.root().join(RECIPES);
-        let mut found = Vec::new();
-        if dir.is_dir() {
-            let entries = std::fs::read_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-            for entry in entries.flatten() {
-                let path = entry.path();
-                let yaml = path.extension().is_some_and(|e| e == "yaml" || e == "yml");
-                if !yaml || !path.is_file() {
-                    continue;
-                }
-                let name = std::fs::read_to_string(&path)
-                    .ok()
-                    .and_then(|text| splinter_sdk::factory::graph::parse(&text).ok())
-                    .map(|r| clean_line(&r.name));
-                let file = entry.file_name().to_string_lossy().into_owned();
-                found.push(RecipeEntry {
-                    path: format!("{RECIPES}/{}", clean_line(&file)),
-                    name,
-                });
-            }
-        }
-        found.sort_by(|a, b| a.path.cmp(&b.path));
-        found.extend(stdlib::WORKFLOWS.iter().map(|(name, _)| RecipeEntry {
-            path: format!("{}{name}", stdlib::PREFIX),
-            name: None,
-        }));
-        Ok(found)
-    }
-
-    /// The text of `recipe`: a standard workflow, or a file of the project.
-    fn recipe_text(&self, recipe: &str) -> Result<String, String> {
-        if let Some(name) = recipe.strip_prefix(stdlib::PREFIX) {
-            return stdlib::workflow(name)
-                .map(str::to_owned)
-                .ok_or_else(|| format!("no standard workflow {}", clean_line(name)));
-        }
-        let path = self.inside(recipe)?;
-        std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))
-    }
-
-    /// The project's default bindings document, or an empty one.
-    fn default_bindings(&self) -> String {
-        Project::load(self.root())
-            .ok()
-            .and_then(|p| p.bindings)
-            .and_then(|file| std::fs::read_to_string(file).ok())
-            .unwrap_or_else(|| Bindings::default().to_document())
-    }
-
-    fn describe(&self, recipe: &str) -> Outcome {
-        let fields = self.recipe_text(recipe).and_then(|text| {
-            binding_form::form(&text, &builtins::registry()).map_err(|e| clean_line(&e.to_string()))
-        });
-        Outcome::Described {
-            recipe: recipe.to_owned(),
-            fields: fields.map(|fields| fields.into_iter().map(cleaned_field).collect()),
-            bindings: clean(&self.default_bindings()),
-        }
-    }
-
-    fn check(&self, recipe: &str, bindings: &str, generation: u64) -> Outcome {
-        let (problems, plan) = match self.resolution(recipe, bindings) {
-            Ok(resolution) => (
-                Vec::new(),
-                resolution
-                    .resolved
-                    .plan
-                    .expanded()
-                    .into_iter()
-                    .map(cleaned_stage)
-                    .collect(),
-            ),
-            Err(problems) => (problems.iter().map(|p| clean_line(p)).collect(), Vec::new()),
-        };
-        Outcome::Checked {
-            generation,
-            problems,
-            plan,
-        }
-    }
-
-    /// `recipe` bound by the document `bindings` and resolved as `validate`
-    /// resolves it, or every problem.
-    fn resolution(
-        &self,
-        recipe: &str,
-        bindings: &str,
-    ) -> Result<splinter_sdk::factory::Resolution, Vec<String>> {
-        let problems = |e: SetupError| match e {
-            SetupError::Recipe(e) => e.0,
-            other => vec![other.to_string()],
-        };
-        let bindings = Bindings::from_file(bindings).map_err(|e| e.0)?;
-        if !recipe.starts_with(stdlib::PREFIX) {
-            self.inside(recipe).map_err(|e| vec![e])?;
-        }
-        resolve_recipe(self.config(), Path::new(recipe), &bindings).map_err(problems)
-    }
-
-    /// Writes the bindings of `launch` where it asks, then resolves its
-    /// recipe: what a run started from it carries out, and the seeds drawn.
-    fn prepared(
-        &self,
-        launch: &Launch,
-    ) -> Result<(splinter_sdk::factory::Resolution, PathBuf), String> {
-        let out = self.inside(&launch.out)?;
-        let resolution = self
-            .resolution(&launch.recipe, &launch.bindings)
-            .map_err(|problems| problems.join("; "))?;
-        if let Some(save) = &launch.save {
-            let file = self.inside(save)?;
-            if let Some(parent) = file.parent() {
-                std::fs::create_dir_all(parent)
-                    .map_err(|e| format!("{}: {e}", parent.display()))?;
-            }
-            std::fs::write(&file, &launch.bindings)
-                .map_err(|e| format!("{}: {e}", file.display()))?;
-        }
-        Ok((resolution, out))
-    }
-
-    fn launched(
-        &self,
-        detached: &Detached,
-        drawn: &[(String, u64)],
-        saved: Option<&str>,
-    ) -> Outcome {
-        let run = self.named(&detached.run);
-        let mut notice = if detached.launched {
-            format!(
-                "run {} launched as job {}",
-                run.0,
-                clean_line(detached.job.spec.as_str())
-            )
-        } else {
-            format!(
-                "run {}: its controller job is {} already",
-                run.0,
-                clean_line(detached.job.state.as_str())
-            )
-        };
-        for (name, seed) in drawn {
-            notice.push_str(&format!("; drew {} = {seed}", clean_line(name)));
-        }
-        if let Some(saved) = saved {
-            notice.push_str(&format!("; bindings written to {}", clean_line(saved)));
-        }
-        Outcome::Started { run, notice }
-    }
-
-    fn start(&self, launch: &Launch) -> Result<Outcome, String> {
-        let controller = self.controller()?;
-        let (resolution, out) = self.prepared(launch)?;
-        let jobs = self.splinter.jobs();
-        let detached = project::detach(
-            self.config(),
-            &jobs,
-            controller,
-            &resolution.resolved,
-            &out,
-            None,
-        )
-        .map_err(|e| e.to_string())?;
-        Ok(self.launched(&detached, &resolution.drawn_seeds, launch.save.as_deref()))
-    }
-
-    fn fork(&self, from: &RunId, launch: &Launch) -> Result<Outcome, String> {
-        let controller = self.controller()?;
-        let (resolution, out) = self.prepared(launch)?;
-        let source = self.dir(from);
-        let jobs = self.splinter.jobs();
-        let forked = project::fork(
-            self.config(),
-            &jobs,
-            controller,
-            &resolution.resolved,
-            &[source.as_path()],
-            &out,
-        )
-        .map_err(|e| e.to_string())?;
-        Ok(self.launched(
-            &forked.detached,
-            &resolution.drawn_seeds,
-            launch.save.as_deref(),
-        ))
-    }
-
-    fn replicate(&self, from: &RunId, out: &str) -> Result<Outcome, String> {
-        let controller = self.controller()?;
-        let out = self.inside(out)?;
-        let jobs = self.splinter.jobs();
-        let forked = project::replicate(self.config(), &jobs, controller, &self.dir(from), &out)
-            .map_err(|e| e.to_string())?;
-        Ok(self.launched(&forked.detached, &forked.drawn, None))
-    }
-
-    fn resume(&self, run: &RunId) -> Result<Outcome, String> {
-        let controller = self.controller()?;
-        let dir = self.dir(run);
-        let resolved = resolve_run(self.config(), &dir).map_err(|e| e.to_string())?;
-        let jobs = self.splinter.jobs();
-        let detached = project::detach(self.config(), &jobs, controller, &resolved, &dir, None)
-            .map_err(|e| e.to_string())?;
-        Ok(match self.launched(&detached, &[], None) {
-            Outcome::Started { notice, .. } => Outcome::Done(notice),
-            other => other,
-        })
-    }
-
-    fn review(
-        &self,
-        run: &RunId,
-        target: &str,
-        decision: review::Decision,
-        note: &str,
-    ) -> Result<Outcome, String> {
-        let file = self.root().join(PROJECT_REVIEWS);
-        let decided = Review {
-            run: self
-                .dir(run)
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned()),
-            target: target.to_owned(),
-            decision,
-            note: note.to_owned(),
-            reviewer: self.config().jobs.owner.clone(),
-        };
-        review::append(&file, &decided)?;
-        Ok(Outcome::Done(format!(
-            "{} {} in {PROJECT_REVIEWS}",
-            decision.as_str(),
-            clean_line(target)
-        )))
-    }
-
-    /// Rejects `trial` naming its trace, so every later dataset that reads
-    /// the project's review file leaves it out.
-    fn exclude(&self, trial: &TrialKey, reason: &str) -> Result<Outcome, String> {
-        let dir = self.dir(&trial.run);
-        let slot = super::derived::slot_of(&dir, trial)?;
-        let excluded = derive::review_trial(
-            self.root(),
-            &dir,
-            &trial.stage,
-            &slot,
-            review::Decision::Rejected,
-            reason,
-            &self.config().jobs.owner,
-        )
-        .map_err(|e| e.to_string())?;
-        Ok(Outcome::Done(format!(
-            "rejected {}; later datasets leave it out ({PROJECT_REVIEWS})",
-            clean_line(&excluded.target)
-        )))
-    }
-
-    /// What a loop, a study or a probe left behind, as a report.
-    fn campaign(&self, read: &CampaignRead) -> Result<Outcome, String> {
-        let text = |e: query::QueryError| e.to_string();
-        let report = match read {
-            CampaignRead::Loop { dir } => splinter_sdk::report::loop_generations(
-                self.seed,
-                &query::campaign::loop_generations(&self.inside(dir)?, self.seed).map_err(text)?,
-            ),
-            CampaignRead::Study { study, out } => {
-                let file = self.inside(study)?;
-                let written = std::fs::read_to_string(&file)
-                    .map_err(|e| format!("{}: {e}", file.display()))?;
-                let parsed = splinter_sdk::factory::study::Study::parse(&written)
-                    .map_err(|e| e.to_string())?;
-                splinter_sdk::report::study_arms(
-                    &parsed.name,
-                    self.seed,
-                    &query::campaign::study_arms(&self.inside(out)?, &parsed, self.seed)
-                        .map_err(text)?,
-                )
-            }
-            CampaignRead::Probe { run } => splinter_sdk::report::probe(
-                &query::campaign::probe_result(&self.inside(run)?, self.seed).map_err(text)?,
-            ),
-        };
-        let lines = report_lines(&report);
-        Ok(Outcome::Report {
-            title: format!(
-                "{} (intervals drawn with seed {})",
-                clean_line(&read.what()),
-                self.seed
-            ),
-            lines,
-            failed: false,
-        })
     }
 
     fn act(&self, request: &Request) -> Result<Outcome, String> {
@@ -724,35 +428,6 @@ impl SdkControl {
             }
         })
     }
-}
-
-/// `field` with every string it read from the recipe sanitised.
-fn cleaned_field(mut field: binding_form::BindingField) -> binding_form::BindingField {
-    field.name = clean_line(&field.name);
-    field.type_name = clean_line(&field.type_name);
-    field.description = field.description.map(|d| clean_line(&d));
-    field.used_by = field.used_by.iter().map(|u| clean_line(u)).collect();
-    field
-}
-
-/// `stage` with every name it read from the recipe sanitised; its
-/// parameters are drawn as JSON, which escapes them.
-fn cleaned_stage(mut stage: ExpandedStage) -> ExpandedStage {
-    stage.key = clean_line(&stage.key);
-    stage.operation = clean_line(&stage.operation);
-    stage.after = stage.after.iter().map(|a| clean_line(a)).collect();
-    stage.foreach = stage.foreach.map(|f| clean_line(&f));
-    stage.inputs = stage
-        .inputs
-        .into_iter()
-        .map(|(port, sources)| {
-            (
-                clean_line(&port),
-                sources.iter().map(|s| clean_line(s)).collect(),
-            )
-        })
-        .collect();
-    stage
 }
 
 impl ProjectControl for SdkControl {
