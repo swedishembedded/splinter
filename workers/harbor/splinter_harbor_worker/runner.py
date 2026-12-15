@@ -264,7 +264,11 @@ async def run_job(specs, tasks_root, files_root, out, concurrency, image_cache, 
             if await asyncio.to_thread(write_report, out, spec, events):
                 _announce_finished(events, spec)
 
+        async def verifying(event: TrialHookEvent) -> None:
+            await asyncio.to_thread(clear_verifier_output, trial_dir(out, by_trial[event.trial_name]))
+
         job.add_hook(TrialEvent.START, started)
+        job.add_hook(TrialEvent.VERIFICATION_START, verifying)
         job.add_hook(TrialEvent.END, ended)
         await job.run()
     finally:
@@ -275,6 +279,17 @@ async def run_job(specs, tasks_root, files_root, out, concurrency, image_cache, 
     events.emit("finished", detail={"reported": len(outcome.reported),
                                     "unreported": [s.slot.label() + f"#{s.attempt}" for s in outcome.unreported]})
     return 0 if not outcome.unreported else 1
+
+
+def clear_verifier_output(trial: Path) -> None:
+    """Empty the trial's verifier directory before its verifier runs. Every sandbox mounts it at ``/logs/verifier``,
+    where the agent can write too, and Harbor reads ``reward.json`` before ``reward.txt``: a reward the agent planted
+    there would otherwise stand for the verifier's. An entry that cannot be removed fails the trial (the hook's error is
+    the trial's), never leaves a planted reward to be read."""
+    directory = trial / "verifier"
+    if directory.is_dir():
+        for entry in directory.iterdir():
+            remove_tree(entry)
 
 
 def remove_sandboxes(trial: Path) -> None:

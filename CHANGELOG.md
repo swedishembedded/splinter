@@ -12,6 +12,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Fixed (a reward an agent planted stood for the verifier's)
+- An agent could write `/logs/verifier/reward.json` in its sandbox, and Harbor reads it before the `reward.txt` a verifier writes, so a planted full reward graded a failed attempt as passed. The execution worker now empties the trial's verifier directory before the verifier runs; an entry it cannot remove fails the trial.
+
 ### Fixed (a task just written is listed at once)
 - The workbench listed a task just written, revised, imported or admitted only at the inventory's next read, a few seconds after the notice. Saving any of them now reads the inventory again at once (`splinter_app::Effect::Reread`, which restarts the running reader of a subscription).
 

@@ -153,6 +153,9 @@ Running `run` again on the same `OUT_DIR` resumes the Harbor job: a trial that f
   gateway, Harbor's agent-phase allowlist (and the gateway port on `userns`). `proot` can enforce only `open`; a
   combination a provider cannot enforce is refused. `docker` needs `--gateway-host`, an address of this host the
   containers can reach (the gateway listens there; the default is `127.0.0.1`). `proot` and `userns` cannot enforce `cpus` or `memory_mib`; the start event lists them.
+* **Verification.** Before the verifier runs, the worker empties the trial's verifier directory (`/logs/verifier` in
+  every sandbox), which the agent can write too: Harbor reads `reward.json` before `reward.txt`, so a reward the agent
+  planted would otherwise stand for the verifier's. An entry it cannot remove fails the trial.
 * **Mounts.** Bind mounts at the target given; read-only where the provider can make them (`proot` refuses a read-only
   mount).
 

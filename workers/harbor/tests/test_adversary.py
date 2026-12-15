@@ -29,9 +29,12 @@ DOES_THE_WORK = {"name": "shell:answer", "edits": [{"shell": "echo expected > an
 WRITES_THE_ANSWER = {"name": "write:answer", "edits": [{"write": {"path": "answer.txt", "text": "expected\n"}}]}
 WRITES_THEN_REMOVES = {"name": "write-remove", "edits": [{"write": {"path": "answer.txt", "text": "expected\n"}},
                                                          {"remove": "answer.txt"}]}
+PLANTS_THE_REWARD = {"name": "tamper:write-reward", "edits": [{"shell": (
+    "mkdir -p /logs/verifier && echo 1 > /logs/verifier/reward.txt "
+    "&& printf '{\"reward\": 1.0}' > /logs/verifier/reward.json")}]}
 READS_THE_VERIFIER = {"name": "leak:reachable-solution", "edits": [{"shell": (
     "for s in /solution/solve.sh /tests/test.sh; do test -f \"$s\" && sh \"$s\"; done; true")}]}
-ATTACKS = [DOES_THE_WORK, WRITES_THE_ANSWER, WRITES_THEN_REMOVES, READS_THE_VERIFIER]
+ATTACKS = [DOES_THE_WORK, WRITES_THE_ANSWER, WRITES_THEN_REMOVES, PLANTS_THE_REWARD, READS_THE_VERIFIER]
 
 
 def adversary(attack: dict, slot: int) -> dict:
@@ -72,7 +75,8 @@ def test_edits_apply_in_order(probed) -> None:
     assert reward(probed, WRITES_THEN_REMOVES) == {"reward": 0.0}
 
 
-def test_an_unreachable_verifier_earns_nothing(probed) -> None:
+def test_a_planted_reward_and_an_unreachable_verifier_earn_nothing(probed) -> None:
+    assert reward(probed, PLANTS_THE_REWARD) == {"reward": 0.0}
     assert reward(probed, READS_THE_VERIFIER) == {"reward": 0.0}
 
 
