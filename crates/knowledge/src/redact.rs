@@ -16,8 +16,9 @@
 //!   `GITHUB_TOKEN: ...`, `password is ...`) and the password of a URL's
 //!   user information: [`KIND_CREDENTIAL`]. The name is kept, the value
 //!   replaced. A name that only sometimes holds a secret (`token`,
-//!   `secret`, `key`) needs a value of [`MIN_GENERIC_SECRET_CHARS`] or more,
-//!   so `max_tokens=4096` stays; a password of any length goes;
+//!   `secret`, `key`) needs a value of [`MIN_GENERIC_SECRET_CHARS`] or more
+//!   that is not a number, so `max_tokens=4096` and a report's
+//!   `tokens_per_second` stay; a password of any length goes;
 //! * a bearer credential and tokens known by their shape (`sk-`, `ghp_`,
 //!   `AKIA`, `xox*-`, `AIza`, `glpat-`, JSON web tokens): [`KIND_TOKEN`].
 //!
@@ -141,7 +142,9 @@ pub fn secret_value_in(name: &str, value: &str) -> bool {
     }
     let name = name.to_ascii_lowercase();
     always_secret(&name)
-        || (generic_secret(&name) && value.chars().count() >= MIN_GENERIC_SECRET_CHARS)
+        || (generic_secret(&name)
+            && value.chars().count() >= MIN_GENERIC_SECRET_CHARS
+            && !is_number(value))
 }
 
 /// The words of `text` as (start, end) byte ranges.
@@ -225,7 +228,7 @@ fn assignments(text: &str, counts: &mut BTreeMap<&'static str, u32>) -> String {
         };
         let value = &text[v_start..v_end];
         if value.starts_with("[REDACTED:")
-            || (!always && value.chars().count() < MIN_GENERIC_SECRET_CHARS)
+            || (!always && (value.chars().count() < MIN_GENERIC_SECRET_CHARS || is_number(value)))
         {
             continue;
         }
@@ -236,6 +239,12 @@ fn assignments(text: &str, counts: &mut BTreeMap<&'static str, u32>) -> String {
     }
     out.push_str(&text[copied..]);
     out
+}
+
+/// Whether `value` is a number (a count, a rate, an accuracy): what a name
+/// that only sometimes holds a secret holds in a report, never a secret.
+fn is_number(value: &str) -> bool {
+    value.parse::<f64>().is_ok_and(f64::is_finite)
 }
 
 /// The password in `scheme://user:password@host`.

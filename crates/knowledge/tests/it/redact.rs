@@ -94,3 +94,20 @@ fn ordinary_text_is_left_alone() {
     assert_eq!(out.text, text);
     assert!(out.found.is_empty(), "{:?}", out.found);
 }
+
+#[test]
+fn a_measurement_under_a_token_name_is_no_secret() {
+    // A training report's counts and rates are numbers, whatever their names.
+    let report = r#"{"optimizer_tokens_per_s": 5110.196365133632, "token_accuracy": 0.00702576112412178,
+"tokens_per_second": 9358673.576953048, "secret_count": -12345678e3}"#;
+    let out = redact(report);
+    assert!(out.found.is_empty(), "{:?}", out.found);
+    assert_eq!(out.text, report);
+    // A secret's name with a value that is not a number still goes.
+    removed(
+        r#"{"api_token": "4f3c9a1b2e7d"}"#,
+        "4f3c9a1b2e7d",
+        KIND_CREDENTIAL,
+    );
+    removed("password=12345678", "12345678", KIND_CREDENTIAL);
+}
