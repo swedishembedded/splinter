@@ -6,8 +6,9 @@
 # its clients. If your team needs expertise in shipping fine-tuned local models,
 # you can procure our services by sending an email to info@swedishembedded.com.
 """The procedure's end: training on the exported dataset (checked by brain first), the controller killed and the run
-recovered, the candidate evaluated on unseen tasks and retention against the base, the capability's gate, then the
-adapter exported, served by plain brain, published to a private model repository and its lineage read."""
+recovered, the candidate evaluated on its capability's collections against the base and promoted by its requirements
+(`splinter capability evaluate`, no recipe written by hand), then the adapter exported, served by plain brain,
+published to a private model repository and its lineage read."""
 
 from __future__ import annotations
 
@@ -34,38 +35,9 @@ network: { mode: model-gateway-only }
 image: { dockerfile: Dockerfile, workspace: /app }
 """
 
-
-def plan(collection: str, seed: int) -> str:
-    # seed: a plan states the seed its arms draw from.
-    return (f"schema: splinter.evalplan/v1\ncollection: collections/{collection}.yaml\nsplit: eval\n"
-            f"environment: environments/eval.yaml\nattempts: 1\nseed: {seed}\ndecision: {{ alpha: 0.05 }}\n")
-
-
-# The evaluations of the candidate against the base it was trained from, and the two release decisions: the
-# capability's gate, and a release that requires only that nothing was lost (so the release path runs on a candidate
-# whatever the gate decides; its release records exactly what it was held to).
-EVAL_STAGES = """\
-- id: held
-  uses: evaluation
-  inputs: { candidate: $stages.trained.model }
-  with: { plan: eval/held.yaml, agent: sven, baseline: trained-base, purpose: target, budget: { completion_tokens: 4096, turns: 4 } }
-- id: transfer
-  uses: evaluation
-  inputs: { candidate: $stages.trained.model }
-  with: { plan: eval/transfer.yaml, agent: sven, baseline: trained-base, purpose: transfer, budget: { completion_tokens: 4096, turns: 4 } }
-- id: retention
-  uses: evaluation
-  inputs: { candidate: $stages.trained.model }
-  with: { plan: eval/retention.yaml, agent: sven, baseline: trained-base, purpose: retention, budget: { completion_tokens: 4096, turns: 4 } }
-- id: gate
-  uses: promotion
-  inputs: { evaluations: [$stages.held.evaluation, $stages.transfer.evaluation, $stages.retention.evaluation] }
-  with: { promote: true, capability: sums }
-- id: release
-  uses: promotion
-  inputs: { evaluations: [$stages.retention.evaluation] }
-  with: { promote: true, requires: [retention] }
-"""
+# How the evaluations' arms run: sven against brain under the confined environment, each attempt bounded so the toy
+# base's replies end.
+EVALUATE = ["--environment", "environments/eval.yaml", "--max-turns", "4", "--max-completion-tokens", "4096"]
 
 
 class ReleaseSteps:
@@ -178,25 +150,36 @@ class ReleaseSteps:
 
     def evaluate_and_promote(self) -> None:
         cli = self.cli
+        # seed: the plans' seed, drawn here and given to both evaluations so the second reuses the first's.
+        seed = str(int.from_bytes(os.urandom(4), "little"))
         with self.record.step("evaluate on unseen tasks, measure retention, compare with the base"):
             self.write("environments/eval.yaml", EVAL_ENVIRONMENT)
-            for index, name in enumerate(("held", "transfer", "retention"), start=21):
-                self.write(f"eval/{name}.yaml", plan(name, index))
-            trained = (self.proj / "runs/trained/recipe.yaml").read_text()
-            at = trained.find("\noutputs:")
-            recipe = (trained if at < 0 else trained[:at + 1]) + EVAL_STAGES + ("" if at < 0 else trained[at + 1:])
-            self.write("recipes/evaluate.yaml", recipe)
-            cli.json("fork", "runs/trained", "--recipe", "recipes/evaluate.yaml", "--out", "runs/evaluated",
-                     "--detach")
+            evaluate = ["capability", "evaluate", "sums", "--candidate", "runs/trained#trained", "--promote",
+                        *EVALUATE, "--seed", seed, "--out", "runs/evaluated"]
+            planned = cli.json(*evaluate, "--plan")
+            (self.out / "evaluation-plan.json").write_text(json.dumps(planned, indent=2))
+            kinds = {e["kind"]: e["stage"] for e in planned.get("evaluations", [])}
+            self.record.check("the evaluation is generated from the capability: each kind of collection against the "
+                              "base, and a promotion by its requirements",
+                              {"held-out", "transfer", "retention"} <= set(kinds) and planned.get("promotion")
+                              and planned.get("baseline") == "trained-base",
+                              f"stages {kinds}, promotion {planned.get('promotion')}, against {planned.get('baseline')}, "
+                              f"plans {[p['path'] for p in planned.get('plans', [])]}")
+            started = cli.json(*evaluate)
+            self.gate_stage = started.get("promotion") or "release"
             self.wait_complete("runs/evaluated", 3600)
+            kept = (self.proj / "runs/evaluated/recipe.yaml").read_text()
+            self.record.check("the run keeps the generated recipe", kept == planned.get("recipe"),
+                              f"runs/evaluated/recipe.yaml, {len(kept)} bytes")
             evaluations = cli.json("query", "evaluations", "runs/evaluated")
             (self.out / "evaluations.json").write_text(json.dumps(evaluations, indent=2))
             text = json.dumps(evaluations)
             self.record.check("the candidate and the base are each measured on held-out, transfer and retention "
-                              "tasks", all(name in text for name in ("held", "transfer", "retention")), text[:400])
+                              "tasks", all(f'"{stage}"' in text for stage in kinds.values()), text[:400])
             self.evaluations = evaluations
+            self.measure_evaluations(evaluations, kinds)
         with self.record.step("promote when every requirement is met"):
-            gate = json.loads((self.proj / "runs/evaluated/gate/release.json").read_text())
+            gate = json.loads((self.proj / "runs/evaluated" / self.gate_stage / "release.json").read_text())
             (self.out / "gate.json").write_text(json.dumps(gate, indent=2))
             status = cli.json("capability", "status", "sums")
             (self.out / "capability-status.json").write_text(json.dumps(status, indent=2))
@@ -209,29 +192,91 @@ class ReleaseSteps:
             else:
                 self.record.check("the gate refuses a candidate whose requirements are not met, with its evidence",
                                   failed and "min_pass_rate" in judged, judged[:400])
+            # The release path needs a promoted candidate whatever the gate decided: a promotion that requires only
+            # that nothing was lost, held to the capability's retention limit, over the same evaluations.
+            before = self.stage_products("runs/evaluated")
+            released = cli.json("capability", "evaluate", "sums", "--candidate", "runs/evaluated#trained",
+                                "--promote", "--requires", "retention", *EVALUATE, "--seed", seed, "--out",
+                                "runs/released")
+            (self.out / "release-plan.json").write_text(json.dumps(released, indent=2))
+            self.release_stage = released.get("promotion") or ""
+            self.wait_complete("runs/released", 1800)
+            after = self.stage_products("runs/released")
+            reused = [k for k, v in before.items() if v is not None and after.get(k) == v]
+            recomputed = sorted(k for k, v in before.items() if v is not None and after.get(k) not in (None, v))
+            self.record.check("the release over the same evaluations computes none of them again",
+                              not recomputed and all(stage in reused for stage in kinds.values())
+                              and self.release_stage.startswith("release-"),
+                              f"reused {sorted(reused)}; recomputed {recomputed}; promotion {self.release_stage}")
             self.notes["The capability's gate"] = (
                 "The candidate was promoted: every requirement was met." if promoted else
                 "The gate refused the candidate: the toy base trained on the CPU does not learn to call a tool, so "
                 "its pass rate on the held-out sums stays at the base's and the acceptance criteria fail; each "
                 "requirement is recorded with the evaluation that decided it (gate.json). The release below "
-                "requires only retention, so the release path runs on the same candidate.")
+                f"(`{self.release_stage}` of runs/released, `capability evaluate --promote --requires retention`) is "
+                "held to the capability's retention limit alone, over the same evaluations, so the release path "
+                "runs on the same candidate.")
+
+    def measure_evaluations(self, evaluations: dict, kinds: dict[str, str]) -> None:
+        """Transfer, retention and the improvement per training record, from the candidate's evaluations against the
+        base; one not measured is said so, never 0."""
+        by_stage = {e.get("stage"): e for e in evaluations.get("evaluations", [])}
+
+        def arm(measured: dict) -> str:
+            rate = measured.get("pass_rate") or {}
+            return f"{rate.get('successes')}/{rate.get('total')}"
+
+        def shown(stage: str) -> str:
+            e = by_stage[stage]
+            return f"candidate {arm(e.get('candidate_arm') or {})} against the base's {arm(e.get('baseline') or {})}"
+
+        for name, kind in (("transfer to unseen tasks", "transfer"), ("retention", "retention")):
+            difference = (by_stage.get(kinds.get(kind)) or {}).get("difference")
+            if difference is None:
+                self.record.unmeasured(name, f"no {kind} evaluation measured a difference")
+            else:
+                self.record.measure(name, round(difference, 4), "pass-rate difference",
+                                    f"{kinds[kind]}: {shown(kinds[kind])}")
+        planned = json.loads((self.out / "training-plan.json").read_text())
+        records = ((planned.get("validation") or {}).get("datasets") or {}).get("train", {}).get("records")
+        held = (by_stage.get(kinds.get("held-out")) or {}).get("difference")
+        if held is None or not records:
+            self.record.unmeasured("improvement per training record", "no held-out difference or record count")
+        else:
+            self.record.measure("improvement per training record", round(held / records, 6),
+                                "pass-rate difference per record",
+                                f"held-out difference {held:+.4f} over {records} training records ({shown(kinds['held-out'])})")
 
     def release(self) -> None:
         cli = self.cli
         with self.record.step("export the adapter"):
-            screen = Terminal(cli.argv("tui", "--run", "runs/evaluated"), self.proj, cli.env)
+            release = f"runs/released#{self.release_stage}"
+            screen = Terminal(cli.argv("tui", "--run", "runs/released"), self.proj, cli.env)
             try:
-                screen.wait_for("Stages of runs/evaluated", seconds=60)
+                screen.wait_for("Stages of runs/released", seconds=60)
                 screen.press("7", pause=1.0)
-                screen.wait_for("promoted trained", "capability sums judged", seconds=60)
+                shown = screen.wait_for(f"release {self.gate_stage} did not promote it",
+                                        f"release {self.release_stage} promoted it", "capability sums judged",
+                                        seconds=60)
+                screen.press("m", pause=1.0)
+                screen.wait_for("Evaluate it on a capability", seconds=30)
+                screen.press("\x1b", pause=0.5)
+                screen.press("G", pause=1.0)
                 screen.press("m", pause=1.0)
                 screen.wait_for("Export its adapter", "Publish it to a model repository", seconds=30)
                 screen.press("\x1b", pause=0.5)
             finally:
                 screen.close()
-            self.record.check("the Models view shows the release with the capability's judgement and offers its "
-                              "export and publication", True, "Models view of runs/evaluated, its menu")
-            exported = cli.json("release", "export", "runs/evaluated#release", "--out", str(self.out / "export"))
+            rows = [line for line in shown.splitlines() if " trained " in f" {line} " and "candidate" in line]
+            self.record.check("the Models view lists the candidate once, every release's decision under it, and "
+                              "names the agent whose model made its records",
+                              len(rows) == 1 and "purpose not recorded" not in shown
+                              and "another model's: )" not in shown and "with the model it brings" in shown,
+                              f"candidate rows {len(rows)}; both decisions shown")
+            self.record.check("the Models view offers a candidate's evaluation and a release's export and "
+                              "publication", True, "Models view of runs/released, the candidate's and the "
+                              "release's menus")
+            exported = cli.json("release", "export", release, "--out", str(self.out / "export"))
             (self.out / "export.json").write_text(json.dumps(exported, indent=2))
             manifest = self.out / "export" / "adapter-manifest.json"
             digest = json.loads(manifest.read_text())["digest"] if manifest.is_file() else ""
@@ -262,7 +307,7 @@ class ReleaseSteps:
         with self.record.step("publish to a private model repository"):
             token = self.out / "hub-token"
             token.write_text(HUB_TOKEN)
-            published = cli.json("publish", "model", "runs/evaluated#release", "--repo", "qualification/sums",
+            published = cli.json("publish", "model", release, "--repo", "qualification/sums",
                                  "--hub-endpoint", self.hub.url, "--token-file", str(token))
             (self.out / "publish.json").write_text(json.dumps(published, indent=2))
             repo = self.hub.repos.get("models/qualification/sums")
@@ -271,10 +316,11 @@ class ReleaseSteps:
                                   name.lower() == "readme.md" for name in self.hub.head("models/qualification/sums")),
                               f"files: {sorted(self.hub.head('models/qualification/sums')) if repo else 'none'}")
         with self.record.step("inspect the release's lineage"):
-            observed = cli.json("observe", "runs/evaluated", "--seed", "1")
+            observed = cli.json("observe", "runs/released", "--seed", "1")
             (self.out / "lineage.json").write_text(json.dumps(observed, indent=2))
             generations = observed[0].get("generations", []) if observed else []
-            released = next((g for g in generations if (g.get("release") or {}).get("stage") == "release"), {})
+            released = next((g for g in generations
+                             if (g.get("release") or {}).get("stage") == self.release_stage), {})
             promoted = (released.get("release") or {}).get("promoted")
             candidate = next((c for c in released.get("candidates", []) if c.get("stage") == promoted), {})
             sources = sorted(s.get("stage") for s in (candidate.get("data") or {}).get("sources", []))

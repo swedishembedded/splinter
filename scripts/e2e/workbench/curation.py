@@ -117,18 +117,23 @@ class CurationSteps:
                 screen.close()
             self.record.check("the Curation view shows the review queue with what waits for a person",
                               len(waiting) >= 1, f"needs-person {len(waiting)} in the Curation view")
-            changed = 0
+            reversed_on_its_own = 0
             for entry in waiting:
                 cli.json("curation", "reject", entry["proposal"]["id"], "--reason",
                          "the corrected attempt is the procedure done right; approve it")
                 # A proposal that asked for a person decided nothing by itself.
-                changed += not (entry["proposal"].get("decision") or {}).get("needs_person", False)
+                reversed_on_its_own += not (entry["proposal"].get("decision") or {}).get("needs_person", False)
             accepted = cli.json("curation", "accept", "--routine", "--policy", "sums", ok=False)
             approved = self.queue_group("approved")
-            self.record.measure("wrong automated decisions", self.wrong_decisions(changed), "decisions",
-                                "the decision model's admissions a person contradicted: its false acceptances and "
-                                "rejections on the labelled collection, and proposals it did not route to a person "
-                                "that the person reversed")
+            self.record.measure("wrong automated decisions", reversed_on_its_own, "decisions",
+                                "decisions the decision model made on its own (not routed to a person) that a person "
+                                "reversed; a proposal it routed to a person decided nothing by itself")
+            measured = self.calibration.get("measured", {})
+            self.record.measure("decision model disagreements on the labelled collection",
+                                sum((measured.get(key) or {}).get("successes", 0)
+                                    for key in ("false_acceptance", "false_rejection")), "labels",
+                                "its false acceptances and rejections when calibrated (a measurement of the model, "
+                                "not decisions it applied)")
             self.record.check("the person's decisions move the uncertain to approved", len(approved) >= 1 and
                               not self.queue_group("needs-person"), json.dumps(accepted)[:200])
 
@@ -136,14 +141,6 @@ class CurationSteps:
         """The entries of the curation policy's review queue in `group`."""
         queue = self.cli.json("curation", "queue", "--policy", "sums", "--group", group)
         return [entry for entry in queue.get("entries", []) if entry.get("group") == group]
-
-    def wrong_decisions(self, reversed_by_person: int) -> int:
-        """The decision model's admissions that disagreed with a person: its false acceptances and rejections on the
-        labelled collection, and the proposals the person reversed."""
-        measured = self.calibration.get("measured", {})
-        on_labels = sum((measured.get(key) or {}).get("successes", 0)
-                        for key in ("false_acceptance", "false_rejection"))
-        return on_labels + reversed_by_person
 
     def dataset(self) -> None:
         cli = self.cli

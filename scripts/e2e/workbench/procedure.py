@@ -64,12 +64,10 @@ class Procedure(CurationSteps, ReleaseSteps):
 
     def completion(self) -> None:
         with self.record.step("completion criteria"):
-            recipes = sorted(str(p.relative_to(self.proj)) for p in self.written
-                             if p.is_relative_to(self.proj / "recipes"))
-            self.record.check("no standard operation needed a recipe written by hand", not recipes,
-                              "hand-written: " + (", ".join(recipes) or "none") + (
-                                  " (evaluating a candidate on its capability's collections and promoting it has "
-                                  "no command)" if recipes else ""))
+            pipelines = sorted(str(p.relative_to(self.proj)) for p in self.written
+                               if p.is_relative_to(self.proj / "recipes") or p.is_relative_to(self.proj / "eval"))
+            self.record.check("no standard operation needed a recipe or an evaluation plan written by hand",
+                              not pipelines, "hand-written: " + (", ".join(pipelines) or "none"))
 
     def start_stack(self) -> None:
         with self.record.step("start the stack"):

@@ -22,8 +22,9 @@ make test/e2e                      # lists the end-to-end targets
   components with no GPU: an empty project, a capability and its tasks, an attempt by sven on its mock model run live
   in the execution worker's `confined` sandbox and corrected through sven, its trajectory refined, replayed and
   curated, a dataset built and trained by brain on a toy base on the CPU with its controller killed and the run
-  recovered, the candidate evaluated against the base and judged by its capability, and a release exported, served by
-  plain brain, published to a Hub emulator and traced. Each step's checks are asserted, and the steps where a person
+  recovered, the candidate evaluated against the base and judged by its capability (`splinter capability evaluate`,
+  no recipe written by hand), and a release exported, served by plain brain, published to a Hub emulator and traced.
+  Each step's checks are asserted, and the steps where a person
   looks are checked in the workbench on a pseudo-terminal; `DIR/report.md` lists every check and the product
   measurements. It needs `make worker/install`, `BRAIN_BIN` (with brain's qwen3 sample beside it, `QWEN3_BIN`) and
   `SVEN_BIN` (a build with `--control-socket`); `DIR` must be new or empty and outside the repository.
