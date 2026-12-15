@@ -11,6 +11,7 @@ mod bindings;
 mod brain_trainer;
 mod calibration;
 mod cancellation;
+mod candidate_costs;
 mod capabilities;
 mod capability_acceptance;
 mod catalogue;

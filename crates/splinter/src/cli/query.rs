@@ -165,6 +165,14 @@ pub enum QueryCommand {
         #[arg(value_name = "RUN")]
         run: PathBuf,
     },
+    /// What each candidate of a run cost: its training stage's devices and
+    /// its arm of every evaluation of it (attempts, tokens, provider cost,
+    /// seconds); a total any trial did not record is absent, never 0.
+    Costs {
+        /// The run directory.
+        #[arg(value_name = "RUN")]
+        run: PathBuf,
+    },
     /// A loop's generations (`splinter loop run --out DIR`): each
     /// generation's run, release, what it decided on its own held-out tasks
     /// and on retention, and its evaluations.

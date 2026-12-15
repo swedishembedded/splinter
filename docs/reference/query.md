@@ -100,6 +100,12 @@ splinter --json query probe runs/vim-g1-epochs
   reached it. `baseline`: the run's `baseline-v1` record, read from `baseline.json` in the run directory, where
   `splinter --json baseline > RUN/baseline.json` keeps the one printed for a registered experiment. Each is
   `{ recorded: ... }`, or `{ absent: WHY }` when the run recorded nothing of the kind.
+- `costs RUN`: what each candidate an evaluation measured cost, for a product's contribution calculation.
+  `training`: its training stage's devices as `compute` reads them, or `{ absent: WHY }`. `inference`: its arm of
+  every evaluation of it summed: `trials`, `prompt_tokens`, `completion_tokens`, `cached_tokens`, `cost_usd` (as the
+  provider reported it) and `seconds`; a total is `null` when any trial it sums did not record its part, never a
+  partial sum or `0`. A protected evaluation's trials are the examiner's and are not read: it is listed in
+  `protected`.
 - `events RUN [--since N] [--limit K]`: the event log from line `N`. Pass the printed `next` back as `--since` to
   follow it.
 

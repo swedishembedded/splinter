@@ -364,7 +364,9 @@ impl Source<'_> {
     }
 
     /// The source's trials, refused when it holds none.
-    fn trials(&self) -> Result<impl Iterator<Item = Result<TrialResult, QueryError>>, QueryError> {
+    pub(super) fn trials(
+        &self,
+    ) -> Result<impl Iterator<Item = Result<TrialResult, QueryError>>, QueryError> {
         self.lines(crate::view::TRIALS_FILE)?.ok_or_else(|| {
             QueryError::NotFound(format!(
                 "{} holds no trials (not a committed attempt stage)",

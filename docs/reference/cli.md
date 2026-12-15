@@ -174,6 +174,7 @@ Every command takes these.
   - [splinter query evaluations](#splinter-query-evaluations) - A run's evaluations
   - [splinter query compare](#splinter-query-compare) - Two or more runs compared evaluation by evaluation
   - [splinter query compute](#splinter-query-compute) - Where a run ran, as its records say
+  - [splinter query costs](#splinter-query-costs) - What each candidate of a run cost
   - [splinter query loop](#splinter-query-loop) - A loop's generations (`splinter loop run --out DIR`)
   - [splinter query study](#splinter-query-study) - A study's arms (`splinter study run STUDY --out DIR`) in its order
   - [splinter query probe](#splinter-query-probe) - A probe's result (`splinter probe RUN --out DIR`), read again from its run and the run it forked
@@ -1728,6 +1729,7 @@ Subcommands:
 - [`evaluations`](#splinter-query-evaluations) - A run's evaluations
 - [`compare`](#splinter-query-compare) - Two or more runs compared evaluation by evaluation
 - [`compute`](#splinter-query-compute) - Where a run ran, as its records say
+- [`costs`](#splinter-query-costs) - What each candidate of a run cost
 - [`loop`](#splinter-query-loop) - A loop's generations (`splinter loop run --out DIR`)
 - [`study`](#splinter-query-study) - A study's arms (`splinter study run STUDY --out DIR`) in its order
 - [`probe`](#splinter-query-probe) - A probe's result (`splinter probe RUN --out DIR`), read again from its run and the run it forked
@@ -1886,6 +1888,18 @@ Where a run ran, as its records say: the jobs that ran its controller (launcher,
 
 ```text
 splinter query compute [OPTIONS] <RUN>
+```
+
+Arguments:
+
+- `<RUN>` (required): The run directory.
+
+#### splinter query costs
+
+What each candidate of a run cost: its training stage's devices and its arm of every evaluation of it (attempts, tokens, provider cost, seconds); a total any trial did not record is absent, never 0
+
+```text
+splinter query costs [OPTIONS] <RUN>
 ```
 
 Arguments:

@@ -60,6 +60,7 @@
 mod arms;
 pub mod campaign;
 pub mod compute;
+pub mod costs;
 mod events;
 mod records;
 mod release;

@@ -169,6 +169,9 @@ pub fn query(
         QueryCommand::Compute { run } => {
             return crate::compute_query_session::compute(splinter, config, format, &run);
         }
+        QueryCommand::Costs { run } => {
+            return crate::compute_query_session::costs(config, format, &run);
+        }
         QueryCommand::Loop { dir, seed } => {
             return crate::campaign_query_session::generations(format, &dir, seed);
         }

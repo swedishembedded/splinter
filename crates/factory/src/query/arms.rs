@@ -167,3 +167,44 @@ pub fn arm_trial(
         steps,
     )
 }
+
+/// The candidate arm of one evaluation, for what it cost: the candidate's
+/// key, and its trials, or `None` for a protected or sealed evaluation,
+/// whose trials are the examiner's.
+pub(super) struct CandidateTrials {
+    /// The candidate: its training stage's key.
+    pub(super) candidate: String,
+    /// Its trials, each with what is derived from it.
+    pub(super) trials: Option<Vec<Result<TrialRow, QueryError>>>,
+}
+
+/// The candidate arm of the stage `evaluation` of `run`, or `None` when the
+/// stage is no committed evaluation.
+pub(super) fn candidate_trials(
+    run: &Path,
+    evaluation: &str,
+) -> Result<Option<CandidateTrials>, QueryError> {
+    let Ok(result) = result_of(run, evaluation) else {
+        return Ok(None);
+    };
+    let Some(candidate) = result["name"].as_str().map(str::to_owned) else {
+        return Ok(None);
+    };
+    if result["protected"] == true || sealed::refuse(run, evaluation).is_err() {
+        return Ok(Some(CandidateTrials {
+            candidate,
+            trials: None,
+        }));
+    }
+    let store = ProductStore::new(run, Box::new(SystemClock));
+    let (manifest, _, _) = arm_product(run, evaluation, ArmSide::Candidate, &store)?;
+    let source = source(&store, manifest, evaluation, ArmSide::Candidate);
+    let trials = source
+        .trials()?
+        .map(|trial| trial.map(TrialRow::of))
+        .collect();
+    Ok(Some(CandidateTrials {
+        candidate,
+        trials: Some(trials),
+    }))
+}

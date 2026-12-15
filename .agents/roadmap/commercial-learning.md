@@ -106,6 +106,14 @@ Built:
   `exam.<suite>` operator (`splinter-eval/it` `promotion_gate`). A release
   verdict carries no paired gain, so it decides a target or transfer purpose;
   a retention purpose it measures stays inconclusive.
+- **Cost per candidate.** `splinter_factory::query::costs` (CLI `splinter
+  query costs RUN`) reports, for each candidate an evaluation measured, its
+  training stage's devices (device-seconds, wall time) and its arm of every
+  evaluation summed (trials, tokens, provider cost, seconds), the input of a
+  product's contribution calculation; a total any trial did not record is
+  absent, and a protected evaluation's trials stay the examiner's
+  (`splinter-factory/it` `candidate_costs`). Pricing device-seconds is the
+  host's.
 - **Manual page.** `docs/concepts/customer-data.md`: availability, limits,
   deletion behaviour and the statement that nothing is unlearned.
 
