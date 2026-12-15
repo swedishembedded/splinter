@@ -393,10 +393,14 @@ In order; each is usable on its own and ends in its acceptance.
   counts; brain refuses `checkpoint_every` without the run's `resume_key`,
   so the check sends the run's own key), and a pseudo-terminal journey of
   the form against it shows brain's `full_train` answer, starts the fork,
-  which trains every weight on brain, and commits the full candidate once a
-  server serves the installed checkpoint (`splinter/it/started_brain`,
-  ignored; brain serves an installed checkpoint only once a server is
-  started on it, recorded in `api-only-brain.md`). Evaluation collections by kind are built: a
+  which trains every weight on brain, and commits the full candidate on the
+  same running server, which serves the installed checkpoint at once
+  (`splinter/it/started_brain`, ignored). A full candidate records the
+  checkpoint-manifest digests brain reports of its base and of the installed
+  files (`base_manifest_digest`, `installed_manifest_digest`; absent when
+  brain does not report them), and a checkpoint brain says it did not serve
+  (`served: false`) fails the load check in brain's words and the run says
+  why (`splinter-factory/it/full_candidates`, `splinter-model/served_full`). Evaluation collections by kind are built: a
   capability's `collections:` (baseline, transfer, negative control,
   efficiency) beside `evaluations` and `retention`, and `final:` a
   collection that says `sealed: true` with the protected plan examining
@@ -472,7 +476,12 @@ In order; each is usable on its own and ends in its acceptance.
   whose weights are an adapter or a checkpoint, exported with
   `checkpoint-manifest.json`, written as a GGUF from its published
   manifest, published with every file, never merged
-  (`splinter-pipelines/it/release_full`). A factory run's promoted
+  (`splinter-pipelines/it/release_full`). The base a full candidate was
+  trained from is named by the checkpoint-manifest digest brain reports for
+  it, recorded on the candidate beside the digest of the installed files
+  (`base_manifest_digest`, `installed_manifest_digest`); the release's
+  `base_digest` stays the digest of the base weights file, which brain
+  reports for an adapter only. A factory run's promoted
   adapter, trained on the CPU toy base, exported and served by plain brain
   is a step of the end-to-end qualification (IL-8). The Models view's candidate
   detail is built (`splinter_factory::observe`: a candidate's resolved

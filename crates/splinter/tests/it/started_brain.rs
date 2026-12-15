@@ -19,7 +19,9 @@
 //!   fine-tune of the toy base, shows brain's answer to the run checked as
 //!   it would be sent (`full_train` with `validate_only`); started, the fork
 //!   trains every weight on brain, which installs the checkpoint and serves
-//!   it by name, and the candidate is a full model.
+//!   it by name at once on the server it runs on, and the candidate is a
+//!   full model that records the manifest digests of its base and of the
+//!   installed checkpoint.
 //! * `splinter release export --gguf Q8_0` writes a run's adapter release as
 //!   one GGUF through the command line: merged by brain, exported by brain,
 //!   fetched and checked by digest, `exported.json` beside it; a full
@@ -37,7 +39,7 @@ use splinter_model::consolidate::FullTune;
 use splinter_model::fixture::{toy_chat_checkpoint, QWEN3_SAMPLE};
 use splinter_model::served_train::{fine_tune_served, full_fine_tune_served, Install};
 use splinter_model::train::{BasePrecision, FineTune};
-use splinter_model::{ManagedBrain, ServiceSettings};
+use splinter_model::{LocalWeights, ManagedBrain, ServiceSettings};
 
 use crate::pty::Session;
 
@@ -48,7 +50,6 @@ const BASE: &str = "toy/chat";
 /// project directory beside it.
 struct StartedBrain {
     dir: tempfile::TempDir,
-    binary: PathBuf,
     models: PathBuf,
     base: PathBuf,
     brain: ManagedBrain,
@@ -87,28 +88,14 @@ impl StartedBrain {
         std::fs::create_dir_all(dir.path().join("project")).unwrap();
         Self {
             dir,
-            binary,
             models,
             base,
             brain,
         }
     }
 
-    /// Stops the server and starts another over the same model and
-    /// artifact stores, serving `checkpoint`.
-    fn restart_serving(&mut self, checkpoint: &Path) {
-        let state = self.dir.path().join("brain-service");
-        // The new server starts beside the old one, which then stops.
-        let stopped = std::mem::replace(
-            &mut self.brain,
-            serve(&self.binary, &self.models, &state, checkpoint),
-        );
-        drop(stopped);
-    }
-
     /// The project's connections: the brain connection, reached through the
-    /// endpoint the command line names (`--brain-endpoint`), so a restarted
-    /// server on another port is the same connection.
+    /// endpoint the command line names (`--brain-endpoint`).
     fn connect(&self) {
         std::fs::write(
             self.project().join("connections.yaml"),
@@ -226,7 +213,8 @@ fn set_field(s: &mut Session, old: usize, value: &str) {
 #[test]
 #[ignore = "starts brain on a toy base on the CPU: run with --ignored, brain on PATH"]
 fn the_training_form_checks_a_full_fine_tune_with_a_started_brain_and_the_run_trains_it() {
-    let mut brain = StartedBrain::start();
+    let brain = StartedBrain::start();
+    let endpoint = brain.brain.endpoints().urls()[0].clone();
     imported_run(&brain);
     let project = brain.project();
     let mut args = brain.flags();
@@ -255,9 +243,8 @@ fn the_training_form_checks_a_full_fine_tune_with_a_started_brain_and_the_run_tr
     s.wait_for("brain read train: 6 records", Duration::from_secs(10));
 
     // Started: the fork trains every weight on brain, which installs the
-    // checkpoint. A brain server serves the checkpoint it was started on, so
-    // the load check refuses the candidate in brain's words until a server
-    // serves the installed model.
+    // checkpoint and serves it by name at once, on the server it is running
+    // on; the load check passes and the candidate is committed.
     type_keys(&mut s, b"\t\t\r");
     let fork = project.join("runs/imported-trained");
     let candidate = fork.join("trained/candidate.json");
@@ -283,19 +270,42 @@ fn the_training_form_checks_a_full_fine_tune_with_a_started_brain_and_the_run_tr
         panic!("brain installed {installed:?}; the controller said:\n{ended}");
     };
     let name = format!("local/{}", installed.file_name().unwrap().to_string_lossy());
-    assert!(!candidate.is_file(), "brain served what it had not loaded");
-    assert!(ended.contains(&format!("does not serve {name}")), "{ended}");
-    // Served by name once a server is started on it: the run carries on,
-    // brain answers the training from its record, and the load check passes.
-    brain.restart_serving(installed);
-    let (ok, text) = brain.splinter(&["resume", "runs/imported-trained"]);
-    assert!(ok, "{text}");
+    assert!(
+        candidate.is_file(),
+        "no candidate; the controller said:\n{ended}"
+    );
+    assert_eq!(
+        brain.brain.endpoints().urls()[0],
+        endpoint,
+        "the server was not restarted"
+    );
+    let served = brain
+        .brain
+        .endpoints()
+        .locate(&LocalWeights {
+            base: installed.clone(),
+            adapter: None,
+            context_tokens: None,
+        })
+        .unwrap();
+    assert_eq!(served, [name.as_str()], "brain lists the installed model");
     let candidate = read_json(&candidate);
     assert_eq!(candidate["kind"], "full", "{candidate:#}");
     assert_eq!(candidate["method"], "full");
     assert_eq!(candidate["installed_as"], name.as_str(), "{candidate:#}");
     assert!(name.starts_with("local/trained-"), "{name}");
     assert_eq!(candidate["served_as"], name.as_str());
+    let digest = |field: &str| candidate[field].as_str().map(str::to_owned);
+    assert!(digest("base_manifest_digest").is_some(), "{candidate:#}");
+    assert!(
+        digest("installed_manifest_digest").is_some(),
+        "{candidate:#}"
+    );
+    assert_ne!(
+        digest("base_manifest_digest"),
+        digest("installed_manifest_digest"),
+        "training changed the weights"
+    );
     let files: Vec<&str> = candidate["artifacts"]
         .as_array()
         .unwrap()

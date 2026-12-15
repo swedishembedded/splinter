@@ -80,10 +80,14 @@ whose objective is not `sft` and a `start:`, since it trains from the base and c
 checked by brain first (`full_train` with `validate_only`: its plan, sharding and the bytes a card would be charged),
 then asked under the stage's resume key, so an interrupted run continues from brain's last saved state and a finished
 one is answered from brain's record. Its checkpoint is installed in brain's model store as `local/<the stage's
-key>`, where brain serves it by name.
+key>`, where the brain server that trained it serves it by name at once (its job result says `served`); a brain
+that says it did not serve the checkpoint fails the stage in brain's words, naming the installed model, and the
+candidate is not committed.
 
 The candidate is a full model (`kind: full`): its product holds every file of the checkpoint under `checkpoint/`,
-each with its digest, and names the model it is installed as (`installed_as`). Evaluation serves it by that name, on
+each with its digest, names the model it is installed as (`installed_as`) and, when brain reports them, the
+checkpoint-manifest digests of the base it was trained from and of the installed files (`base_manifest_digest`,
+`installed_manifest_digest`). Evaluation serves it by that name, on
 no adapter; promotion keeps its checkpoint with the champion (`champion/checkpoint`, every file verified when the
 champion is named); and its release leaves by the [release commands](releases.md) an adapter's does, a GGUF written
 by brain from the checkpoint with no merge.
