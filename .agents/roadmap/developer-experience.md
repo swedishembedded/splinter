@@ -101,6 +101,22 @@ reached zero in each.
   gaps belong to sven: a native session records no working directory (every
   native session is project `unknown` until it does), and a tool result's error
   flag reaches the trajectory only through the request log.
+  BLOCKED-OPERATOR: the judge stays unbuilt until the hand labels exist (it is
+  the customer-data correction source for unstructured turns, SPL-005). The
+  sample a person labels: person turns that follow an agent turn, drawn at
+  random from the converted sessions across at least 20 sessions and 5
+  projects, labelled until there are at least 600 turns and at least 100 of
+  them `correction` (a correction-class precision and recall each known to
+  about +-10 points at 95 %); 100 of the turns labelled independently by a
+  second person, for agreement (Cohen's kappa) before the labels are trusted.
+  Format: one JSON Lines file, one turn per line, `{"session_sha256":
+  "sha256:...", "step": "<step id of the person turn>", "label":
+  "correction|new_requirement|acceptance|unrelated", "corrects_step": "<step
+  id of the agent step corrected, for a correction, else null>", "labeller":
+  "<initials>"}`, plus an optional `note`. The turn is named by the session's
+  digest and its step id, never copied, so the file carries no session text;
+  the judge is tuned on the sessions before a cut date and measured on those
+  after it.
 
 - **DX-10 A correction found in a session, learned as what should have happened.** `dataset.project` writes a continued
   attempt as a counterfactual (`continued: counterfactual`, `docs/guides/learning-factory.md`), admitted where the later
