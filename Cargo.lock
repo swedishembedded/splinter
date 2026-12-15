@@ -4122,7 +4122,7 @@ dependencies = [
 
 [[package]]
 name = "splinter"
-version = "0.4.0"
+version = "1.0.0"
 dependencies = [
  "clap",
  "libc",
@@ -4141,7 +4141,7 @@ dependencies = [
 
 [[package]]
 name = "splinter-absorb"
-version = "0.4.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -4158,7 +4158,7 @@ dependencies = [
 
 [[package]]
 name = "splinter-absorb-story"
-version = "0.4.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "blake3",
@@ -4171,7 +4171,7 @@ dependencies = [
 
 [[package]]
 name = "splinter-adams"
-version = "0.4.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -4187,7 +4187,7 @@ dependencies = [
 
 [[package]]
 name = "splinter-agent"
-version = "0.4.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -4212,7 +4212,7 @@ dependencies = [
 
 [[package]]
 name = "splinter-agent-loop"
-version = "0.4.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -4228,7 +4228,7 @@ dependencies = [
 
 [[package]]
 name = "splinter-app"
-version = "0.4.0"
+version = "1.0.0"
 dependencies = [
  "proptest",
  "serde_json",
@@ -4240,7 +4240,7 @@ dependencies = [
 
 [[package]]
 name = "splinter-brain-session"
-version = "0.4.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -4250,7 +4250,7 @@ dependencies = [
 
 [[package]]
 name = "splinter-campaign-lua"
-version = "0.4.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -4262,7 +4262,7 @@ dependencies = [
 
 [[package]]
 name = "splinter-conformance"
-version = "0.4.0"
+version = "1.0.0"
 dependencies = [
  "proptest",
  "serde",
@@ -4274,7 +4274,7 @@ dependencies = [
 
 [[package]]
 name = "splinter-core"
-version = "0.4.0"
+version = "1.0.0"
 dependencies = [
  "atif",
  "blake3",
@@ -4293,7 +4293,7 @@ dependencies = [
 
 [[package]]
 name = "splinter-data"
-version = "0.4.0"
+version = "1.0.0"
 dependencies = [
  "atif",
  "base64 0.22.1",
@@ -4313,7 +4313,7 @@ dependencies = [
 
 [[package]]
 name = "splinter-document-learning"
-version = "0.4.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -4325,7 +4325,7 @@ dependencies = [
 
 [[package]]
 name = "splinter-eval"
-version = "0.4.0"
+version = "1.0.0"
 dependencies = [
  "atif",
  "ed25519-dalek",
@@ -4342,7 +4342,7 @@ dependencies = [
 
 [[package]]
 name = "splinter-expdb"
-version = "0.4.0"
+version = "1.0.0"
 dependencies = [
  "blake3",
  "crc32fast",
@@ -4357,7 +4357,7 @@ dependencies = [
 
 [[package]]
 name = "splinter-factory"
-version = "0.4.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -4389,7 +4389,7 @@ dependencies = [
 
 [[package]]
 name = "splinter-goal"
-version = "0.4.0"
+version = "1.0.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -4404,7 +4404,7 @@ dependencies = [
 
 [[package]]
 name = "splinter-goal-selection"
-version = "0.4.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -4416,7 +4416,7 @@ dependencies = [
 
 [[package]]
 name = "splinter-health"
-version = "0.4.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -4428,7 +4428,7 @@ dependencies = [
 
 [[package]]
 name = "splinter-hub"
-version = "0.4.0"
+version = "1.0.0"
 dependencies = [
  "base64 0.22.1",
  "proptest",
@@ -4445,7 +4445,7 @@ dependencies = [
 
 [[package]]
 name = "splinter-jefferson"
-version = "0.4.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "blake3",
@@ -4459,7 +4459,7 @@ dependencies = [
 
 [[package]]
 name = "splinter-knowledge"
-version = "0.4.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -4484,7 +4484,7 @@ dependencies = [
 
 [[package]]
 name = "splinter-lifecourse"
-version = "0.4.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -4497,7 +4497,7 @@ dependencies = [
 
 [[package]]
 name = "splinter-minimind"
-version = "0.4.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "libc",
@@ -4513,7 +4513,7 @@ dependencies = [
 
 [[package]]
 name = "splinter-model"
-version = "0.4.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -4539,7 +4539,7 @@ dependencies = [
 
 [[package]]
 name = "splinter-model-check"
-version = "0.4.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "serde",
@@ -4549,7 +4549,7 @@ dependencies = [
 
 [[package]]
 name = "splinter-orchestrator"
-version = "0.4.0"
+version = "1.0.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -4570,7 +4570,7 @@ dependencies = [
 
 [[package]]
 name = "splinter-persona-chat"
-version = "0.4.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -4585,7 +4585,7 @@ dependencies = [
 
 [[package]]
 name = "splinter-pipelines"
-version = "0.4.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -4621,7 +4621,7 @@ dependencies = [
 
 [[package]]
 name = "splinter-repo-replay"
-version = "0.4.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -4639,7 +4639,7 @@ dependencies = [
 
 [[package]]
 name = "splinter-sandbox"
-version = "0.4.0"
+version = "1.0.0"
 dependencies = [
  "libc",
  "serde",
@@ -4651,7 +4651,7 @@ dependencies = [
 
 [[package]]
 name = "splinter-sdk"
-version = "0.4.0"
+version = "1.0.0"
 dependencies = [
  "clap",
  "rustls",
@@ -4676,7 +4676,7 @@ dependencies = [
 
 [[package]]
 name = "splinter-served"
-version = "0.4.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -4698,7 +4698,7 @@ dependencies = [
 
 [[package]]
 name = "splinter-served-items"
-version = "0.4.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -4710,7 +4710,7 @@ dependencies = [
 
 [[package]]
 name = "splinter-store"
-version = "0.4.0"
+version = "1.0.0"
 dependencies = [
  "atif",
  "blake3",
@@ -4731,7 +4731,7 @@ dependencies = [
 
 [[package]]
 name = "splinter-synthetic-author"
-version = "0.4.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -4747,7 +4747,7 @@ dependencies = [
 
 [[package]]
 name = "splinter-tool-syntax"
-version = "0.4.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "serde",
@@ -4759,7 +4759,7 @@ dependencies = [
 
 [[package]]
 name = "splinter-tui"
-version = "0.4.0"
+version = "1.0.0"
 dependencies = [
  "crossbeam-channel",
  "crossterm",
@@ -4772,7 +4772,7 @@ dependencies = [
 
 [[package]]
 name = "splinter-voice-loop"
-version = "0.4.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "clap",

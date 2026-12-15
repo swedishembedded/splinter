@@ -12,6 +12,8 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-15
+
 ### Added (improvement selection before training)
 - `improve` takes a retrieval arm (`kind = "retrieval"`, `sources`, `passages`): each task is shown the passages retrieval finds for its own instruction (`SolveRequest::passages`, `WorkOptions::passages` in a workspace). The arms that train nothing are measured before any trained candidate, the report says whether training is permitted (`training`: permitted, not needed, not permitted), and `improve --decision FILE` writes it as a `splinter.improvement-decision/1` file (`splinter_core::improvement`). A `model.train` stage's new `improvement: FILE` refuses the recipe unless that decision permits training.
 
