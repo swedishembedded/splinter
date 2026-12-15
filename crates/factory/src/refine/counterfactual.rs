@@ -28,7 +28,7 @@
 //! | `remove-redundant` (steps) | every step | the actions omitted | after the last kept action |
 //! | `remove-instructions` (steps) | every step | the user turns removed (never the request) | after the last kept action |
 //! | `alternative-solution` | the request | nothing | the whole solution again |
-//! | `inject-fault` (at, failure) | before `at` | `at` not run | after a turn stating `at`'s call failed |
+//! | `inject-fault` (at, failure) | through `at` | `at`'s calls are not run again: each result is the failure | after the failed results |
 //! | `shorten` (from, to) | every step | the actions from `from` to `to` omitted | after the last kept action |
 //! | `generate-correction` (at) | before `at` | nothing | after a teacher's guidance (a fork correction) |
 //!
@@ -46,6 +46,7 @@ use super::derived::{holds_message, DerivedTrajectory, SourceTrial};
 use super::transformation::Transformation;
 pub use super::transformation::DEFAULT_FAILURE;
 use super::{Disposition, Edit, NewCall, NewMessage, Refinement};
+use splinter_core::factory::execution::PinnedResult;
 
 /// The result a written call carries until the run replays it.
 pub const UNRUN_RESULT: &str = "(not run yet: the replay runs this call and records its result)";
@@ -60,6 +61,10 @@ pub struct Counterfactual {
     pub branch_point: Option<u64>,
     /// The user turn the continuation adds after the kept steps.
     pub turn: Option<String>,
+    /// The kept calls the continuation does not run again, each given the
+    /// result it names (an injected fault is the call's failed result).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pinned: Vec<PinnedResult>,
     /// Why, in the words of whoever chose it.
     pub reason: String,
     /// The proposal it applies, when a model proposed it.
@@ -72,6 +77,7 @@ struct Laid {
     removed: BTreeSet<u64>,
     branch_point: Option<u64>,
     turn: Option<String>,
+    pinned: Vec<PinnedResult>,
 }
 
 fn step_of(original: &atif::Trajectory, id: u64) -> Result<&atif::TraceStep, String> {
@@ -128,6 +134,7 @@ fn lay(original: &atif::Trajectory, transformation: &Transformation) -> Result<L
         removed: BTreeSet::new(),
         branch_point: None,
         turn: None,
+        pinned: Vec::new(),
     };
     let omit = |steps: &[u64]| -> Result<BTreeMap<u64, Disposition>, String> {
         steps
@@ -226,16 +233,29 @@ fn lay(original: &atif::Trajectory, transformation: &Transformation) -> Result<L
             if failure.trim().is_empty() {
                 return Err("say what the failure says".into());
             }
-            laid.branch_point = Some(before(original, *at)?);
-            let named: Vec<String> = calls
+            // The action is kept with the results it recorded, and its calls
+            // are not run again: each is given the fault as its result.
+            let recorded: BTreeSet<&str> = original
+                .steps
                 .iter()
-                .map(|c| format!("{}({})", c.function_name, c.arguments))
+                .filter_map(|s| s.observation.as_ref())
+                .flat_map(|o| o.results.iter())
+                .filter_map(|r| r.source_call_id.as_deref())
                 .collect();
-            laid.turn = Some(format!(
-                "The tool call {} failed: {}",
-                named.join(", "),
-                failure.trim()
-            ));
+            for call in calls {
+                if !recorded.contains(call.tool_call_id.as_str()) {
+                    return Err(format!(
+                        "the call {} of step {at} recorded no result for the fault to replace",
+                        call.tool_call_id
+                    ));
+                }
+                laid.pinned.push(PinnedResult {
+                    call_id: call.tool_call_id.clone(),
+                    content: failure.trim().to_owned(),
+                    is_error: true,
+                });
+            }
+            laid.branch_point = Some(*at);
         }
         Transformation::Shorten { from, to } => {
             let span: Vec<u64> = original
@@ -292,6 +312,32 @@ fn cut(derived: &mut DerivedTrajectory, point: u64) {
     }
     derived.trajectory.steps.truncate(n);
     derived.steps_from.truncate(n);
+}
+
+/// The results `pinned` names written into `trajectory` as the continuation
+/// reads them (an error as `error: TEXT`, as sven renders a failed result),
+/// each marked `extra.sven.pinned` as sven's own trace marks one.
+fn pin(trajectory: &mut atif::Trajectory, pinned: &[PinnedResult]) {
+    for entry in trajectory
+        .steps
+        .iter_mut()
+        .filter_map(|s| s.observation.as_mut())
+        .flat_map(|o| o.results.iter_mut())
+    {
+        let Some(pin) = pinned
+            .iter()
+            .find(|p| entry.source_call_id.as_deref() == Some(p.call_id.as_str()))
+        else {
+            continue;
+        };
+        let text = if pin.is_error {
+            format!("error: {}", pin.content)
+        } else {
+            pin.content.clone()
+        };
+        entry.content = Some(text.into());
+        entry.extra = Some(serde_json::json!({ "sven": { "pinned": true } }));
+    }
 }
 
 /// What the continuation is given of `trajectory`: its steps through its
@@ -362,10 +408,12 @@ impl DerivedTrajectory {
                 laid.branch_point.unwrap_or_default()
             )]);
         }
+        pin(&mut derived.trajectory, &laid.pinned);
         derived.counterfactual = Some(Counterfactual {
             transformation,
             branch_point: laid.branch_point,
             turn: laid.turn,
+            pinned: laid.pinned,
             reason: reason.trim().to_owned(),
             proposal,
         });
@@ -487,11 +535,31 @@ mod tests {
             failure: "disk full".into(),
         })
         .unwrap();
-        assert_eq!(fault.steps_from, [Some(1), Some(2), Some(3)]);
-        let turn = fault.counterfactual.unwrap().turn.unwrap();
-        assert!(
-            turn.contains("shell") && turn.ends_with("disk full"),
-            "{turn}"
+        // The faulted action is kept with its results, and its calls are
+        // pinned: the agent reads the fault as the tool's own result.
+        assert_eq!(
+            fault.steps_from,
+            [Some(1), Some(2), Some(3), Some(4), Some(5)]
+        );
+        let made = fault.counterfactual.as_ref().unwrap();
+        assert_eq!(made.branch_point, Some(4));
+        assert_eq!(made.turn, None);
+        assert_eq!(
+            made.pinned,
+            [PinnedResult {
+                call_id: "b".into(),
+                content: "disk full".into(),
+                is_error: true
+            }]
+        );
+        let answered = fault.trajectory.steps[4].observation.as_ref().unwrap();
+        assert_eq!(
+            answered.results[0].content.as_ref().unwrap().as_text(),
+            Some("error: disk full")
+        );
+        assert_eq!(
+            answered.results[0].extra,
+            Some(serde_json::json!({ "sven": { "pinned": true } }))
         );
         let generated = derive(Transformation::GenerateCorrection { at: 4 }).unwrap();
         assert_eq!(

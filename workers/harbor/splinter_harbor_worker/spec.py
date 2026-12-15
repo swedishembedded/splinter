@@ -112,9 +112,16 @@ class EnvValue(_Strict):
             raise ValueError("an environment value is exactly one of literal and from_env")
 
 
+class PinnedResult(_Strict):
+    call_id: str  # the tool_call_id of a kept call the conversation holds a result for
+    content: str  # what the model reads as its result, in place of running the call
+    is_error: bool = False  # the call failed, as an executed failure reaches the model
+
+
 class Continuation(_Strict):
     trace: FileRef  # an earlier attempt's conversation, cut at a kept step
     prompt: str = ""  # the user turn the continuation adds; empty: none
+    pinned: list[PinnedResult] = []  # kept calls that are not run again: an injected fault is the call's result
 
 
 class AgentInvocation(_Strict):

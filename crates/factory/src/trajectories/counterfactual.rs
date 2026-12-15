@@ -23,6 +23,7 @@
 //!   trials in the project's review file (a dataset honours them through its
 //!   `reviews`); every earlier choice stays in the file.
 
+use std::collections::BTreeSet;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -291,6 +292,9 @@ pub struct SideMessage {
     pub text: String,
     /// The tools it calls.
     pub calls: Vec<String>,
+    /// Whether a call of it was not executed: its result is an injected
+    /// fault the trace marks `extra.sven.pinned`.
+    pub pinned: bool,
 }
 
 /// One side of a comparison.
@@ -338,8 +342,27 @@ fn first_line(text: &str) -> String {
     cut.trim().to_owned()
 }
 
+/// The ids of the calls whose results `trajectory` marks as pinned.
+fn pinned_calls(trajectory: &atif::Trajectory) -> BTreeSet<&str> {
+    trajectory
+        .steps
+        .iter()
+        .filter_map(|s| s.observation.as_ref())
+        .flat_map(|o| o.results.iter())
+        .filter(|r| {
+            r.extra
+                .as_ref()
+                .and_then(|e| e.pointer("/sven/pinned"))
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(false)
+        })
+        .filter_map(|r| r.source_call_id.as_deref())
+        .collect()
+}
+
 fn side(trial: TrialName) -> Result<Side, RefineError> {
     let found = recorded(&trial)?;
+    let pinned = pinned_calls(&found.trajectory);
     let steps: Vec<SideMessage> = found
         .trajectory
         .steps
@@ -360,6 +383,11 @@ fn side(trial: TrialName) -> Result<Side, RefineError> {
                 .flatten()
                 .map(|c| c.function_name.clone())
                 .collect(),
+            pinned: s
+                .tool_calls
+                .iter()
+                .flatten()
+                .any(|c| pinned.contains(c.tool_call_id.as_str())),
         })
         .collect();
     let usage = &found.trial.usage;

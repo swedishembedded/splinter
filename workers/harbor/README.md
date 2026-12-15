@@ -106,7 +106,10 @@ Running `run` again on the same `OUT_DIR` resumes the Harbor job: a trial that f
   model is reached through the gateway with the trial's token file, and the ATIF trajectory lands where the
   conversation's would (no request log is recorded). With `agent.continuation` (sven only), Sven loads the pinned
   conversation (`--load-trace`), runs its tool calls again in the trial's sandbox (`--rerun-toolcalls`) and goes on
-  after the continuation's prompt instead of the task's instruction: a fork correction. `agent.args` are an argv, never a
+  after the continuation's prompt instead of the task's instruction: a fork correction. The continuation's `pinned`
+  results (`call_id`, `content`, `is_error`) are staged below the isolated HOME and passed with `--pinned-results`: a
+  pinned kept call is not run again and the model reads the pin as the call's own result (an injected fault), marked
+  `extra.sven.pinned` in the trajectory. `agent.args` are an argv, never a
   shell line; an argument equal to a listed file's path (or `--option=path`) names its uploaded copy under
   `/splinter/files`. `agent.env` is the only environment the agent gets besides its isolated HOME: `from_env` values are
   read from the worker's environment when the trial starts and never written to a file (the one thing the worker reads

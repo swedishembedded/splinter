@@ -434,7 +434,7 @@ branch|transform|correct` and the workbench's message editor make one through
   | `remove-redundant` | one or more actions | every step | the actions are omitted | after the last kept action |
   | `remove-instructions` | one or more user turns, never the request | every step | the turns are removed | after the last kept action |
   | `alternative-solution` | none | the request | nothing | from the request: a whole new solution |
-  | `inject-fault` | one action, `--failure` | before it | it does not run | after a turn stating its call failed |
+  | `inject-fault` | one action, `--failure` | through it | its calls are not run again: each result is the failure, an error | after the failed results |
   | `shorten` | the first and last action of a span | every step | the span's actions are omitted | after the last kept action |
   | `generate-correction` | one failed step | before it | nothing | after a teacher's guidance |
 
@@ -443,7 +443,8 @@ branch|transform|correct` and the workbench's message editor make one through
   of the wrong kind, a removed request and an empty reason.
 - **Runs.** `splinter trajectories replay ID` runs a counterfactual as it replays a derived trajectory: the kept
   steps' tool calls run again in a fresh sandbox through sven, so the environment is what they make of it; the
-  agent goes on (after the turn the counterfactual adds, an injected fault's notice); the task's verifier grades
+  agent goes on (after the turn the counterfactual adds; after an injected fault's failed results, which sven is told to
+  use in place of running the calls); the task's verifier grades
   the end. A generated correction runs as a fork correction of its trial alone (`derive corrections` with one
   slot, which must be the last failed attempt of its task): the teacher (`--teacher ROLE`) is shown the failed
   attempt and held to the step before the failed one by a generated schema whose `keep_through` is that step

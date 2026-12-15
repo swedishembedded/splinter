@@ -21,11 +21,13 @@ import json
 import yaml
 
 from splinter_harbor_worker import live
-from splinter_harbor_worker.agents.base import FILES_DIR, TOKEN_FILE, SplinterAgent, sandbox_args
+from splinter_harbor_worker.agents.base import FILES_DIR, HOME, TOKEN_FILE, SplinterAgent, sandbox_args
 
 TRACE = "/logs/agent/trajectory.json"
 # Every model request as sent, so a fault can be replayed (`sven replay`).
 REQUEST_LOG = "/logs/agent/requests.jsonl"
+# Where a continuation's pinned results are staged, below HOME, for `--pinned-results`.
+PINNED_FILE = ".splinter/pinned-results.json"
 
 
 class SvenAgent(SplinterAgent):
@@ -56,6 +58,13 @@ class SvenAgent(SplinterAgent):
 
     def home_files(self) -> dict[str, str]:
         settings = self._settings
+        files = self._configuration_files()
+        if settings.get("fork_pinned"):
+            files[PINNED_FILE] = json.dumps(settings["fork_pinned"])
+        return files
+
+    def _configuration_files(self) -> dict[str, str]:
+        settings = self._settings
         if not settings.get("gateway_url"):
             return {}  # the agent's own provider configuration, from its arguments
         # `agent.stream_idle_timeout_secs` stays inside the run's time budget: a local model can stay silent through
@@ -85,6 +94,9 @@ class SvenAgent(SplinterAgent):
             # A fork: the earlier conversation's tool calls run again in this sandbox, then the model goes on from
             # it, after the guidance turn when there is one (with none, sven adds an empty user turn itself).
             parts += ["--load-trace", f"{FILES_DIR}/{settings['fork_trace']}", "--rerun-toolcalls"]
+            if settings.get("fork_pinned"):
+                # An injected fault: the kept calls named here are not run, the fault is their result.
+                parts += ["--pinned-results", f"{HOME}/{PINNED_FILE}"]
             if settings.get("fork_prompt"):
                 parts.append(settings["fork_prompt"])
             return parts

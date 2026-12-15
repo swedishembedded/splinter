@@ -239,7 +239,7 @@ def test_a_harness_runs_in_place_of_the_agents_conversation_given_the_task(tmp_p
 FAKE_SVEN_FORK = r"""#!/bin/bash
 if [ "$1" = "--version" ]; then echo "sven 0.0.0"; exit 0; fi
 printf '%s\n' "$@" > /logs/agent/argv.txt
-while [ $# -gt 0 ]; do [ "$1" = "--load-trace" ] && cat "$2" > /logs/agent/continued.json; shift; done
+while [ $# -gt 0 ]; do [ "$1" = "--load-trace" ] && cat "$2" > /logs/agent/continued.json; [ "$1" = "--pinned-results" ] && cat "$2" > /logs/agent/pinned.json; shift; done
 echo expected > /app/answer.txt
 """
 
@@ -276,6 +276,44 @@ def test_a_continued_conversation_is_loaded_its_calls_rerun_and_the_guidance_is_
     instruction = (tmp_path / "tasks" / TASK / "instruction.md").read_text()
     assert instruction.strip() not in "\n".join(argv), "a continuation is not given the task afresh"
     assert (trial / "agent" / "continued.json").read_text() == kept
+
+
+def test_a_continuation_that_pins_results_stages_them_and_names_the_file_to_sven(
+        tmp_path, monkeypatch, local_images, stub_model):
+    """An injected fault is the result of a kept call, not a turn the agent is told of: the worker writes the pins the
+    continuation names where the agent reads them and passes the file with ``--pinned-results``, after the flag that
+    makes the kept calls run again."""
+    binary = tmp_path / "bin" / "sven"
+    binary.parent.mkdir()
+    binary.write_text(FAKE_SVEN_FORK)
+    binary.chmod(0o755)
+    kept = '{"schema_version": "ATIF-v1.4", "steps": []}'
+    trace = {"path": "forks/t.json", "digest": "sha256:" + hashlib.sha256(kept.encode()).hexdigest()}
+    pins = [{"call_id": "c1", "content": "permission denied", "is_error": True}]
+    spec = make_spec(TASK, agent="sven", model=model(stub_model, key_file(tmp_path), protocol="openai"),
+                     agent_continuation={"trace": trace, "prompt": "", "pinned": pins})
+    code, out = run_one(tmp_path, spec, monkeypatch, local_images, tools={"sven": binary}, files={"forks/t.json": kept})
+    assert code == 0
+    trial = out / load_report(out)["native_dir"]
+    argv = (trial / "agent" / "argv.txt").read_text().splitlines()
+    assert argv.index("--pinned-results") > argv.index("--rerun-toolcalls")
+    assert json.loads((trial / "agent" / "pinned.json").read_text()) == pins
+    assert SECRET not in "\n".join(argv)
+
+
+def test_a_continuation_without_pins_passes_no_pinned_results_flag(tmp_path, monkeypatch, local_images, stub_model):
+    binary = tmp_path / "bin" / "sven"
+    binary.parent.mkdir()
+    binary.write_text(FAKE_SVEN_FORK)
+    binary.chmod(0o755)
+    kept = '{"schema_version": "ATIF-v1.4", "steps": []}'
+    trace = {"path": "forks/t.json", "digest": "sha256:" + hashlib.sha256(kept.encode()).hexdigest()}
+    spec = make_spec(TASK, agent="sven", model=model(stub_model, key_file(tmp_path), protocol="openai"),
+                     agent_continuation={"trace": trace, "prompt": "Check the file."})
+    code, out = run_one(tmp_path, spec, monkeypatch, local_images, tools={"sven": binary}, files={"forks/t.json": kept})
+    assert code == 0
+    argv = (out / load_report(out)["native_dir"] / "agent" / "argv.txt").read_text().splitlines()
+    assert "--pinned-results" not in argv
 
 
 def test_the_steps_a_continuation_was_handed_are_marked_as_copied_context(tmp_path, monkeypatch, local_images, stub_model):

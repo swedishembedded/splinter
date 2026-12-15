@@ -124,6 +124,20 @@ fn is_live(live: &bool) -> bool {
     *live
 }
 
+/// The result a kept call of a continued conversation is given instead of
+/// being run again: an injected fault is the call's own failed result.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PinnedResult {
+    /// The `tool_call_id` of a kept call the conversation holds a result for.
+    pub call_id: String,
+    /// What the model reads as the call's result.
+    pub content: String,
+    /// Whether the call failed, as an executed failure reaches the model.
+    #[serde(default)]
+    pub is_error: bool,
+}
+
 /// An earlier attempt's conversation, cut at a kept step, that an attempt
 /// continues: its tool calls are run again in the fresh sandbox, so the
 /// workspace is as the conversation left it, before the model goes on.
@@ -135,6 +149,9 @@ pub struct Continuation {
     /// The user turn the continuation adds (guidance), or none: empty.
     #[serde(default)]
     pub prompt: String,
+    /// Kept calls that are not run again, each given the result it names.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pinned: Vec<PinnedResult>,
 }
 
 /// The wire protocol of a model connection.

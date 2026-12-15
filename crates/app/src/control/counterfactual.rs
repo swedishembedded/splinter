@@ -463,7 +463,12 @@ fn side_lines(name: &str, side: &Side) -> Vec<String> {
         } else {
             format!(" -> {}", m.calls.join(", "))
         };
-        format!("  {:>3} {:<6} {}{calls}", m.step, m.role, m.text)
+        let pinned = if m.pinned {
+            " (injected fault: its result is pinned, the call was not run)"
+        } else {
+            ""
+        };
+        format!("  {:>3} {:<6} {}{calls}{pinned}", m.step, m.role, m.text)
     }));
     lines
 }

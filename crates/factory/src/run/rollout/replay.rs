@@ -81,6 +81,11 @@ pub(crate) fn continuations(
         .as_ref()
         .and_then(|c| c.turn.clone())
         .unwrap_or_default();
+    let pinned = derived
+        .counterfactual
+        .as_ref()
+        .map(|c| c.pinned.clone())
+        .unwrap_or_default();
     let bytes = serde_json::to_vec_pretty(&kept).map_err(|e| stage_error(key, e))?;
     let relative = format!("{REPLAYS}/{}.json", derived.id().hex());
     let written = files.join(&relative);
@@ -108,6 +113,7 @@ pub(crate) fn continuations(
                     digest: digest.clone(),
                 },
                 prompt: turn.clone(),
+                pinned: pinned.clone(),
             },
         );
     }

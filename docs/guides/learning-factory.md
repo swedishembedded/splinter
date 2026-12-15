@@ -1998,7 +1998,7 @@ splinter derive corrections runs/vim-g1 --stage local --slot local/train/001-fir
 A counterfactual (see [counterfactual trajectories](../reference/datasets.md#counterfactual-trajectories)) is
 a recorded trajectory transformed at a branch point and continued by the same machinery: a replay stage for a
 branch, a corrected, replaced or removed action, removed instructions, an alternative solution, a shortened
-solution or an injected fault (whose notice is the turn the continuation adds); a fork correction of that one
+solution or an injected fault (whose failed result is pinned on the kept call, so sven does not run it); a fork correction of that one
 trial for a generated correction, its teacher held to the branch point by a schema `splinter trajectories
 correct` writes. Only the run's verified pass makes it evidence. Model proposals and batches are factory runs of
 `counterfactual.propose` and `counterfactual.apply`, one item per trajectory:

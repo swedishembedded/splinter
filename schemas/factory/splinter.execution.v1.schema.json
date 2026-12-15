@@ -168,6 +168,13 @@
       "description": "An earlier attempt's conversation, cut at a kept step, that an attempt\ncontinues: its tool calls are run again in the fresh sandbox, so the\nworkspace is as the conversation left it, before the model goes on.",
       "type": "object",
       "properties": {
+        "pinned": {
+          "description": "Kept calls that are not run again, each given the result it names.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PinnedResult"
+          }
+        },
         "prompt": {
           "description": "The user turn the continuation adds (guidance), or none: empty.",
           "type": "string",
@@ -379,6 +386,30 @@
           "type": "string",
           "const": "open"
         }
+      ]
+    },
+    "PinnedResult": {
+      "description": "The result a kept call of a continued conversation is given instead of\nbeing run again: an injected fault is the call's own failed result.",
+      "type": "object",
+      "properties": {
+        "call_id": {
+          "description": "The `tool_call_id` of a kept call the conversation holds a result for.",
+          "type": "string"
+        },
+        "content": {
+          "description": "What the model reads as the call's result.",
+          "type": "string"
+        },
+        "is_error": {
+          "description": "Whether the call failed, as an executed failure reaches the model.",
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "call_id",
+        "content"
       ]
     },
     "Protocol": {

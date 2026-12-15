@@ -370,7 +370,7 @@ fn a_generated_correction_is_written_by_the_teacher_at_its_branch_point_and_veri
 }
 
 #[test]
-fn an_injected_fault_is_the_turn_the_continuation_adds() {
+fn an_injected_fault_is_the_pinned_result_of_the_call_not_a_turn_the_continuation_adds() {
     let p = project(Outcome::Fail);
     let id = p.derive(
         "0",
@@ -381,9 +381,24 @@ fn an_injected_fault_is_the_turn_the_continuation_adds() {
     );
     p.backend.script(TASK, &[Outcome::Pass]);
     let replayed = p.replay(&p.ask(&id, None), None);
-    let prompt = p.continuation(&replayed.stage).prompt;
-    assert!(prompt.ends_with("permission denied"), "{prompt}");
-    assert!(prompt.contains("vim-vim"), "{prompt}");
+    let continuation = p.continuation(&replayed.stage);
+    assert_eq!(continuation.prompt, "", "the fault is no user turn");
+    let [pin] = continuation.pinned.as_slice() else {
+        panic!("{:?}", continuation.pinned);
+    };
+    assert_eq!(
+        (pin.content.as_str(), pin.is_error),
+        ("permission denied", true)
+    );
+    // What a comparison shows as an injected fault is a step whose result
+    // the trace records as pinned; the recorded run has none.
+    let compared = compare(&p.repo.root, &id).unwrap();
+    assert!(compared.original.steps.iter().all(|s| !s.pinned));
+    let derived = trajectories::counterfactual(&p.repo.root, &id).unwrap();
+    assert_eq!(
+        derived.derived.counterfactual.unwrap().pinned,
+        continuation.pinned
+    );
 }
 
 #[test]

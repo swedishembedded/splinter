@@ -201,8 +201,8 @@ In order; each is usable on its own and ends in its acceptance.
   reason and the proposal it applies, named by a `counterfactual`
   annotation event, never a `commit` (no dataset applies it to the
   recorded trial). `replay` runs it: the kept steps' tool calls again, the
-  agent on from the branch point (an injected fault's notice as the
-  continuation's turn); a generated correction runs as
+  agent on from the branch point (an injected fault's failed result pinned
+  on its kept call); a generated correction runs as
   `derive::corrections` restricted to its trial, the teacher held to the
   branch point by a generated schema (`keep_through` constant), its
   guidance the continuation's turn. Evidence: verified derived only once a
@@ -249,9 +249,15 @@ In order; each is usable on its own and ends in its acceptance.
   page is read (app reducer, control and read specs, the render spec at
   three sizes with its hit map, `splinter-factory/it/counterfactual_progress`,
   the `splinter/it/tui_counterfactual_batch` pseudo-terminal journey). What
-  remains: the acceptance run on a served model and the real worker; the
-  record of an injected fault shows its notice as a user turn, since sven
-  runs a kept call again and records its real result.
+  remains: the acceptance run on a served model and the real worker.
+  An injected fault is the failed result of the kept call: the
+  counterfactual keeps the action with its recorded results and names the
+  calls it pins (`Counterfactual::pinned`, the continuation's `pinned`),
+  the worker stages them and passes sven `--pinned-results`, so the agent
+  reads the fault as the tool's own result and the trace marks the
+  observation `extra.sven.pinned`; the comparison lists such a step as an
+  injected fault (`splinter-factory/it/counterfactuals`, the worker's
+  `test_agents` and, on real sven's mock model, `test_pinned`).
 - **IL-4 Graded, calibrated curation.** Grading policies apart from task
   verification; curation examples and policies; a structured decision
   model; calibration on a separate labelled collection (false acceptance and

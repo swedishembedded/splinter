@@ -146,6 +146,7 @@ pub(crate) fn continuations(
                     digest,
                 },
                 prompt: point.guidance,
+                pinned: Vec::new(),
             },
         );
     }

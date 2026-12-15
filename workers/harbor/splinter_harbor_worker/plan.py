@@ -290,6 +290,7 @@ def _agent_config(spec: ExecutionSpec, files_root: Path, gateway: GatewayAddress
         "harness": spec.agent.harness.path if spec.agent.harness else None,
         "fork_trace": spec.agent.continuation.trace.path if spec.agent.continuation else None,
         "fork_prompt": spec.agent.continuation.prompt if spec.agent.continuation else None,
+        "fork_pinned": [pin.model_dump() for pin in spec.agent.continuation.pinned] if spec.agent.continuation else [],
         "files_root": str(files_root),
         "system_prompt": prompt,
         "seed": spec.seed,
