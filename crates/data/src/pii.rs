@@ -307,6 +307,13 @@ impl Scrubber {
         scrubbed
     }
 
+    /// Scrubs every string in `value`, keys excepted, and returns the counts.
+    pub fn scrub_value(&self, value: &mut Value) -> Counts {
+        let mut counts = Counts::new();
+        self.walk(value, &mut counts);
+        counts
+    }
+
     fn walk(&self, value: &mut Value, counts: &mut Counts) {
         match value {
             Value::String(text) => {

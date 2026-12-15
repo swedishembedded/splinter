@@ -22,6 +22,13 @@
 //! image segments the text parts leave out, and the namespaced `extra`
 //! records of [`PASS_THROUGH_RECORDS`], verbatim and addressed by digest.
 //!
+//! A session that carries a host's usage record ([`USAGE_RECORD`]) is a
+//! customer's: whatever the reader asked, its secrets are removed and every
+//! string is put through the personal-data scrubber
+//! ([`splinter_data::pii::Scrubber`]); the detectors' version and the counts
+//! of what they replaced are recorded ([`PiiScrub`]). The usage record itself
+//! is a control record of the host and is kept as written.
+//!
 //! The same file captured again is the same source: its address covers the
 //! redacted content and what the origin records, which for the same bytes is
 //! the same.
@@ -36,8 +43,11 @@ use splinter_core::clock::Clock;
 use splinter_core::digest::{canonical_json, Digest};
 use splinter_core::extra::extra_records;
 use splinter_core::session_grant::{unstated_session, usage_terms, UsageRecordError, USAGE_RECORD};
-use splinter_core::source::{CapturedSource, Origin, PartContent, Redaction, SourceError};
+use splinter_core::source::{
+    CapturedSource, Origin, PartContent, PiiScrub, Redaction, SourceError,
+};
 use splinter_core::terms::{Terms, UsagePolicy};
+use splinter_data::pii::{Counts, Scrubber, DETECTORS_VERSION};
 use splinter_data::{projection_refusal, Unprojectable};
 
 use super::atif_keys::unknown_key;
@@ -120,6 +130,9 @@ pub struct RedactedSession {
     pub redactions: Vec<Redaction>,
     /// The SHA-256 of the bytes as read.
     pub source_sha256: Digest,
+    /// The personal-data scrub of a session carrying a host's usage record;
+    /// `None` for any other session.
+    pub scrub: Option<PiiScrub>,
 }
 
 /// Reads the ATIF trajectory `bytes` as a session: parsed, refused for a
@@ -171,23 +184,114 @@ pub fn read_session(bytes: &[u8], secrets: Secrets) -> Result<RedactedSession, S
     if !raw.steps.iter().any(|s| s.source == StepOrigin::User) {
         return Err(SessionRefusal::NoUserStep);
     }
-    if secrets == Secrets::Kept {
+    let customer = has_usage_record(&raw);
+    if secrets == Secrets::Kept && !customer {
         return Ok(RedactedSession {
             trajectory: raw,
             redactions: Vec::new(),
             source_sha256: Digest::sha256_of(bytes),
+            scrub: None,
         });
     }
     let mut value = serde_json::to_value(&raw).map_err(SessionRefusal::Write)?;
+    let usage = take_usage_record(&mut value);
     let mut found = Found::default();
     redact_trajectory(&mut value, &mut found);
+    let scrub = customer.then(|| scrub_personal_data(&mut value));
+    put_usage_record(&mut value, usage);
     let trajectory: Trajectory = serde_json::from_value(value)
         .map_err(|e| SessionRefusal::NotATrajectory(format!("after redaction: {e}")))?;
     Ok(RedactedSession {
         trajectory,
         redactions: found.into_redactions(),
         source_sha256: Digest::sha256_of(bytes),
+        scrub,
     })
+}
+
+/// Whether the trajectory carries a host's usage record: a customer's
+/// session, whose secrets and personal data are always removed.
+fn has_usage_record(trajectory: &Trajectory) -> bool {
+    trajectory
+        .extra
+        .as_ref()
+        .and_then(|extra| extra.get("sven"))
+        .and_then(|sven| sven.get("usage_record"))
+        .is_some()
+}
+
+/// Takes the usage record out of the trajectory `value`, so that nothing
+/// rewrites the host's control record (a terms reference can have the shape
+/// of a token).
+fn take_usage_record(value: &mut Value) -> Option<Value> {
+    value
+        .get_mut("extra")
+        .and_then(|extra| extra.get_mut("sven"))
+        .and_then(Value::as_object_mut)
+        .and_then(|sven| sven.remove("usage_record"))
+}
+
+fn put_usage_record(value: &mut Value, usage: Option<Value>) {
+    let Some(usage) = usage else { return };
+    if let Some(sven) = value
+        .get_mut("extra")
+        .and_then(|extra| extra.get_mut("sven"))
+        .and_then(Value::as_object_mut)
+    {
+        sven.insert("usage_record".into(), usage);
+    }
+}
+
+/// Scrubs personal data from what was said and done in the trajectory
+/// `value` (each step's message, reasoning, call arguments and observed
+/// results, the notes, and every subagent's the same way) and says what was
+/// replaced. Structural fields (ids, timestamps, names, `extra`) are left as
+/// written: a timestamp has the shape of a phone number.
+fn scrub_personal_data(value: &mut Value) -> PiiScrub {
+    let mut counts = Counts::new();
+    scrub_said(&Scrubber::new(), value, &mut counts);
+    PiiScrub {
+        detectors_version: DETECTORS_VERSION,
+        counts: counts
+            .into_iter()
+            .map(|(kind, n)| (kind.label().to_string(), n))
+            .collect(),
+    }
+}
+
+fn scrub_said(scrubber: &Scrubber, trajectory: &mut Value, counts: &mut Counts) {
+    let mut add = |value: Option<&mut Value>| {
+        if let Some(value) = value {
+            for (kind, n) in scrubber.scrub_value(value) {
+                *counts.entry(kind).or_insert(0) += n;
+            }
+        }
+    };
+    add(trajectory.get_mut("notes"));
+    if let Some(Value::Array(steps)) = trajectory.get_mut("steps") {
+        for step in steps {
+            add(step.get_mut("message"));
+            add(step.get_mut("reasoning_content"));
+            if let Some(Value::Array(calls)) = step.get_mut("tool_calls") {
+                for call in calls {
+                    add(call.get_mut("arguments"));
+                }
+            }
+            if let Some(Value::Array(results)) = step
+                .get_mut("observation")
+                .and_then(|o| o.get_mut("results"))
+            {
+                for result in results {
+                    add(result.get_mut("content"));
+                }
+            }
+        }
+    }
+    if let Some(Value::Array(nested)) = trajectory.get_mut("subagent_trajectories") {
+        for child in nested {
+            scrub_said(scrubber, child, counts);
+        }
+    }
 }
 
 /// The terms a session is taken under: those of its usage record, narrowed by
@@ -238,6 +342,7 @@ pub fn capture_session_under(
         trajectory,
         redactions,
         source_sha256,
+        scrub,
     } = read_session(bytes, secrets)?;
     if let Some(refusal) = projection_refusal(&trajectory) {
         return Err(SessionRefusal::Unprojectable(refusal));
@@ -259,6 +364,7 @@ pub fn capture_session_under(
         dropped_images: dropped_images(&trajectory),
         extra_records: extra_records(&trajectory, &PASS_THROUGH_RECORDS)
             .map_err(SessionRefusal::Write)?,
+        scrub,
     };
     let terms = session_terms(&trajectory, policy)?;
     Ok(CapturedSource::new(origin, parts, clock)?.with_terms(terms)?)

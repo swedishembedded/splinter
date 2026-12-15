@@ -140,6 +140,19 @@ pub struct Redaction {
     pub count: u32,
 }
 
+/// The personal-data scrub a customer's session went through before it was
+/// stored: which version of the detectors ran and how many of each kind
+/// they replaced. Only the counts are recorded, never what was found.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PiiScrub {
+    /// The detectors' version; a consumer can refuse a scrub older than its
+    /// policy.
+    pub detectors_version: u32,
+    /// How many of each kind (`email`, `phone`, `personnummer`, ...) were
+    /// replaced by a placeholder.
+    pub counts: BTreeMap<String, usize>,
+}
+
 /// Where a source came from.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -197,6 +210,10 @@ pub enum Origin {
         /// The namespaced records its producer attached, verbatim.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         extra_records: Vec<ExtraRecord>,
+        /// The personal-data scrub a session carrying a host's usage record
+        /// went through; absent for any other session.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        scrub: Option<PiiScrub>,
     },
 }
 

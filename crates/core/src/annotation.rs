@@ -89,6 +89,10 @@ pub enum AnnotationBody {
         /// The SHA-256 of the session file as read, which names the file the
         /// statement is about.
         session_sha256: Digest,
+        /// The personal-data scrub the session went through, when it
+        /// carried a host's usage record; absent otherwise.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        scrub: Option<crate::source::PiiScrub>,
     },
 }
 
@@ -442,6 +446,7 @@ pub fn intake_terms(notes: &[Annotation]) -> Option<Terms> {
         if let AnnotationBody::Intake {
             terms,
             session_sha256,
+            ..
         } = &note.body
         {
             match latest.iter_mut().find(|(file, _)| *file == session_sha256) {
@@ -468,6 +473,7 @@ mod tests {
             body: AnnotationBody::Intake {
                 terms,
                 session_sha256: Digest::sha256_of(file.as_bytes()),
+                scrub: None,
             },
         }
     }

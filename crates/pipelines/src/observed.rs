@@ -180,6 +180,7 @@ pub fn ingest_observed_sessions(
                 body: AnnotationBody::Intake {
                     terms: terms.clone(),
                     session_sha256: read.source_sha256.clone(),
+                    scrub: read.scrub.clone(),
                 },
             })?;
             for label in &observed.labels {

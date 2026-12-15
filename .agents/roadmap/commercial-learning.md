@@ -60,6 +60,19 @@ Built:
   them, withdrawn or not. Derived from the stores on every call, so it holds
   for datasets made before any withdrawal (`splinter-pipelines/it`
   `commercial_lineage`).
+- **Customer redaction (SPL-004).** A session carrying a host's usage record
+  is a customer's: `splinter_knowledge::capture::read_session` (the one reader
+  `session add`, `experiences ingest-sessions`, `absorb` and the factory's
+  session stages share) removes its secrets whatever the reader asked and runs
+  `splinter_data::pii::Scrubber` over what was said and done (messages,
+  reasoning, call arguments, results, notes; structural fields are left, a
+  timestamp has a phone number's shape). The detectors' version and counts are
+  recorded as `PiiScrub` in the source's origin and in each observed
+  experience's intake statement; the usage record itself is never rewritten.
+  Canaries (a key, an email, a personal number, a phone number) are shown absent
+  from the stored parts (`splinter-knowledge/it` `customer_scrub`) and from a
+  dataset built through intake (`observed_intake`). Redaction stays opt-in for
+  sessions with no record.
 - **Held withdrawn data (deletion lineage).** `splinter_pipelines::withdrawals::Held`
   walks up from a dataset (its experiences' intake statements and evidence,
   its source contents) or a release (its datasets, rehearsal, parent and
@@ -94,7 +107,7 @@ Decisions taken here:
   only; the factory's run index does not feed the lineage graph.
 - `dataset.sessions` reads session files and has no state root, so it does not
   check the root's rule.
-- Not started: redaction for customer-marked records, outcome and feedback intake.
+- Not started: outcome and feedback intake.
 - Physical erasure of a withdrawn record's stored bytes is not built.
   Experiences, sources and datasets are content-addressed and immutable, and
   `splinter_store::maintenance` collects only what nothing reaches; a dataset

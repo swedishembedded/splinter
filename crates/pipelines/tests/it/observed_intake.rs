@@ -489,3 +489,69 @@ fn a_tenants_root_takes_in_only_its_tenants_data_and_the_shared_root_only_what_m
     assert_eq!(report.sessions, 2);
     assert_eq!(report.refused.len(), 2);
 }
+
+#[test]
+fn a_customers_planted_secrets_and_personal_data_reach_no_dataset_and_the_scrub_is_recorded() {
+    use splinter_data::pii::DETECTORS_VERSION;
+
+    let canaries = [
+        "sk-canaryabcdefghijklmnopqrstuvwxyz0123",
+        "anna.canary@example.se",
+        "850709-1232",
+        "+46 70 123 45 67",
+    ];
+    let said = format!(
+        "Mail {} with key {} about pnr {}, phone {}",
+        canaries[1], canaries[0], canaries[2], canaries[3]
+    );
+    let (scratch, ctx) = context("observed-canary");
+    let dir = scratch.0.join("sessions");
+    let mut planted = customer("canary", "terms-2026-12", &said);
+    planted["steps"][1] = json!({"step_id": 2, "source": "agent", "message": said});
+    write(&dir, "canary.json", &planted);
+    // The operator did not ask for redaction: a customer's session is
+    // redacted and scrubbed regardless.
+    let own = ObservedIntake {
+        redact: false,
+        ..intake(None)
+    };
+    let report = ingest_observed_sessions(&ctx, std::slice::from_ref(&dir), &own).unwrap();
+    assert!(report.refused.is_empty(), "{:?}", report.refused);
+    let set = report.sides["train"].set.clone();
+    let built = sft_build(&ctx, &set);
+    assert!(built.records > 0);
+    let mut written = String::new();
+    for entry in walk(&built.path) {
+        written.push_str(&String::from_utf8_lossy(&fs::read(entry).unwrap()));
+    }
+    for canary in canaries {
+        assert!(!written.contains(canary), "{canary} reached the dataset");
+    }
+    let store = ctx.experiences();
+    let members = store.get_set(&set).unwrap().members;
+    let scrub = store
+        .annotations(&members[0])
+        .unwrap()
+        .annotations
+        .into_iter()
+        .find_map(|note| match note.body {
+            AnnotationBody::Intake { scrub, .. } => scrub,
+            _ => None,
+        })
+        .expect("the intake statement records the scrub");
+    assert_eq!(scrub.detectors_version, DETECTORS_VERSION);
+    assert!(scrub.counts["email"] > 0 && scrub.counts["personnummer"] > 0);
+}
+
+/// Every file under `dir`.
+fn walk(dir: &Path) -> Vec<std::path::PathBuf> {
+    let mut files = Vec::new();
+    if dir.is_file() {
+        files.push(dir.to_path_buf());
+        return files;
+    }
+    for entry in fs::read_dir(dir).unwrap() {
+        files.extend(walk(&entry.unwrap().path()));
+    }
+    files
+}

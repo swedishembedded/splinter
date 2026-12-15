@@ -43,6 +43,16 @@ A person's own sessions with an agent are ATIF trajectories (`*.atif.json`).
   reversed" loses "the"), which is why it runs only when asked. Give `--redact`
   (to `session add`, `absorb` and `experiences ingest-sessions`) for sessions
   that may hold a credential;
+- for a session that carries a host's usage record (a customer's session, see
+  below), removes secrets whether `--redact` was given or not, and replaces
+  personal data in what was said and done (each step's message, reasoning,
+  call arguments and results) with typed placeholders: `[EMAIL]`, `[PHONE]`,
+  `[PERSONNUMMER]`, `[ORGNR]`, `[IBAN]`, `[BANK_ACCOUNT]`, `[ADDRESS]`,
+  `[SECRET]`. The source's origin (and, for `experiences ingest-sessions`,
+  each experience's intake statement) records the detectors' version and how
+  many of each kind were replaced, never what. The detectors find structure
+  (check digits, known prefixes), not every way a person can be described;
+  the usage record itself is kept as written;
 - stores one part per step text (`step-000003-user`, `step-000004-agent`,
   `step-000004-calls`, `step-000004-observation`) beside the trajectory,
   so a claim cites a step by its ATIF `step_id` and a span into its part.
