@@ -23,29 +23,81 @@ class CurationSteps:
     def more_tasks(self) -> None:
         cli = self.cli
         with self.record.step("generate more tasks and run them"):
-            cli.run("config", "set", "connections.scripted",
-                    f'{{protocol: openai, url: "{self.models.url}/v1"}}')
-            cli.run("config", "set", "connections.brain", f'{{protocol: openai, url: "{self.brain.endpoint}"}}')
             cli.run("tasks", "vary", files.BASE_TASK, "--author", "scripted:author", "--out", "runs/vary", "--wait",
                     timeout=600)
             proposals = cli.json("tasks", "proposals")
             pending = proposals.get("proposals", proposals) if isinstance(proposals, dict) else proposals
-            self.record.check("every variant the author wrote is proposed", len(pending) == len(files.VARIANTS),
-                              f"{len(pending)} proposals of {len(files.VARIANTS)} variants")
+            authored = len(self.scenario.variants)
+            self.record.check("every variant the author wrote is proposed", len(pending) == authored,
+                              f"{len(pending)} proposals of {authored} variants")
             self.variant_tasks = []
             for index, proposal in enumerate(pending, start=2):
                 task = f"train/{index:03d}-sum"
                 cli.run("tasks", "admit", proposal["proposal"], "--as", task)
                 self.variant_tasks.append(task)
-            cli.run("tasks", "run", *self.variant_tasks, "--agent", "mock", "--environment",
-                    "environments/live.yaml", "--out", "runs/variants", "--wait", timeout=900)
+            cli.run("tasks", "run", *self.variant_tasks, *self.scenario.agent, "--environment",
+                    "environments/live.yaml", "--out", "runs/variants", "--wait", timeout=1800)
             listed = cli.json("trajectories", "list", "--filter", "task=train/", "--limit", "100")["items"]
             variants = [i for i in listed if i["run"].endswith("runs/variants")]
             passed = sorted(i["trial"]["task"] for i in variants if i["verification"] == "passed")
             failed = sorted(i["trial"]["task"] for i in variants if i["verification"] == "failed")
             self.variant_items = variants
+            # Two of each kind: one becomes a policy example, the others are what the decision model is calibrated on.
+            scripted = self.scenario.scripted_passes
+            mixed = len(passed) >= 2 and len(failed) >= 2
             self.record.check("the variants ran: the agent solved some and not others",
-                              len(passed) == 3 and len(failed) == 3, f"passed {passed}, failed {failed}")
+                              mixed and (scripted is None or len(passed) == scripted),
+                              f"passed {passed}, failed {failed}")
+        self.corrected: list[str] = []
+        variants_of = {task: self.variant_of(task) for task in failed}
+        to_correct = {task: variant for task, variant in variants_of.items() if variant.corrected}
+        if to_correct:
+            self.correct_variants(to_correct)
+
+    def variant_of(self, task: str) -> files.Variant:
+        """The variant the author wrote that `task` was admitted from, by the request its attempt was given."""
+        trial = self.cli.json("query", "trial", "runs/variants", "--stage", "attempts", "--slot", f"attempts/{task}/0")
+        steps = trial.get("trace", {}).get("steps", {}).get("items", [])
+        request = next((s.get("content") or "" for s in steps if s.get("role") == "user"), "")
+        return next(v for v in self.scenario.variants if v.instruction.strip() == request.strip())
+
+    def correct_variants(self, tasks: dict[str, files.Variant]) -> None:
+        """The person corrects the base agent's failed attempts at `tasks`: the action that wrote the answer is
+        replaced by one that writes the right answer, what the agent did after it is omitted, and the derived
+        trajectory is committed and replayed, so it is trained on only when the task's verifier passes its replay."""
+        cli = self.cli
+        with self.record.step("correct the failed variants' trajectories and replay them"):
+            replayed: dict[str, bool] = {}
+            for task, variant in tasks.items():
+                slot = f"attempts/{task}/0"
+                trial = cli.json("query", "trial", "runs/variants", "--stage", "attempts", "--slot", slot)
+                steps = trial.get("trace", {}).get("steps", {}).get("items", [])
+                writes = [s for s in steps if s.get("role") == "agent" and "answer.txt" in json.dumps(
+                    [c.get("arguments") for c in s.get("tool_calls") or []])]
+                if not writes:
+                    replayed[task] = False
+                    continue
+                wrong = int(writes[-1]["step_id"])
+                for later in (s for s in steps if s.get("role") == "agent" and int(s["step_id"]) > wrong):
+                    cli.run("trajectories", "annotate", "runs/variants", "--stage", "attempts", "--slot", slot,
+                            "--step", str(later["step_id"]), "--disposition", "omit", "--reason",
+                            "it followed the wrong answer")
+                expected = variant.expected
+                action = {"role": "assistant", "content": "", "tool_calls": [{
+                    "name": "write_file", "arguments": {"path": "answer.txt", "text": expected},
+                    "result": f"wrote {len(expected.encode())} bytes to answer.txt"}]}
+                edits = self.out / "edits" / f"{task.replace('/', '-')}.json"
+                edits.parent.mkdir(exist_ok=True)
+                edits.write_text(json.dumps([{"replace": {"step": wrong, "message": action}}]))
+                committed = cli.json("trajectories", "commit", "runs/variants", "--stage", "attempts", "--slot", slot,
+                                     "--edits", str(edits))
+                derived = committed.get("id") or committed.get("derived", {}).get("id")
+                result = cli.json("trajectories", "replay", str(derived), "--out",
+                                  f"runs/replay-{task.replace('/', '-')}", timeout=900)
+                replayed[task] = result.get("passed") is True
+            self.corrected = [task for task, passed in replayed.items() if passed]
+            self.record.check("each corrected variant's replay is verified by its task's verifier",
+                              replayed and all(replayed.values()), json.dumps(replayed))
 
     def curate(self) -> None:
         cli = self.cli
@@ -54,19 +106,23 @@ class CurationSteps:
             by_task = {i["trial"]["task"]: i for i in self.variant_items}
             ordered = sorted(by_task)
             passed = [t for t in ordered if by_task[t]["verification"] == "passed"]
-            failed = [t for t in ordered if by_task[t]["verification"] == "failed"]
+            failed = [t for t in ordered if by_task[t]["verification"] == "failed" and t not in self.corrected]
             self.examples = [passed[0], failed[0]]
             self.labelled = passed[1:] + failed[1:]
             started = time.monotonic()
-            for task in self.examples + self.labelled:
+            for task in self.examples + self.labelled + self.corrected:
                 slot = f"attempts/{task}/0"
-                verb = "approve" if task in passed else "exclude"
-                cli.json("derive", verb, "runs/variants", "--stage", "attempts", "--slot", slot, "--reason",
-                         "solved it as asked" if verb == "approve" else "the answer is wrong or missing")
+                if task in self.corrected:
+                    verb, reason = "approve", "corrected to the right answer, its replay verified"
+                elif task in failed:
+                    verb, reason = "exclude", "the answer is wrong or missing"
+                else:
+                    verb, reason = "approve", "solved it as asked"
+                cli.json("derive", verb, "runs/variants", "--stage", "attempts", "--slot", slot, "--reason", reason)
             for task in self.examples:
                 cli.json("curation", "example", "runs/variants", "--stage", "attempts", "--slot",
                          f"attempts/{task}/0", "--objective", "sft")
-            reviewed = len(self.examples) + len(self.labelled)
+            reviewed = len(self.examples) + len(self.labelled) + len(self.corrected)
             seconds = (time.monotonic() - started) / reviewed
             self.record.measure("review time per trajectory", round(seconds, 2), "s",
                                 f"the scripted reviewer's mean over {reviewed} reviews (decision, and the example)")

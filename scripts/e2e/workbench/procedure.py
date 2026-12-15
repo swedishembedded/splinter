@@ -20,21 +20,25 @@ import project as files
 from curation import CurationSteps
 from record import Record
 from release import ReleaseSteps
-from stack import Binaries, Brain, Failed, Processes, Splinter, wait_until
+from stack import Binaries, Brain, Failed, Hardware, Processes, Splinter, wait_until
 from standins import HubEmulator, ScriptedModels
 from terminal import Terminal
 
-# How long the mock waits in its command on the base task, so the person has time to follow and correct it.
-WAIT_SECONDS = 25
+# How long following the base attempt may take after its correction, past the wait it is told to make.
+FOLLOW_SECONDS = 180
 SLOT = f"attempts/{files.BASE_TASK}/0"
 
 
 class Procedure(CurationSteps, ReleaseSteps):
     """The whole procedure over one stack; the mixins hold its later steps."""
 
-    def __init__(self, out: Path, binaries: Binaries, seed: int | None):
+    def __init__(self, out: Path, binaries: Binaries, scenario: files.Scenario, hardware: Hardware, store: Path | None,
+                 seed: int | None):
         self.out = out
         self.binaries = binaries
+        self.scenario = scenario
+        self.hardware = hardware
+        self.store = store
         self.seed = seed if seed is not None else int.from_bytes(os.urandom(4), "little")
         self.record = Record(out)
         self.processes = Processes()
@@ -45,11 +49,16 @@ class Procedure(CurationSteps, ReleaseSteps):
         self.brain: Brain | None = None
         self.cli: Splinter | None = None
         self.proj = out / "project"
+        self.card_started: float | None = None
+        self.card_released: float | None = None
+        self.training_seconds: float | None = None
+        self.promoted = False
 
     # -- the frame ----------------------------------------------------------------------------------------------
 
     def run(self) -> None:
-        print(f"toy base seed {self.seed} (--seed {self.seed} draws the same weights)", flush=True)
+        if self.store is None:
+            print(f"toy base seed {self.seed} (--seed {self.seed} draws the same weights)", flush=True)
         self.start_stack()
         self.author()
         self.base_attempt()
@@ -71,17 +80,28 @@ class Procedure(CurationSteps, ReleaseSteps):
 
     def start_stack(self) -> None:
         with self.record.step("start the stack"):
-            self.brain = Brain(self.binaries, self.out / "brain", self.processes, self.seed)
+            model = self.scenario.model
+            self.card_started = time.monotonic()
+            self.brain = Brain(self.binaries, self.out / "brain", self.processes, self.hardware, model, self.store,
+                               self.seed)
             self.brain.start()
-            self.models = ScriptedModels(files.variants())
+            self.models = ScriptedModels(self.scenario.authored_variants())
             self.hub = HubEmulator()
             home = self.out / "home"
             home.mkdir()
             self.cli = Splinter(self.binaries, self.proj, self.out / "state", self.brain, home,
                                 self.out / "splinter.log")
-            self.record.check("brain serves the toy base", any(m["id"] == "local/toy" for m in
-                                                                self.brain.get("/models")["data"]),
-                              f"{self.brain.endpoint} lists local/toy")
+            # The machine's settings: how the scripted models and brain are reached, and attempts asked of brain as
+            # many at once as it decodes.
+            for key, value in (("connections.scripted", f'{{protocol: openai, url: "{self.models.url}/v1"}}'),
+                               ("connections.brain", f'{{protocol: openai, url: "{self.brain.endpoint}"}}'),
+                               ("execution.concurrency", f"{{attempt.collect: {self.hardware.max_batch}}}")):
+                self.cli.run("config", "set", key, value, cwd=self.out)
+            listed = any(m["id"] == model for m in self.brain.get("/models")["data"])
+            seconds = self.brain.warm()
+            self.record.check(f"brain serves the base {model} and answers", listed,
+                              f"{self.brain.endpoint} lists {model} on {self.hardware.device}; its first answer "
+                              f"took {seconds:.0f} s")
 
     def failed(self, why: str) -> None:
         self.record.failure = why
@@ -92,6 +112,7 @@ class Procedure(CurationSteps, ReleaseSteps):
 
     def finish(self) -> None:
         self.processes.stop_all()
+        self.measure_card_hours()
         for service in (self.models, self.hub):
             if service is not None:
                 service.stop()
@@ -100,6 +121,28 @@ class Procedure(CurationSteps, ReleaseSteps):
                                 str(p.relative_to(self.proj)) for p in self.written if p.is_relative_to(self.proj)))
         self.record.write({"seed": self.seed, "notes": self.notes})
 
+    def measure_card_hours(self) -> None:
+        """The card hours the run held its card for (from the stack's brain starting to its stopping), of them its
+        training's, and per improvement the capability's gate verified."""
+        name = "card hours per verified improvement"
+        if not self.hardware.card:
+            self.record.unmeasured(name, "trained on the CPU: no card was used")
+            return
+        if self.card_started is None:
+            self.record.unmeasured(name, "the stack never started")
+            return
+        held = ((self.card_released or time.monotonic()) - self.card_started) / 3600
+        self.record.measure("card hours", round(held, 3), "card hours",
+                            f"{self.hardware.device} held by the stack's brain, from its start until it was stopped")
+        if self.training_seconds is not None:
+            self.record.measure("training card hours", round(self.training_seconds / 3600, 3), "card hours",
+                                "from the training run's start to its completion, the controller kill included")
+        if self.promoted:
+            self.record.measure(name, round(held, 3), "card hours", "the card hours of the run, which the gate "
+                                "promoted one verified improvement in")
+        else:
+            self.record.unmeasured(name, "no improvement was verified: the capability's gate did not promote one")
+
     def workbench(self) -> Terminal:
         return Terminal(self.cli.argv("tui"), self.proj, self.cli.env)
 
@@ -107,6 +150,15 @@ class Procedure(CurationSteps, ReleaseSteps):
         path = self.proj / relative
         files.write(path, text, self.written)
         return path
+
+    def new_task(self, task: files.Task, *extra: str) -> None:
+        """`splinter tasks new` for `task`, its expected answer a file beside the project."""
+        expected = self.out / "expected" / f"{task.id.replace('/', '-')}.txt"
+        expected.parent.mkdir(exist_ok=True)
+        expected.write_text(task.expected)
+        collection = ["--collection", task.collection] if task.collection else []
+        self.cli.run("tasks", "new", task.id, *collection, "--instruction", task.instruction, "--family", task.family,
+                     "--expect", f"answer.txt={expected}", *extra)
 
     # -- 1. author: an empty project, a capability, a task, validated --------------------------------------------
 
@@ -126,26 +178,15 @@ class Procedure(CurationSteps, ReleaseSteps):
             self.record.check("the workbench opens on the empty project and quits cleanly",
                               code == 0, f"exit {code}; it showed {len(shown.split())} words")
         with self.record.step("create a capability, its collections and its tasks"):
-            self.write("capabilities/sums.yaml", files.CAPABILITY)
+            scenario = self.scenario
+            self.write("capabilities/sums.yaml", scenario.capability())
             for name, root in (("held", "held"), ("transfer", "transfer"), ("retention", "retention")):
                 self.write(f"collections/{name}.yaml", files.collection(name, root))
-            expected = self.out / "expected-5.txt"
-            expected.write_text("5\n")
             solution = self.out / "solve.sh"
-            solution.write_text("echo 5 > answer.txt\n")
-            cli.run("tasks", "new", files.BASE_TASK, "--instruction", files.BASE_INSTRUCTION, "--family", "sums",
-                    "--expect", f"answer.txt={expected}", "--solution", str(solution))
-            for collection, prefix, rows, phrase, op, family in (
-                    ("held", "eval", files.HELD, files.sum_instruction, lambda a, b: a + b, "sums"),
-                    ("transfer", "eval", files.TRANSFER, files.transfer_instruction, lambda a, b: a + b, "totals"),
-                    ("retention", "eval", files.RETENTION, files.product_instruction, lambda a, b: a * b,
-                     "products")):
-                for index, (a, b) in enumerate(rows, start=1):
-                    answer = self.out / f"expected-{collection}-{index}.txt"
-                    answer.write_text(f"{op(a, b)}\n")
-                    cli.run("tasks", "new", f"{prefix}/{index:03d}-{collection}", "--collection",
-                            f"collections/{collection}.yaml", "--instruction", phrase(a, b), "--family", family,
-                            "--expect", f"answer.txt={answer}")
+            solution.write_text(scenario.solution)
+            self.new_task(scenario.base_task, "--solution", str(solution))
+            for task in scenario.evaluations:
+                self.new_task(task)
             shown = cli.json("capability", "show", "sums")
             listed = cli.json("capability", "list")
             problems = json.dumps(listed)
@@ -164,10 +205,10 @@ class Procedure(CurationSteps, ReleaseSteps):
     def base_attempt(self) -> None:
         cli = self.cli
         with self.record.step("run the task with the base agent, live"):
-            self.write("mock/responses.yaml", files.mock_responses(WAIT_SECONDS))
-            self.write("profiles/mock.yaml", files.PROFILE)
+            for relative, text in self.scenario.agent_files.items():
+                self.write(relative, text)
             self.write("environments/live.yaml", files.LIVE_ENVIRONMENT)
-            cli.run("tasks", "run", files.BASE_TASK, "--agent", "mock", "--environment", "environments/live.yaml",
+            cli.run("tasks", "run", files.BASE_TASK, *self.scenario.agent, "--environment", "environments/live.yaml",
                     "--out", "runs/base")
 
             def live():
@@ -195,8 +236,9 @@ class Procedure(CurationSteps, ReleaseSteps):
                                         cwd=self.proj, env=cli.env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                         text=True)
             time.sleep(2)
-            sent = cli.run("attempts", "correct", "runs/base", f"attempts/{files.BASE_TASK}#0", files.CORRECTION)
-            followed, _ = follower.communicate(timeout=WAIT_SECONDS + 120)
+            sent = cli.run("attempts", "correct", "runs/base", f"attempts/{files.BASE_TASK}#0",
+                           self.scenario.correction)
+            followed, _ = follower.communicate(timeout=FOLLOW_SECONDS)
             (self.out / "follow.txt").write_text(followed)
             self.record.check("the correction reaches the running session", "intervention" in sent.stdout,
                               sent.stdout.strip()[:200])
@@ -241,12 +283,15 @@ class Procedure(CurationSteps, ReleaseSteps):
             cli.run("trajectories", "annotate", "runs/base", "--stage", "attempts", "--slot", SLOT, "--step",
                     str(ids["wait"]), "--disposition", "omit", "--reason", "it only waited")
             annotations = cli.json("trajectories", "annotations", "runs/base", "--stage", "attempts", "--slot", SLOT)
-            text = json.dumps(annotations)
-            self.record.check("both dispositions are recorded", "context-only" in text and "omit" in text,
-                              text[:300])
+            effective = {key.rsplit("#", 1)[-1]: value for key, value in annotations.get("effective", {}).items()}
+            wanted = {str(ids["closing"]): "context-only", str(ids["wait"]): "omit"}
+            self.record.check("each disposition is recorded",
+                              all(effective.get(step) == value for step, value in wanted.items()),
+                              json.dumps(effective)[:300])
         with self.record.step("inspect the projected record"):
             # The dataset being built names the record's target, so the workbench projects the trajectory for it.
-            self.write("datasets/sums-sft.yaml", files.dataset_spec(["runs/base", "runs/variants"]))
+            self.write("datasets/sums-sft.yaml",
+                       files.dataset_spec(self.scenario.target, ["runs/base", "runs/variants"]))
             screen = Terminal(self.cli.argv("tui", "--run", "runs/base"), self.proj, self.cli.env)
             try:
                 screen.wait_for("Stages of runs/base", seconds=60)
@@ -260,7 +305,7 @@ class Procedure(CurationSteps, ReleaseSteps):
                               "not counted" not in shown, next((line.strip(" │") for line in shown.splitlines()
                                                                 if "tokens:" in line), "no token line"))
             preview = cli.json("trajectories", "preview", "runs/base", "--stage", "attempts", "--slot", SLOT,
-                               "--draft", "--target", "brain:local/toy")
+                               "--draft", "--target", self.scenario.target)
             text = json.dumps(preview)
             (self.out / "preview.json").write_text(json.dumps(preview, indent=2))
             per_token = "segments" in text or "rendered" in text
@@ -300,7 +345,7 @@ class Procedure(CurationSteps, ReleaseSteps):
 
     @staticmethod
     def message_ids(trial: dict) -> dict[str, int]:
-        """The step ids of the mock's wait and of its closing reply in the base trajectory."""
+        """The step ids of the agent's wait and of its closing reply in the base trajectory."""
         found: dict[str, int] = {}
         for step in trial.get("trace", {}).get("steps", {}).get("items", []):
             calls = json.dumps(step.get("tool_calls", []))

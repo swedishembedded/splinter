@@ -266,6 +266,14 @@ test/e2e/workbench:
 	$(CARGO) build --locked $(PROFILE) -p splinter -p splinter-sandbox --bins
 	python3 -I scripts/e2e/workbench/qualify.py --out "$(WORKBENCH_OUT)" --splinter "$(or $(CARGO_TARGET_DIR),target)/release/splinter" --confine "$(or $(CARGO_TARGET_DIR),target)/release/splinter-confine" --worker workers/harbor/.venv/bin/splinter-harbor-worker --brain "$(BRAIN_BIN)" --qwen3 "$(QWEN3_BIN)" --sven "$(SVEN_BIN)"
 
+WORKBENCH_MODEL ?= Qwen/Qwen3-4B
+WORKBENCH_DEVICE ?= gpu0
+## test/e2e/workbench/served - the same procedure with sven on a model of brain's store, served by brain on a card, as the base agent and the evaluated candidate, so the capability's gate can promote a verified improvement; card hours measured (WORKBENCH_OUT; WORKBENCH_MODEL, default Qwen/Qwen3-4B; WORKBENCH_DEVICE, default gpu0, CUDA; MODELS_DIR, read only; BRAIN_BIN, SVEN_BIN; needs `make worker/install`)
+test/e2e/workbench/served:
+	test -n "$(WORKBENCH_OUT)" || { echo "test/e2e/workbench/served: give WORKBENCH_OUT=<a new directory outside the repository>"; exit 2; }
+	$(CARGO) build --locked $(PROFILE) -p splinter -p splinter-sandbox --bins
+	python3 -I scripts/e2e/workbench/qualify.py --out "$(WORKBENCH_OUT)" --splinter "$(or $(CARGO_TARGET_DIR),target)/release/splinter" --confine "$(or $(CARGO_TARGET_DIR),target)/release/splinter-confine" --worker workers/harbor/.venv/bin/splinter-harbor-worker --brain "$(BRAIN_BIN)" --sven "$(SVEN_BIN)" --model "$(WORKBENCH_MODEL)" --models-dir "$(MODELS_DIR)" --device "$(WORKBENCH_DEVICE)" --backend cuda --max-batch 8
+
 # ---------------------------------------------------------------------------
 ## schemas - default: schemas/generate
 schemas: schemas/generate
@@ -698,7 +706,7 @@ help:
 	@bash scripts/make-help.sh
 
 # Declared last so every generated list above is already defined.
-.PHONY: schemas schemas/generate help build build/crate $(BUILD_CRATE_TARGETS) test test/crate $(TEST_CRATE_TARGETS) test/e2e test/e2e/brain-sven test/e2e/workbench test/families test/methods test/online test/online/watchdog test/online/watchdog/fault test/online/watchdog/clean test/online/pinned test/online/merged test/online/bench test/online/bench/prepare test/online/tools test/online/tools/tasks test/contract test/contract/brain test/contract/brain/session test/package test/worker worker worker/install fmt \
+.PHONY: schemas schemas/generate help build build/crate $(BUILD_CRATE_TARGETS) test test/crate $(TEST_CRATE_TARGETS) test/e2e test/e2e/brain-sven test/e2e/workbench test/e2e/workbench/served test/families test/methods test/online test/online/watchdog test/online/watchdog/fault test/online/watchdog/clean test/online/pinned test/online/merged test/online/bench test/online/bench/prepare test/online/tools test/online/tools/tasks test/contract test/contract/brain test/contract/brain/session test/package test/worker worker worker/install fmt \
 	install package package/deb package/deb/release package/deb/publish release release/patch release/minor release/major release/notes release/publish _release/preflight _release/finalize \
 	check check/fmt check/clippy check/papers check/gates check/gates/text-hygiene check/gates/spdx check/gates/lock-pushed $(GATE_TARGETS) \
 	lease lease/test lease/doctor lease/gpu lease/gpu/run lease/card lease/card/run lease/worktree lease/worktree/add lease/worktree/list lease/worktree/remove \

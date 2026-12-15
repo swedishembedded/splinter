@@ -28,6 +28,13 @@ make test/e2e                      # lists the end-to-end targets
   looks are checked in the workbench on a pseudo-terminal; `DIR/report.md` lists every check and the product
   measurements. It needs `make worker/install`, `BRAIN_BIN` (with brain's qwen3 sample beside it, `QWEN3_BIN`) and
   `SVEN_BIN` (a build with `--control-socket`); `DIR` must be new or empty and outside the repository.
+- `make test/e2e/workbench/served WORKBENCH_OUT=DIR` runs the same procedure with sven on a model of brain's store
+  (`WORKBENCH_MODEL`, default Qwen/Qwen3-4B), served by brain on one card (`WORKBENCH_DEVICE`, default gpu0, CUDA),
+  as the base agent and the evaluated candidate, so the capability's gate can promote a verified improvement. Its
+  capability is a ledger format the held-out tasks name and never define; the person corrects the base agent's
+  attempts at it (the live attempt through sven, failed variants by replacing the action that wrote the answer,
+  each correction verified by a replay), so what is trained on teaches what the base does not know. The model's files
+  are linked into brain's own store under `DIR`, so `MODELS_DIR` is only read. The report adds the card hours.
 - The workbench's training form and the command line's releases against a started brain on a toy base on the CPU
   are ignored tests of the `splinter` crate, run with brain's directory (holding `brain` and its qwen3 sample) first
   on `PATH`: a full fine-tune checked by brain from the form, started, trained and served by name, and a run's adapter

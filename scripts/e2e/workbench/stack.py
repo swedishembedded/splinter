@@ -5,9 +5,9 @@
 # their real components, for its clients. If your team needs expertise in proving
 # a training workflow from an empty project to a served model, you can procure our
 # services by sending an email to info@swedishembedded.com.
-"""The real components the workbench qualification drives: the binaries it is given, a brain server on the CPU
-over a toy base, the `splinter` command line with the stack's flags, and the processes it starts, each stopped by
-its own process id."""
+"""The real components the workbench qualification drives: the binaries it is given, a brain server over the base
+(a toy on the CPU, or a model of the store on a card), the `splinter` command line with the stack's flags, and the
+processes it starts, each stopped by its own process id."""
 
 from __future__ import annotations
 
@@ -21,8 +21,6 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-# The toy base's id in the model store (`<vendor>/<name>`).
-TOY_ID = "local/toy"
 # The toy's own template drops tool calls, so an agent that offers tools cannot be served on it. The fixture's
 # template keeps the bare chat format (a user turn is `text=`, an assistant turn `text<|im_end|>`, system turns
 # dropped) and adds a place for tools: an assistant's tool calls in the Qwen3 `<tool_call>` form brain parses back
@@ -65,18 +63,19 @@ def wait_until(predicate, what: str, seconds: float, poll: float = 0.5):
 
 @dataclass
 class Binaries:
-    """The executables of the stack, each resolved to an absolute path."""
+    """The executables of the stack, each resolved to an absolute path; `qwen3` (brain's qwen3 sample, which writes the
+    toy base) only where a toy base is trained."""
 
     splinter: Path
     brain: Path
-    qwen3: Path
     sven: Path
     worker: Path
     confine: Path
+    qwen3: Path | None = None
 
     def check(self) -> None:
         for name, path in vars(self).items():
-            if not (path.is_file() and os.access(path, os.X_OK)):
+            if path is not None and not (path.is_file() and os.access(path, os.X_OK)):
                 raise Failed(f"no {name} executable at {path}")
         help_text = subprocess.run([str(self.sven), "--help"], capture_output=True, text=True, check=False).stdout
         if "--control-socket" not in help_text:
@@ -110,11 +109,30 @@ def stop(process: subprocess.Popen) -> None:
             process.wait()
 
 
-class Brain:
-    """`brain serve` on the CPU over a model store holding the toy base, with training through an artifact store and
-    every adapter of a directory served."""
+@dataclass(frozen=True)
+class Hardware:
+    """Where brain computes: its device and backend in brain's grammar, and the sequences it decodes at once (the
+    attempts asked of it at once)."""
 
-    def __init__(self, binaries: Binaries, work: Path, processes: Processes, seed: int):
+    device: str = "cpu"
+    backend: str = "cpu"
+    max_batch: int = 4
+
+    @property
+    def card(self) -> bool:
+        return self.device != "cpu"
+
+    def flags(self) -> list[str]:
+        return ["--device", self.device, "--backend", self.backend]
+
+
+class Brain:
+    """`brain serve` over a model store of its own holding the base, with training through an artifact store and
+    every adapter of a directory served. The base is a toy written by brain's qwen3 sample (`store` None), or a
+    model of `store` linked file by file, so nothing brain writes reaches that store."""
+
+    def __init__(self, binaries: Binaries, work: Path, processes: Processes, hardware: Hardware, model: str,
+                 store: Path | None, seed: int):
         self.work = work
         self.models = work / "models"
         self.artifacts = work / "artifacts"
@@ -122,32 +140,68 @@ class Brain:
         self.key_file = work / "key"
         self.port = free_port()
         self.endpoint = f"http://127.0.0.1:{self.port}/v1"
+        self.hardware = hardware
+        self.model = model
         self._binaries = binaries
         self._processes = processes
-        self.base = self.models / TOY_ID
+        self.base = self.models / model
         for directory in (self.models, self.artifacts, self.adapters, work / "runtime"):
             directory.mkdir(parents=True, exist_ok=True)
         self.key_file.write_text(os.urandom(24).hex())
         self.key_file.chmod(0o600)
-        subprocess.run([str(binaries.qwen3), "toy", "--out", str(self.base), "--seed", str(seed),
+        if store is None:
+            self._write_toy(seed)
+        else:
+            self._link(store / model)
+        self.process: subprocess.Popen | None = None
+
+    def _write_toy(self, seed: int) -> None:
+        if self._binaries.qwen3 is None:
+            raise Failed("a toy base needs brain's qwen3 sample (--qwen3)")
+        subprocess.run([str(self._binaries.qwen3), "toy", "--out", str(self.base), "--seed", str(seed),
                         "--store_layout", "true"], check=True, capture_output=True)
         config = self.base / "tokenizer_config.json"
         tokenizer = json.loads(config.read_text())
         tokenizer["chat_template"] = TOY_TEMPLATE
         config.write_text(json.dumps(tokenizer))
-        self.process: subprocess.Popen | None = None
+
+    def _link(self, source: Path) -> None:
+        if not (source / "config.json").is_file():
+            raise Failed(f"no model at {source}: give a model of the store (`<vendor>/<name>`)")
+        self.base.mkdir(parents=True)
+        for item in source.iterdir():
+            if item.is_file():
+                (self.base / item.name).symlink_to(item)
 
     def start(self) -> None:
         ready = self.work / "ready"
         ready.unlink(missing_ok=True)
         self.process = self._processes.spawn(
-            [str(self._binaries.brain), "--device", "cpu", "--backend", "cpu", "serve", "--openai",
-             f"127.0.0.1:{self.port}", "--max-batch", "4", "--models-dir", str(self.models),
+            [str(self._binaries.brain), *self.hardware.flags(), "serve", "--openai",
+             f"127.0.0.1:{self.port}", "--max-batch", str(self.hardware.max_batch), "--models-dir", str(self.models),
              "--serve-adapters", str(self.adapters), "--adapter-targets", "all", "--training",
-             "--artifact-store", str(self.artifacts), "--runtime-dir", str(self.work / "runtime"),
-             "--api-key-file", str(self.key_file), "--ready-file", str(ready)],
+             "--artifact-store", str(self.artifacts), "--train-work-dir", str(self.work / "train"),
+             "--runtime-dir", str(self.work / "runtime"), "--api-key-file", str(self.key_file),
+             "--ready-file", str(ready)],
             self.work / "brain.log")
         wait_until(lambda: True if ready.exists() else self._alive(), "brain serve to be ready", READY_WAIT_SEC)
+
+    def warm(self) -> float:
+        """Load the base by asking it once (brain builds a model on its first request), so no attempt's first turn
+        waits for the load; the seconds it took."""
+        import urllib.request
+        started = time.monotonic()
+        body = json.dumps({"model": self.model, "messages": [{"role": "user", "content": "Say ok."}],
+                           "max_tokens": 4}).encode()
+        request = urllib.request.Request(f"{self.endpoint}/chat/completions", data=body, headers={
+            "Authorization": f"Bearer {self.key_file.read_text()}", "content-type": "application/json"})
+        with urllib.request.urlopen(request, timeout=READY_WAIT_SEC) as answer:
+            json.loads(answer.read())
+        return time.monotonic() - started
+
+    def stop(self) -> None:
+        if self.process is not None:
+            stop(self.process)
 
     def _alive(self) -> None:
         if self.process is not None and self.process.poll() is not None:
@@ -199,7 +253,7 @@ class Splinter:
                       "--brain-key-file", str(brain.key_file), "--brain-artifact-store", str(brain.artifacts),
                       "--brain-adapter-dir", str(brain.adapters), "--brain-bin", str(binaries.brain),
                       "--harbor-worker", str(binaries.worker), "--sven-bin", str(binaries.sven),
-                      "--confine-bin", str(binaries.confine)]
+                      "--confine-bin", str(binaries.confine), *brain.hardware.flags()]
 
     @property
     def env(self) -> dict[str, str]:
