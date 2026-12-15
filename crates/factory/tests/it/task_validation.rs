@@ -326,6 +326,7 @@ fn a_task_whose_verifier_an_attack_beats_is_not_valid_and_says_which_and_why() {
     let trainer = FakeTrainer::default();
     let run = root.join("runs/validate");
     let services = Services {
+        withdrawals: None,
         backend: &backend,
         trainer: Some(&trainer),
         models: None,
