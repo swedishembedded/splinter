@@ -28,6 +28,7 @@ mod project_cli;
 mod project_recovery;
 mod pty;
 mod report_text;
+mod started_brain;
 mod trajectories_cli;
 mod tui_authoring;
 mod tui_counterfactuals;

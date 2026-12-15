@@ -18,6 +18,15 @@ make test/e2e                      # lists the end-to-end targets
 - `make test/e2e/brain-sven` has brain serve Qwen3-0.6B and sven complete a tool-using task with it, judged on a
   number only a file holds. It runs on the CPU backend and exits 3, never 0, when a binary or the model is missing, so a
   skipped run is never read as a pass. Name the binaries with `BRAIN_BIN`, `SVEN_BIN` and the store with `MODELS_DIR`.
+- The workbench's training form and the command line's releases against a started brain on a toy base on the CPU
+  are ignored tests of the `splinter` crate, run with brain's directory (holding `brain` and its qwen3 sample) first
+  on `PATH`: a full fine-tune checked by brain from the form, started, trained and served by name, and a run's adapter
+  and full releases written as GGUFs by `splinter release export --gguf Q8_0`.
+
+  ```bash
+  PATH="$BRAIN_DIR:$PATH" cargo test --release --locked -p splinter --test it -- --ignored started_brain
+  ```
+
 - The learning factory's end-to-end scenarios run in `cargo test -p splinter-factory --test it`, against scripted
   models, a fake execution backend and a scripted trainer, with no experience database:
 
