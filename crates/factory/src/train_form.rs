@@ -58,9 +58,9 @@ pub struct TrainingForm {
     pub replay_share: Option<f64>,
     /// The base model's reference (`brain:Qwen/Qwen3-4B`).
     pub base: String,
-    /// The method: `lora` or `full`.
+    /// The method: `lora` (an adapter) or `full` (every weight).
     pub method: String,
-    /// The adapter's rank.
+    /// The adapter's rank; a full fine-tune has none, and refuses one.
     pub rank: Option<u32>,
     /// The peak learning rate.
     pub learning_rate: Option<f32>,
@@ -68,7 +68,9 @@ pub struct TrainingForm {
     pub steps: Option<u32>,
     /// The budget in passes over the records, in place of steps.
     pub epochs: Option<f64>,
-    /// What the base is held in while it trains (`bf16`, `int8`, ...).
+    /// What the base is held in while an adapter trains (`bf16`, `int8`,
+    /// ...); for a full fine-tune, what each trained parameter is stored as
+    /// (`state=int8,sr=on`).
     pub precision: Option<String>,
     /// The longest training row, in tokens.
     pub max_block: Option<u32>,
@@ -99,10 +101,29 @@ impl TrainingForm {
         put("learning_rate", self.learning_rate.map(|v| json!(v)));
         put("grad_accum", self.grad_accum.map(Value::from));
         put("max_block", self.max_block.map(Value::from));
-        put("base_precision", self.precision.clone().map(Value::from));
+        put(
+            self.precision_param(),
+            self.precision.clone().map(Value::from),
+        );
         put("eval_every", self.eval_every.map(Value::from));
         put("checkpoint_every", self.checkpoint_every.map(Value::from));
         params
+    }
+
+    /// Whether the form trains every weight rather than an adapter.
+    fn is_full(&self) -> bool {
+        self.method == crate::training::FULL
+    }
+
+    /// The trainer's parameter the form's precision is: what the frozen base
+    /// is held in under an adapter, what each trained parameter is stored as
+    /// in a full fine-tune.
+    fn precision_param(&self) -> &'static str {
+        if self.is_full() {
+            "train_precision"
+        } else {
+            "base_precision"
+        }
     }
 
     /// The form's training as its added stage would send it, over the
@@ -271,7 +292,7 @@ impl TrainingForm {
     /// The action of brain's `brain/train` the method runs.
     #[must_use]
     pub fn brain_action(&self) -> &'static str {
-        if self.method == "full" {
+        if self.is_full() {
             "full_train"
         } else {
             "train"
@@ -295,14 +316,18 @@ impl TrainingForm {
             }
         };
         put("steps", self.steps.map(Value::from));
-        put(
-            "rank",
-            self.rank.filter(|_| self.method != "full").map(Value::from),
-        );
+        put("rank", self.rank.map(Value::from));
         put("lr", self.learning_rate.map(|v| json!(v)));
         put("grad_accum", self.grad_accum.map(Value::from));
         put("max_block", self.max_block.map(Value::from));
-        put("base_format", self.precision.clone().map(Value::from));
+        put(
+            if self.is_full() {
+                "train_precision"
+            } else {
+                "base_format"
+            },
+            self.precision.clone().map(Value::from),
+        );
         put("eval_every", self.eval_every.map(Value::from));
         put("checkpoint_every", self.checkpoint_every.map(Value::from));
         put("replay_share", self.replay_share.map(Value::from));

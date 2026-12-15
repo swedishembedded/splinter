@@ -93,18 +93,20 @@ by brain from the checkpoint with no merge.
 `splinter dataset train RUN STAGE --base REF` trains a candidate on the dataset stage `STAGE` of `RUN` as a fork of
 that run: its recipe is the run's own with one more `model.train` stage (`trained`, over `$stages.STAGE.dataset`, the
 base as the model role `trained-base`), so nothing the run computed is computed again. The settings are the stage's:
-`--method` (`lora`: `model.train` trains adapters, and any other method is refused when the run is checked),
-`--rank`, `--learning-rate`, `--steps` or `--epochs`, `--precision`, `--max-block`, `--grad-accum`, `--replay STAGE`
+`--method` (`lora`, an adapter, or `full`, every weight as [above](#full-fine-tune), checked and trained as
+brain's `full_train`), `--rank` (`lora` only), `--learning-rate`, `--steps` or `--epochs`, `--precision` (for `full`,
+brain's `train_precision`), `--max-block`, `--grad-accum`, `--replay STAGE`
 (repeat) with `--replay-share`, `--eval-every`, `--checkpoint-every` (optimiser steps between the saved states an
 interrupted supervised run continues from; brain's interval when not given) and `--seed` (drawn and printed when not
 given). The fork is resolved as a run resolves, so a setting the trainer's rules refuse is refused, and the settings are
 held to the contract brain publishes for its training action (`GET /v1/capabilities` on `--brain-endpoint`, or on a
 brain started for the check): a param it does not take, or a value outside its range or values, is refused with brain's
-words. Then brain checks the run as the added stage would send it (its `train` action with `validate_only`): the
+words. Then brain checks the run as the added stage would send it (its `train` action, `full_train` for `full`, with
+`validate_only`): the
 dataset's files are published to the artifact store as a run's are, and brain checks the base and its architecture's
 trainer, the precision and the memory the run needs on a card of the server, and reads every dataset with the
-trainer's reader. The plan shows its answer (the steps, the row, the rank, the cards, what the base is held in, the
-bytes a card would be charged, its footprint, and each dataset's records, examples, longest example and supervised
+trainer's reader. The plan shows its answer (the steps, the row, the rank, the cards, what the base is held in or,
+for `full`, what each trained parameter is held as and how the ranks are sharded, the bytes a card would be charged, its footprint, and each dataset's records, examples, longest example and supervised
 tokens), or the run is refused with brain's words, a refused record named by its dataset and line. Nothing is queued
 by the check. `--plan` prints the forked recipe and what brain checked; otherwise the fork (`RUN-trained`, or
 `--out DIR`) runs as a detached job. The devices a run trains on are the brain server's (`--brain-device`), not a

@@ -48,14 +48,19 @@ pub(super) fn fields() -> Vec<DocField> {
         |name: &str, kind: &str, about: &str, yaml: bool| DocField::new(&[name], kind, about, yaml);
     vec![
         field("base", "REF", "the base model (brain:Qwen/Qwen3-4B)", false),
-        field("method", "lora", "how it is trained: an adapter", false),
+        field(
+            "method",
+            "lora|full",
+            "how it is trained: lora (an adapter) or full (every weight)",
+            false,
+        ),
         field(
             "dataset",
             "stage",
             "the dataset stage of the run it trains on",
             false,
         ),
-        field("rank", "count", "the adapter's rank", true),
+        field("rank", "count", "the adapter's rank (lora only)", true),
         field("learning_rate", "number", "the peak learning rate", true),
         field("steps", "count", "the budget in optimiser steps", true),
         field(
@@ -67,7 +72,8 @@ pub(super) fn fields() -> Vec<DocField> {
         field(
             "precision",
             "format",
-            "what the base is held in while it trains (bf16, int8)",
+            "what the base is held in while an adapter trains (bf16, int8); for full, what each \
+             trained parameter is stored as (state=int8,sr=on)",
             false,
         ),
         field("max_block", "tokens", "the longest training row", true),
@@ -274,6 +280,14 @@ mod tests {
                     { "name": "rank", "type": "int", "min": 1.0, "max": 256.0 },
                     { "name": "checkpoint_every", "type": "int", "min": 1.0 },
                     { "name": "seed", "type": "int", "min": 0.0 }
+                ]}, { "model": "brain/train", "action": "full_train",
+                "params": [
+                    { "name": "base", "type": "str", "required": true },
+                    { "name": "data", "type": "str", "required": true },
+                    { "name": "steps", "type": "int", "min": 1.0, "max": 1000.0 },
+                    { "name": "train_precision", "type": "str" },
+                    { "name": "checkpoint_every", "type": "int", "min": 1.0 },
+                    { "name": "seed", "type": "int", "min": 0.0 }
                 ]}]),
             )
     }
@@ -365,6 +379,59 @@ mod tests {
         assert!(problems[0].contains("no stage nothing"), "{problems:?}");
         let (problems, _) = check(&config, run, &format!("{good}colour: red\n"));
         assert!(problems[0].contains("unknown option"), "{problems:?}");
+    }
+
+    #[test]
+    fn a_full_fine_tune_is_checked_by_brain_as_its_full_train_run_and_refuses_a_rank() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = crate::demo::build(dir.path()).unwrap();
+        let store = dir.path().join("artifacts");
+        std::fs::create_dir_all(&store).unwrap();
+        let brain = stand_in_brain(&store, None);
+        let config = config_over(&project.root, &brain, &store);
+        // seed: a value the form records; nothing draws from it here.
+        let good = format!(
+            "dataset: {}\nbase: brain:Qwen/Qwen3-4B\nmethod: full\nsteps: 20\n\
+             checkpoint_every: 5\nseed: 5\n",
+            crate::demo::DATASET_STAGE
+        );
+        let (problems, preview) = check(&config, crate::demo::RUN, &good);
+        assert_eq!(problems, Vec::<String>::new());
+        assert!(
+            preview.iter().any(|l| l == "brain's action: full_train"),
+            "{preview:?}"
+        );
+        assert!(
+            preview
+                .iter()
+                .any(|l| l.contains("as it would be sent: full_sft of")),
+            "{preview:?}"
+        );
+        assert!(
+            preview.iter().any(|l| l.contains("method: full")),
+            "{preview:?}"
+        );
+        let asked = brain.jobs().created();
+        let asked = asked.last().unwrap();
+        assert_eq!(
+            (
+                asked["validate_only"].as_bool(),
+                asked["install_as"].as_str()
+            ),
+            (Some(true), Some(training_form::TRAIN_STAGE)),
+            "{asked}"
+        );
+        assert_eq!(brain.jobs().trained(), 0, "a check trains nothing");
+
+        let (problems, _) = check(
+            &config,
+            crate::demo::RUN,
+            &good.replace("steps: 20", "rank: 8\nsteps: 20"),
+        );
+        assert!(
+            problems[0].contains("full_train takes no param rank"),
+            "{problems:?}"
+        );
     }
 
     #[test]

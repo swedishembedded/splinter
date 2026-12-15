@@ -211,6 +211,12 @@ pub fn validation_lines(check: &TrainCheck) -> Vec<String> {
     if let Some(tier) = &check.base_tier {
         put(format!("the base held as {tier}"));
     }
+    if let Some(precision) = &check.train_precision {
+        put(format!("every trained parameter held as {precision}"));
+    }
+    if let Some(sharding) = &check.sharding {
+        put(format!("sharded {sharding}"));
+    }
     if let Some(bytes) = check.device_bytes {
         put(format!("{bytes} bytes a card"));
     }

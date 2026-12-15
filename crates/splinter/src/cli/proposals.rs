@@ -134,11 +134,12 @@ pub struct TrainerArgs {
     /// The base model (`brain:Qwen/Qwen3-4B`).
     #[arg(long, value_name = "REF")]
     pub base: String,
-    /// The method: `lora` (an adapter; `model.train` trains no other, and
-    /// brain's check refuses another before anything is queued).
+    /// The method: `lora` (an adapter over the base) or `full` (every weight,
+    /// as brain's `full_train`; no rank, and the precision is brain's
+    /// `train_precision`).
     #[arg(long, value_name = "METHOD", default_value = "lora")]
     pub method: String,
-    /// The adapter's rank.
+    /// The adapter's rank (`lora` only).
     #[arg(long, value_name = "N")]
     pub rank: Option<u32>,
     /// The peak learning rate.
@@ -150,7 +151,9 @@ pub struct TrainerArgs {
     /// The budget in passes over the records, in place of --steps.
     #[arg(long, value_name = "N")]
     pub epochs: Option<f64>,
-    /// What the base is held in while it trains (`bf16`, `int8`, ...).
+    /// What the base is held in while an adapter trains (`bf16`, `int8`,
+    /// ...); for `full`, what each trained parameter is stored as
+    /// (`state=int8,sr=on`).
     #[arg(long, value_name = "FORMAT")]
     pub precision: Option<String>,
     /// The longest training row, in tokens.

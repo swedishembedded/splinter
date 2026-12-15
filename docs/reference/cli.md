@@ -1656,12 +1656,12 @@ Options:
 
 - `--policy <POLICY>` (required): The curation policy, by name or path.
 - `--base <REF>` (required): The base model (`brain:Qwen/Qwen3-4B`)
-- `--method <METHOD>`: The method: `lora` (an adapter; `model.train` trains no other, and brain's check refuses another before anything is queued) Default: `lora`.
-- `--rank <N>`: The adapter's rank.
+- `--method <METHOD>`: The method: `lora` (an adapter over the base) or `full` (every weight, as brain's `full_train`; no rank, and the precision is brain's `train_precision`) Default: `lora`.
+- `--rank <N>`: The adapter's rank (`lora` only)
 - `--learning-rate <LR>`: The peak learning rate.
 - `--steps <N>`: The budget in optimiser steps.
 - `--epochs <N>`: The budget in passes over the records, in place of --steps.
-- `--precision <FORMAT>`: What the base is held in while it trains (`bf16`, `int8`, ...)
+- `--precision <FORMAT>`: What the base is held in while an adapter trains (`bf16`, `int8`, ...); for `full`, what each trained parameter is stored as (`state=int8,sr=on`)
 - `--max-block <TOKENS>`: The longest training row, in tokens.
 - `--grad-accum <N>`: Records averaged into one optimiser step.
 - `--eval-every <N>`: Optimiser steps between evaluations of the monitoring records.
@@ -3522,12 +3522,12 @@ Arguments:
 Options:
 
 - `--base <REF>` (required): The base model (`brain:Qwen/Qwen3-4B`)
-- `--method <METHOD>`: The method: `lora` (an adapter; `model.train` trains no other, and brain's check refuses another before anything is queued) Default: `lora`.
-- `--rank <N>`: The adapter's rank.
+- `--method <METHOD>`: The method: `lora` (an adapter over the base) or `full` (every weight, as brain's `full_train`; no rank, and the precision is brain's `train_precision`) Default: `lora`.
+- `--rank <N>`: The adapter's rank (`lora` only)
 - `--learning-rate <LR>`: The peak learning rate.
 - `--steps <N>`: The budget in optimiser steps.
 - `--epochs <N>`: The budget in passes over the records, in place of --steps.
-- `--precision <FORMAT>`: What the base is held in while it trains (`bf16`, `int8`, ...)
+- `--precision <FORMAT>`: What the base is held in while an adapter trains (`bf16`, `int8`, ...); for `full`, what each trained parameter is stored as (`state=int8,sr=on`)
 - `--max-block <TOKENS>`: The longest training row, in tokens.
 - `--grad-accum <N>`: Records averaged into one optimiser step.
 - `--eval-every <N>`: Optimiser steps between evaluations of the monitoring records.
