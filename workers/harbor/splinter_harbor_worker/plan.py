@@ -61,6 +61,8 @@ AGENT_CLASSES = {
     "claude-code": "splinter_harbor_worker.agents.claude_code:ClaudeCodeAgent",
     "codex": "splinter_harbor_worker.agents.codex:CodexAgent",
 }
+# The stand-in that tries one attack of the controller's catalogue on the task's verifier (``agents/adversary.py``).
+ADVERSARY_CLASS = "splinter_harbor_worker.agents.adversary:AdversaryAgent"
 # The executable each staged agent runs, as its adapter names it; ``--<executable>-bin`` may point at it.
 # The agents that can serve their session live (``live.py``).
 LIVE_AGENTS = ("sven",)
@@ -279,6 +281,9 @@ def _agent_config(spec: ExecutionSpec, files_root: Path, gateway: GatewayAddress
     if spec.agent.name in ("oracle", "nop"):
         return AgentConfig(name=spec.agent.name, model_name=model_name, override_timeout_sec=override,
                            extra_allowed_hosts=hosts)
+    if spec.agent.name == "adversary":
+        return AgentConfig(import_path=ADVERSARY_CLASS, override_timeout_sec=override,
+                           kwargs={"attack": list(spec.agent.args)})
     prompt = None
     if spec.agent.system_prompt is not None:
         prompt = (files_root / spec.agent.system_prompt.path).read_text()

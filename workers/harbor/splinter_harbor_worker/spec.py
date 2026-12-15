@@ -23,11 +23,12 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
+from splinter_harbor_worker.attack import parse_attack
 from splinter_harbor_worker.errors import UsageError
 from splinter_harbor_worker.process_environment import host_variables
 
 EXECUTION_SCHEMA = "splinter.execution/1"
-AGENTS = ("sven", "claude-code", "codex", "oracle", "nop")
+AGENTS = ("sven", "claude-code", "codex", "oracle", "nop", "adversary")
 # `auto`: the strongest the machine has that honours the specification (sandbox/choice.py).
 PROVIDERS = ("auto", "docker", "userns", "confined", "proot")
 PROTOCOLS = ("openai", "anthropic")
@@ -278,6 +279,13 @@ class ExecutionSpec(_Strict):
             return "a harness is told its model, and the specification names none"
         if self.agent.name in ("oracle", "nop") and (self.agent.args or self.agent.files):
             return f"agent {self.agent.name} takes no arguments or files"
+        if self.agent.name == "adversary":
+            if self.agent.files or self.model is not None:
+                return "agent adversary takes no files and no model: its attack is its one argument"
+            try:
+                parse_attack(self.agent.args)
+            except ValueError as exc:
+                return f"agent adversary: {exc}"
         return None
 
 

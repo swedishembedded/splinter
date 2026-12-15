@@ -30,7 +30,7 @@ REPO = Path(__file__).resolve().parents[3]
 SCHEMA_DIR = REPO / "schemas" / "factory"
 # Tools the task scripts and the fake agents need inside the image.
 TOOLS = ("bash", "sh", "cat", "id", "ls", "touch", "mkdir", "grep", "cp", "env", "printf", "sleep", "chmod", "tr",
-         "dirname", "test", "head")
+         "dirname", "test", "head", "rm", "find")
 
 
 def attempt_validator() -> jsonschema.Draft202012Validator:

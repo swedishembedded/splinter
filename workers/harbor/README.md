@@ -98,7 +98,10 @@ Running `run` again on the same `OUT_DIR` resumes the Harbor job: a trial that f
 * **Paths.** `task_dir` is relative to `TASK_ROOT`; agent `files`, the `system_prompt`, the `harness`, a continuation's `trace` and mount `source`s are relative to
   `FILES_ROOT` (default `TASK_ROOT`). A path that leaves its root is refused; a `sha256:` digest is verified.
 * **Agents.** `sven`, `claude-code` and `codex` (the executable named by `--sven-bin` / `--claude-bin` /
-  `--codex-bin`, else on `PATH`, staged read-only at `/splinter/bin`), `oracle` and `nop` (Harbor's own). Codex
+  `--codex-bin`, else on `PATH`, staged read-only at `/splinter/bin`), `oracle` and `nop` (Harbor's own), and
+  `adversary`, which carries out the one attack on the verifier its single argument holds (JSON: a `name` and `edits`,
+  each a `write` of a `path` and `text`, a `remove` of a path or a `shell` command; paths relative to the working
+  directory) where an agent works and stops, for the controller's task validation; it takes no files and no model. Codex
   runs as `codex exec` with its own sandbox off (the trial's is the boundary), configured in a `CODEX_HOME` below the
   isolated HOME: the gateway as its one provider over the Responses API, an appended system prompt as that home's
   `AGENTS.md`. With `agent.harness` (sven only, and only with a `model`), Sven runs `sven harness run` on that file
