@@ -102,11 +102,13 @@ Decisions taken here:
   shape (`extra.sven.usage`, `training: allowed|denied`, `grant_ref`) was never
   produced, so every real session read as unrecorded and was refused training
   until the reader followed the producer.
-- A document or repository with no stated policy is an unread licence:
-  unknown terms with no consent. As before it stops an unrestricted release
-  and not training (a forbidden document is rejected at intake). Making an
-  unlabelled document corpus fail closed would break every first-run recipe
-  and is the owner's decision, not taken here.
+- Consent applies to recorded sessions only (coordinator decision,
+  2026-12-15). A document, repository or command an operator adds with no
+  stated policy keeps training as before: it is an unread licence, unknown
+  terms with no consent, which stops an unrestricted release and not
+  training (a forbidden document is still rejected at intake). Only a
+  session, whose producer can state consent when the execution happens, is
+  refused training while its terms are unknown.
 
 ## Finish for release
 
