@@ -226,3 +226,69 @@ fn a_trajectory_is_refined_previewed_and_committed_from_the_command_line() {
         "the run is left as it was"
     );
 }
+
+#[test]
+fn an_edits_file_in_its_documented_form_is_committed_from_yaml_and_json() {
+    let dir = tempfile::tempdir().unwrap();
+    let project = demo::build(&dir.path().join("demo")).unwrap();
+    let (root, home) = (project.root.clone(), project.root.join(".home"));
+    let run = |args: &[&str]| json(&root, &home, args);
+    let (code, trials) = run(&[
+        "query",
+        "trials",
+        demo::RUN,
+        "--stage",
+        "local",
+        "--filter",
+        "grade=passed",
+    ]);
+    assert_eq!(code, 0, "{trials}");
+    let key = &trials["items"][0]["trial"]["slot"];
+    let slot = format!(
+        "{}/{}/{}",
+        key["pass"].as_str().unwrap(),
+        key["task"].as_str().unwrap(),
+        key["slot"]
+    );
+    let trial = ["--stage", "local", "--slot", slot.as_str()];
+    let (_, detail) = run(&[&["query", "trial", demo::RUN][..], &trial].concat());
+    let action = detail["trace"]["steps"]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["role"] == "agent" && !s["tool_calls"].as_array().unwrap().is_empty())
+        .expect("an action")["step_id"]
+        .as_u64()
+        .unwrap();
+    let message = "{role: assistant, content: '', tool_calls: [{name: write_file, \
+                   arguments: {path: answer.txt, text: \"5\\n\"}, result: wrote 2 bytes}]}";
+    for (name, text) in [
+        (
+            "edits.yaml",
+            format!("- replace: {{step: {action}, message: {message}}}\n"),
+        ),
+        (
+            "edits.json",
+            format!(
+                "[{{\"replace\": {{\"step\": {action}, \"message\": {{\"role\": \"assistant\", \
+                 \"content\": \"\", \"tool_calls\": [{{\"name\": \"write_file\", \"arguments\": \
+                 {{\"path\": \"answer.txt\", \"text\": \"5\\n\"}}, \"result\": \"wrote 2 bytes\"}}]}}}}}}]"
+            ),
+        ),
+    ] {
+        let file = dir.path().join(name);
+        std::fs::write(&file, text).unwrap();
+        let (code, committed) = run(&[
+            &["trajectories", "commit", demo::RUN][..],
+            &trial,
+            &["--edits", file.to_str().unwrap()],
+        ]
+        .concat());
+        assert_eq!(code, 0, "{name}: {committed}");
+        let (code, shown) = run(&["trajectories", "show", committed["id"].as_str().unwrap()]);
+        assert_eq!(code, 0, "{shown}");
+        let edits = shown["refinement"]["edits"].as_array().unwrap();
+        assert_eq!(edits.len(), 1, "{name}: {shown}");
+        assert_eq!(edits[0]["replace"]["step"], action, "{name}: {shown}");
+    }
+}

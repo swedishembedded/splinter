@@ -152,8 +152,7 @@ pub fn trajectories(
                 Some(file) => {
                     let text = std::fs::read_to_string(&file)
                         .map_err(|e| refused(format!("{}: {e}", file.display())))?;
-                    serde_yaml::from_str(&text)
-                        .map_err(|e| refused(format!("{}: {e}", file.display())))?
+                    parse_edits(&text).map_err(|e| refused(format!("{}: {e}", file.display())))?
                 }
             };
             let request = CommitRequest {
@@ -518,4 +517,14 @@ impl Report for ReplayReport {
             r.detail
         )
     }
+}
+
+/// An edits file: a YAML or JSON list of `{replace: {step, message}}` and
+/// `{insert: {after, message}}` maps; YAML's tagged form (`!replace`) is read
+/// too. A file that is neither is refused with what the map form found.
+fn parse_edits(text: &str) -> Result<Vec<Edit>, String> {
+    serde_yaml::from_str::<Vec<Edit>>(text).or_else(|_| {
+        let value: serde_json::Value = serde_yaml::from_str(text).map_err(|e| e.to_string())?;
+        serde_json::from_value(value).map_err(|e| e.to_string())
+    })
 }
