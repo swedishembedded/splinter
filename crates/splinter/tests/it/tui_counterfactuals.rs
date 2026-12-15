@@ -196,7 +196,7 @@ fn a_failed_attempt_is_branched_corrected_proposed_compared_and_chosen_in_the_ed
     s.wait_for("inject-fault at [2]", Duration::from_secs(240));
     s.press(b":accept-transform\r");
     s.wait_for("accepted proposal", Duration::from_secs(30));
-    s.wait_for_line("inject-fault at step 1", "passed", Duration::from_secs(240));
+    s.wait_for_line("inject-fault at step 2", "passed", Duration::from_secs(240));
 
     // The latest counterfactual beside the original, then chosen to train.
     s.press(b"P");
@@ -207,6 +207,7 @@ fn a_failed_attempt_is_branched_corrected_proposed_compared_and_chosen_in_the_ed
     // Esc closes the comparison; the next key waits for the conversation,
     // so the terminal never reads the two as one escape sequence.
     s.press(b"\x1b");
+    s.wait_gone("original: local", Duration::from_secs(10));
     s.wait_for("refinement: original", Duration::from_secs(10));
     s.press(b":train derived the correction solved it\r");
     s.wait_for("derived trains", Duration::from_secs(30));

@@ -161,6 +161,19 @@ impl Session {
         panic!("the screen never showed {needle:?}:\n{}", self.text());
     }
 
+    /// Waits until the screen no longer shows `needle`: what a key closed is
+    /// gone, so the next key is read on its own, failing with the screen.
+    pub(crate) fn wait_gone(&self, needle: &str, within: Duration) {
+        let until = Instant::now() + within;
+        while Instant::now() < until {
+            if !self.text().contains(needle) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        panic!("the screen still shows {needle:?}:\n{}", self.text());
+    }
+
     /// Waits until a line of the screen shows both `needle` and `with`.
     pub(crate) fn wait_for_line(&self, needle: &str, with: &str, within: Duration) {
         let until = Instant::now() + within;
