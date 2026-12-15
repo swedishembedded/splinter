@@ -126,3 +126,18 @@ fn a_promotion_without_transfer_and_retention_evaluations_is_refused_unless_narr
     let release = released(&repo, &narrowed, &[]);
     assert_eq!(release["promoted"], "lora-r8", "{release:#}");
 }
+
+#[test]
+fn a_promotion_narrowed_to_retention_promotes_a_candidate_that_retained() {
+    let repo = repo();
+    let narrowed = recipe(&["retention"], "{ promote: true, requires: [retention] }");
+    let release = released(&repo, &narrowed, &[]);
+    assert_eq!(release["promoted"], "lora-r8", "{release:#}");
+    assert_eq!(
+        release["candidates"][0]["gates"]["retention"], "retained",
+        "{release:#}"
+    );
+
+    let lost = released(&repo, &narrowed, &["retention/001-known"]);
+    assert_eq!(lost["promoted"], Value::Null, "{lost:#}");
+}

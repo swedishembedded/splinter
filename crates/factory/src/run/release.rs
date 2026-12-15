@@ -19,7 +19,9 @@
 //! every evaluation of it meets its gate and it was evaluated for every purpose the promotion
 //! `requires` (all three unless the recipe narrows them). With
 //! `promote: true` the eligible candidate with the largest target
-//! difference is promoted; none eligible promotes nothing. With
+//! difference is promoted (with the largest difference on what it does
+//! require, when the promotion requires no target); none eligible promotes
+//! nothing. With
 //! `promote: false` the run is an experiment: nothing is promoted whatever
 //! the verdicts.
 //!
@@ -159,7 +161,10 @@ pub(crate) fn produce(
             && params.required().iter().all(|p| held.contains_key(p))
             && !diverging
             && judged.iter().flatten().all(RequirementEvidence::met);
-        if eligible && *purpose == Purpose::Target {
+        // Ranked by its target difference; a promotion that does not require
+        // a target improvement ranks it by the evaluations it does require.
+        let ranks = *purpose == Purpose::Target || !params.required().contains(&Purpose::Target);
+        if eligible && ranks {
             let gain = difference.unwrap_or(0.0);
             if best.as_ref().is_none_or(|(b, _)| gain > *b) {
                 best = Some((gain, name.clone()));

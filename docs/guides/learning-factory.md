@@ -1753,7 +1753,9 @@ compiles its collection evaluates on the same compiled tasks:
   only past those checks. An examiner's retention is `retained` when its one-sided lower bound
   clears `-retention_margin`. A promotion requires
   an evaluation of every purpose; `requires: [target]` narrows that in plain sight, where a
-  recipe has no transfer or retention suite. A slot either arm never counted (the
+  recipe has no transfer or retention suite. Of the eligible candidates the one with the largest
+  target difference is promoted; a promotion that requires no target (`requires: [retention]`)
+  promotes the one with the largest difference on what it requires. A slot either arm never counted (the
   infrastructure decided it) leaves a sign test `inconclusive`; `max_unpaired_share` (for
   example 0.02, a run's registered infrastructure bound) lets a promotion judge an evaluation
   whose uncounted share is within it on the slots both arms counted instead, for every purpose. Evaluations of one baseline share its arm only
