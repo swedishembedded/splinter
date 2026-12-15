@@ -358,15 +358,24 @@ In order; each is usable on its own and ends in its acceptance.
   `curation train-decision-model` checks its run the same way over the
   records it writes (`splinter-factory/it/brain_trainer`, the app's
   training spec and `splinter/it/curation_models_cli` against the
-  stand-in brain). The `full` method is refused at that check: `model.train`
-  trains adapters (`BrainTrainer::resolve`), so a full fine-tune from the
-  form waits on a full-weight candidate in the factory (train, install,
-  serve). A started brain on the CPU toy base answers the check
+  stand-in brain). The `full` method trains a full-weight candidate:
+  `model.train` with `method: full` is checked and trained as brain's
+  `full_train` under the stage's resume key, installed as
+  `local/<the key>` and served by name; the candidate commits the
+  checkpoint's files (`kind: full`, `installed_as`), evaluation serves it by
+  name and promotion keeps its checkpoint with the champion
+  (`splinter-factory/it/full_candidates`, `brain_trainer`,
+  `splinter-model/served_full` on the stand-in brain); the form, `dataset
+  train --method full` and the SDK's plan send its settings as `full_train`
+  takes them. A started brain on the CPU toy base answers the check
   (`splinter-pipelines/methods/brain_api`: plan, footprint, the dataset's
   counts; brain refuses `checkpoint_every` without the run's `resume_key`,
-  so the check sends the run's own key). Remaining: a pseudo-terminal
-  journey of the training form against a started brain (the form verified
-  with the stand-in brain speaking the contract and the check). Evaluation collections by kind are built: a
+  so the check sends the run's own key), and a pseudo-terminal journey of
+  the form against it shows brain's `full_train` answer, starts the fork,
+  which trains every weight on brain, and commits the full candidate once a
+  server serves the installed checkpoint (`splinter/it/started_brain`,
+  ignored; brain serves an installed checkpoint only once a server is
+  started on it, recorded in `api-only-brain.md`). Evaluation collections by kind are built: a
   capability's `collections:` (baseline, transfer, negative control,
   efficiency) beside `evaluations` and `retention`, and `final:` a
   collection that says `sealed: true` with the protected plan examining
@@ -433,9 +442,16 @@ In order; each is usable on its own and ends in its acceptance.
   on `RUN#STAGE` or a stored id (`splinter-app` spec `releases`, the
   `tui_journey` export journey on the demo). Against a started brain on the CPU toy
   base (`splinter-pipelines/methods/brain_api`): a merge exported as a Q8_0
-  GGUF, fetched and checked by digest. What remains: `release export
-  --gguf` end to end on a started brain (its merge and export are each
-  shown there, the command on the stand-in brain); serving an
+  GGUF, fetched and checked by digest; `release export --gguf Q8_0` end to
+  end through the command line on a started brain, of a run's adapter
+  release (merged, exported, fetched, `exported.json`) and of a full
+  candidate's (exported from its checkpoint with no merge)
+  (`splinter/it/started_brain`, ignored). A full candidate's release leaves
+  by the same paths as an adapter's: one `release::model::ModelRelease`
+  whose weights are an adapter or a checkpoint, exported with
+  `checkpoint-manifest.json`, written as a GGUF from its published
+  manifest, published with every file, never merged
+  (`splinter-pipelines/it/release_full`). What remains: serving an
   exported factory-run adapter on brain in a test (the store's release is
   shown serving in `splinter-pipelines/methods/release`; a factory run on
   the CPU toy base is not in the test kit). The Models view's candidate
