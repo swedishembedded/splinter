@@ -194,6 +194,15 @@ impl DatasetStore {
         })
     }
 
+    /// The manifest of the dataset stored under `id`, checked against `id`,
+    /// without reading its records file: what lineage and withdrawal checks
+    /// read, which hold for a dataset whose records file was erased.
+    pub fn manifest(&self, id: &DatasetId) -> Result<Manifest, ViewError> {
+        self.workspace
+            .get_document(MANIFEST, &id.0)?
+            .ok_or_else(|| ViewError::UnknownDataset(id.clone()))
+    }
+
     /// Every stored dataset's id, in id order (without verifying them).
     pub fn list(&self) -> Result<Vec<DatasetId>, ViewError> {
         Ok(self

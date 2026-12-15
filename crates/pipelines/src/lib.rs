@@ -79,6 +79,7 @@ pub mod describe;
 pub mod dialogue;
 pub mod doctor;
 pub mod episodes;
+pub mod erasure;
 pub mod eval;
 pub mod exam;
 pub mod exam_seal;

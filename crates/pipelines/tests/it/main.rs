@@ -10,6 +10,7 @@
 #[path = "../common/mod.rs"]
 mod common;
 mod decision_fixtures;
+mod erasure;
 mod factory_index;
 mod factory_release;
 mod load_dataset_hub;

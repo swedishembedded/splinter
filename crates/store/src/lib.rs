@@ -50,6 +50,7 @@ pub mod bundle;
 pub mod claims;
 pub mod decision;
 pub mod documents;
+pub mod erasure;
 pub mod error;
 pub mod experiences;
 pub mod factory;

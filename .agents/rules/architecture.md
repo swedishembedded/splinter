@@ -133,7 +133,10 @@ Two questions before adding anything:
   rule). No code that generates tasks calls brain.
 - **An experience is immutable.** Verdicts, rewards, step labels and dataset
   membership are facts derived about it. Never rewrite an experience to encode
-  a later interpretation: add an annotation, or project a new view.
+  a later interpretation: add an annotation, or project a new view. The one
+  exception is erasure of withdrawn data
+  (`.agents/decisions/0003-withdrawn-data-is-erased-on-request.md`): an erased
+  experience is gone, never rewritten.
 - **No crate per training algorithm, and no experience format per pipeline.**
   Experience is collected once and reinterpreted; algorithms are brain's.
 - **The stage engine records, stages do not.** A stage does its work and

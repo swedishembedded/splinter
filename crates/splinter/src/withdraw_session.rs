@@ -4,6 +4,7 @@
 //! `withdraw`, as a recorded run where it writes state.
 
 use serde_json::json;
+use splinter_sdk::erasure::{self, ErasureReport};
 use splinter_sdk::lineage::{affected, Affected};
 use splinter_sdk::runs::record;
 use splinter_sdk::sources;
@@ -26,6 +27,12 @@ pub fn withdraw(ctx: &Context, format: Format, command: WithdrawCommand) -> Resu
                     withdrawals: withdrawals::list(ctx)?.records().to_vec(),
                 },
             );
+            return Ok(Exit::Ok);
+        }
+        WithdrawCommand::Erase { apply } => {
+            // Not recorded as a run: erasing a packed database repacks it,
+            // after which this process's handle names the old files.
+            emit(format, &erasure::erase(ctx, apply)?);
             return Ok(Exit::Ok);
         }
         WithdrawCommand::Affected(named) => {
@@ -136,6 +143,57 @@ impl Report for Affected {
                 out.push_str(&format!("  {kind} {id}\n"));
             }
         }
+        out
+    }
+}
+
+impl Report for ErasureReport {
+    fn human(&self) -> String {
+        let plan = &self.plan;
+        let mut out = String::new();
+        if plan.is_empty() {
+            out.push_str("nothing stored is covered by a withdrawal\n");
+        } else {
+            let verb = if self.erased.is_some() {
+                "erased"
+            } else {
+                "would erase (pass --apply to erase)"
+            };
+            out.push_str(&format!(
+                "{verb}: {} sources, {} experiences, the records files of {} datasets\n",
+                plan.sources.len(),
+                plan.experiences.len(),
+                plan.datasets.len()
+            ));
+            for (kind, ids) in [
+                (
+                    "source",
+                    plan.sources
+                        .iter()
+                        .map(ToString::to_string)
+                        .collect::<Vec<_>>(),
+                ),
+                (
+                    "experience",
+                    plan.experiences.iter().map(ToString::to_string).collect(),
+                ),
+                (
+                    "dataset",
+                    plan.datasets.iter().map(ToString::to_string).collect(),
+                ),
+            ] {
+                for id in ids {
+                    out.push_str(&format!("  {kind} {id}\n"));
+                }
+            }
+        }
+        for id in &plan.releases {
+            out.push_str(&format!(
+                "  release {id} was trained on withdrawn data: flagged, never continued, not \
+                 unlearned\n"
+            ));
+        }
+        out.push_str(&format!("note: {}\n", self.beyond_reach));
         out
     }
 }

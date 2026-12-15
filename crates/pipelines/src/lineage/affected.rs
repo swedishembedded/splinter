@@ -100,7 +100,7 @@ fn affected_in(
     }
     let releases = ctx.releases();
     for id in releases.list()? {
-        let manifest = releases.get(&id)?.manifest;
+        let manifest = releases.manifest(&id)?;
         let Some(run) = manifest.gate.factory() else {
             continue;
         };

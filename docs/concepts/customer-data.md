@@ -47,11 +47,22 @@ a customer takes their data back. The commands are in [agent sessions](../guides
 - training refuses a dataset built before the withdrawal that still holds such records, and refuses to continue a release
   trained on one; `release list` marks such a release, and the way on is a dataset built again and training from the
   base model;
-- what was built before stays as it was: a withdrawal is a record beside the data, never an edit of a stored experience,
-  dataset or release.
+- what was built before stays as it was until it is erased (below): a withdrawal is a record beside the data, never an
+  edit of a stored experience, dataset or release.
+
+`splinter withdraw erase` lists what every withdrawal covers that is still stored: the sources that copied a withdrawn
+session, the experiences taken in under it (or grounded in a withdrawn source), the datasets whose records file holds
+either, and the releases trained on such data. With `--apply` it erases the sources, the experiences (with their graph
+and annotations) and those records files physically: afterwards no file under the state root holds what the session
+said. A blob a surviving record also holds (identical content is stored once) is kept. The withdrawals stay, and so does
+lineage metadata without content (a dataset's or release's manifest, record ids); an erased records file is written off,
+so a dataset built from it can no longer be trained on and is rebuilt instead. Releases are listed and left in place.
+Archives taken before, exports and published models are outside the state root and keep what they hold. Run it with
+nothing else using the state: a database in the packed layout is repacked, as `splinter state pack` does. After an
+erasure, `withdraw affected` no longer reaches what descended from the erased records (their intake statements are
+gone); `release list` still flags a release trained on them.
 
 **Splinter does not unlearn.** A model that was trained on withdrawn data still holds what it learned from it; no
 operation on its weights takes that back, and Splinter never claims one does. Withdrawn data leaves the models only when
 they are replaced by a model trained from the base on datasets that no longer hold it, which is what the refusals above
-lead to. Physically erasing the stored bytes of a withdrawn record is not done by any command: stored records are
-content-addressed and immutable, and a dataset or snapshot that names them keeps them reachable.
+lead to. Erasing the stored data does not change that: it removes the copies, not what a model learned from them.

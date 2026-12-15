@@ -289,7 +289,7 @@ fn experiences(ctx: &Context, graph: &mut Graph) -> Result<(), OrchestratorError
 fn datasets(ctx: &Context, graph: &mut Graph) -> Result<(), OrchestratorError> {
     let store = ctx.datasets();
     for id in store.list()? {
-        let manifest = store.get(&id)?.manifest;
+        let manifest = store.manifest(&id)?;
         let dataset = id.0.as_str();
         graph.record(
             dataset,

@@ -221,6 +221,19 @@ impl ReleaseStore {
     /// The release `id`, verified: the manifest hashes to `id`, and its
     /// adapter is there at the size that was kept.
     pub fn get(&self, id: &ReleaseId) -> Result<StoredRelease, OrchestratorError> {
+        let manifest = self.manifest(id)?;
+        let artifact = self.artifacts.path(manifest.artifact.stored())?;
+        Ok(StoredRelease {
+            id: id.clone(),
+            artifact,
+            manifest,
+        })
+    }
+
+    /// The manifest of release `id`, checked against `id`, without its
+    /// artifact: what listing, lineage and withdrawal checks read, which hold
+    /// for a release whose artifact was erased.
+    pub fn manifest(&self, id: &ReleaseId) -> Result<ReleaseManifest, OrchestratorError> {
         let document: ManifestDocument =
             self.workspace
                 .get_document(RELEASE, &id.0)?
@@ -228,13 +241,7 @@ impl ReleaseStore {
                     what: "release",
                     id: id.to_string(),
                 })?;
-        let manifest = document.into_manifest();
-        let artifact = self.artifacts.path(manifest.artifact.stored())?;
-        Ok(StoredRelease {
-            id: id.clone(),
-            artifact,
-            manifest,
-        })
+        Ok(document.into_manifest())
     }
 
     /// Every stored release's id, in id order.

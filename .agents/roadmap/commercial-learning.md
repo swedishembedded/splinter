@@ -132,6 +132,26 @@ Built:
   their id; only v5 is written (`splinter-orchestrator/it` `releases`). A
   full candidate (a checkpoint directory) is refused: the store keeps one
   file per release.
+- **Erasure of withdrawn data (SPL-008, section 12.6).** Decision
+  `.agents/decisions/0003-withdrawn-data-is-erased-on-request.md`.
+  `splinter withdraw erase [--apply]` (`splinter_pipelines::erasure`) lists,
+  then erases, what every withdrawal covers: the covered sources (session
+  copies and their part content), the experiences taken in under it or
+  grounded in such a source (entity, graph projection, attempt and every
+  record of it, and the evaluations of those), and the records files of the
+  datasets that held them (deleted and written off as erased, manifests
+  kept). The database primitive is `splinter_expdb::Database::erase`: every
+  segment and blob pack holding an erased record or an entry only erased
+  records reach is rewritten without it in one manifest, a blob a surviving
+  record reaches is kept, every pin is moved to the head, history is
+  checkpointed and the replaced files are deleted at once; a packed database
+  is then repacked (`Workspace::erase`). Shown: the erased record and its own
+  blob are in no file on disk, a shared blob and a pinned snapshot still read,
+  verification is sound (`splinter-expdb/it` `erasure`); the withdrawn
+  customer's words are in no file under the state root, the other grant's
+  session, experience and source read, the dataset manifest stays, the
+  release stays listed and flagged, erasing again finds nothing
+  (`splinter-pipelines/it` `erasure`).
 - **Manual page.** `docs/concepts/customer-data.md`: availability, limits,
   deletion behaviour and the statement that nothing is unlearned.
 
@@ -180,14 +200,15 @@ Decisions taken here:
   stage records the scrub in no product field.
 - `dataset.sessions` reads session files and has no state root, so it does not
   check the root's rule.
-- Physical erasure of a withdrawn record's stored bytes is not built.
-  Experiences, sources and datasets are content-addressed and immutable, and
-  `splinter_store::maintenance` collects only what nothing reaches; a dataset
-  or snapshot pin that names a withdrawn experience keeps it reachable.
-  Erasure needs an ADR (it drops the immutability law for one case) and a
-  rule for pins: either a withdrawn record is unpinned and rewritten out of
-  every dataset that names it, or the dataset itself is deleted. Until then
-  the guarantee is exclusion from what is built and trained next.
+- Erasure: deleting a flagged release's artifact on request (the ADR's
+  third case) has no command yet; the release store reads every release's
+  artifact when it lists, so a written-off adapter needs `release list` to
+  read manifests only first. Erasure does not reach replay or rehearsal
+  sample files of a training run, or a factory run's own products (its
+  dataset under the run directory). After an erasure `withdraw affected`
+  cannot reach what descended from the erased records (their intake
+  statements are gone); an erasure record naming what was erased per
+  withdrawal would keep that answer.
 - The factory's `model.train` and `champion:RUN` are not held to `Held`: a
   run has no state root (above). A run's release in the release store is
   (`release admit`), but a recipe naming `champion:RUN` reads the run, not

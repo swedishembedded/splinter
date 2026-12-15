@@ -224,6 +224,7 @@ Every command takes these.
   - [splinter withdraw session](#splinter-withdraw-session) - Withdraw one session file, named by its path or, when the file is gone, by the sha256:
   - [splinter withdraw source](#splinter-withdraw-source) - Withdraw one stored source (a document, a repository, a command's capture or a session)
   - [splinter withdraw list](#splinter-withdraw-list) - List every withdrawal on record
+  - [splinter withdraw erase](#splinter-withdraw-erase) - Erase what every withdrawal covers
   - [splinter withdraw affected](#splinter-withdraw-affected) - List every dataset, candidate and release made from the data a grant, a session file or a source covers, whether it is withdrawn or not
     - [splinter withdraw affected grant](#splinter-withdraw-affected-grant) - Everything taken in under a grant
     - [splinter withdraw affected session](#splinter-withdraw-affected-session) - One session file, by its path or the sha256:
@@ -2614,6 +2615,7 @@ Subcommands:
 - [`session`](#splinter-withdraw-session) - Withdraw one session file, named by its path or, when the file is gone, by the sha256:
 - [`source`](#splinter-withdraw-source) - Withdraw one stored source (a document, a repository, a command's capture or a session)
 - [`list`](#splinter-withdraw-list) - List every withdrawal on record
+- [`erase`](#splinter-withdraw-erase) - Erase what every withdrawal covers
 - [`affected`](#splinter-withdraw-affected) - List every dataset, candidate and release made from the data a grant, a session file or a source covers, whether it is withdrawn or not
 
 #### splinter withdraw grant
@@ -2671,6 +2673,18 @@ List every withdrawal on record
 ```text
 splinter withdraw list [OPTIONS]
 ```
+
+#### splinter withdraw erase
+
+Erase what every withdrawal covers: the stored session sources, the experiences taken in from them (their graph and annotations) and the records files of the datasets that held them, physically, keeping the withdrawals and lineage metadata. Releases trained on the data are listed, flagged and left in place: nothing is unlearned. Without --apply it only lists what would be erased. Run it with nothing else using the state: a packed database is repacked
+
+```text
+splinter withdraw erase [OPTIONS]
+```
+
+Options:
+
+- `--apply`: Erase, rather than list.
 
 #### splinter withdraw affected
 

@@ -149,8 +149,19 @@ impl ArtifactStore {
             .join(format!("{hex}{}", artifact.extension))
     }
 
-    /// Whether the artifact was written off as lost.
-    fn written_off(&self, digest: &Digest) -> Result<bool, StoreError> {
+    /// Deletes the artifact's file, keeping its record; for erasure, which
+    /// writes it off first so that no use of it is ever served.
+    pub(crate) fn delete_file(&self, digest: &Digest) -> Result<(), StoreError> {
+        let path = self.file_of(&self.get(digest)?);
+        match fs::remove_file(&path) {
+            Ok(()) => Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(source) => Err(StoreError::Io { path, source }),
+        }
+    }
+
+    /// Whether the artifact was written off: lost for good, or erased.
+    pub fn written_off(&self, digest: &Digest) -> Result<bool, StoreError> {
         self.workspace
             .signalled(&crate::workspace::loss_name("artifact", digest.hex()))
     }

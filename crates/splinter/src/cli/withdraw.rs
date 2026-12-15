@@ -41,6 +41,18 @@ pub enum WithdrawCommand {
     },
     /// List every withdrawal on record.
     List,
+    /// Erase what every withdrawal covers: the stored session sources, the
+    /// experiences taken in from them (their graph and annotations) and the
+    /// records files of the datasets that held them, physically, keeping the
+    /// withdrawals and lineage metadata. Releases trained on the data are
+    /// listed, flagged and left in place: nothing is unlearned. Without
+    /// --apply it only lists what would be erased. Run it with nothing else
+    /// using the state: a packed database is repacked.
+    Erase {
+        /// Erase, rather than list.
+        #[arg(long)]
+        apply: bool,
+    },
     /// List every dataset, candidate and release made from the data a grant,
     /// a session file or a source covers, whether it is withdrawn or not:
     /// what a withdrawal leaves holding it.

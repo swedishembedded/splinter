@@ -104,7 +104,7 @@ pub use splinter_goal as goal;
 pub use splinter_pipelines::{
     absorb, arm_compare, ask, bench, brain_server, budget, checkpoints, claim_quality, claims,
     compare, conversation_policy_gradient, critique, curriculum, datasets, decision_fixtures,
-    describe, dialogue, doctor, episodes, eval, exam, exam_set, experiences, experiment,
+    describe, dialogue, doctor, episodes, erasure, eval, exam, exam_set, experiences, experiment,
     factory_index, graded, harbor, history, hub, improve, judge, lineage, objects, observed,
     policy_used, powered, preflight, raft, rehearsal, release, rerank, reserve, retrieval, router,
     sealed, served_job, serving, sessions, set_import, solving, sources, state, status, tasks,

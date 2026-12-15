@@ -184,11 +184,17 @@ impl<'c> Held<'c> {
         if let Some(known) = self.datasets.get(id) {
             return Ok(*known);
         }
-        let manifest = self.ctx.datasets().get(id)?.manifest;
+        let manifest = self.ctx.datasets().manifest(id)?;
         let mut held = manifest.sources.iter().any(|c| self.contents.contains(c));
         let experiences = self.ctx.experiences();
         for experience in &manifest.experiences {
             if held {
+                break;
+            }
+            // An experience a dataset names is gone only when it was erased,
+            // which only withdrawn data is.
+            if !experiences.contains(experience)? {
+                held = true;
                 break;
             }
             let notes = experiences.annotations(experience)?;
@@ -237,7 +243,7 @@ impl<'c> Held<'c> {
         // A release names only what existed before it, so the walk ends; the
         // entry guards a corrupt store against looping.
         self.releases.insert(id.clone(), false);
-        let manifest = self.ctx.releases().get(id)?.manifest;
+        let manifest = self.ctx.releases().manifest(id)?;
         let mut datasets: Vec<DatasetId> = manifest.datasets.clone();
         datasets.extend(manifest.rehearsal.iter().map(|r| r.dataset.clone()));
         let mut releases: Vec<ReleaseId> = manifest.parent.iter().cloned().collect();
