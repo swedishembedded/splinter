@@ -91,4 +91,13 @@ pub struct Checkpoint {
     /// brain reported it and checked against what was asked; `None` for a
     /// merge and for a run trained in this process.
     pub parallel: Option<splinter_core::training::ParallelRecord>,
+    /// Whether the running server serves the installed checkpoint by name,
+    /// as brain said when it installed it; `None` when brain did not say.
+    pub served: Option<bool>,
+    /// The checkpoint-manifest digest of the base the run trained from;
+    /// `None` when brain did not report it.
+    pub base_manifest_digest: Option<splinter_core::digest::Digest>,
+    /// The checkpoint-manifest digest of the files installed; `None` when
+    /// brain did not report it.
+    pub installed_manifest_digest: Option<splinter_core::digest::Digest>,
 }

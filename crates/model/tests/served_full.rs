@@ -140,6 +140,65 @@ fn a_full_fine_tune_under_a_resume_key_is_answered_from_its_record_and_served_by
 }
 
 #[test]
+fn a_full_fine_tune_reports_whether_brain_serves_it_and_the_manifests_of_base_and_checkpoint() {
+    let rig = rig();
+    let (train, attempt) = (rig.dir.path().join("t.jsonl"), rig.dir.path().join("a"));
+    records(&train, false);
+    let models = rig.dir.path().join("models");
+    let install = Install {
+        models_dir: &models,
+        name: "full-abc",
+    };
+    let request = full(&rig.model_dir, &train, &attempt);
+    let run = |script: JobScript| {
+        let service = ScriptedEndpoint::start(vec![]).with_training(script);
+        let brain = endpoints(&service, &rig);
+        let checkpoint = full_fine_tune_served(&brain, &request, &install).unwrap();
+        let listed = brain
+            .locate(&LocalWeights {
+                base: install.dir(),
+                adapter: None,
+                context_tokens: None,
+            })
+            .is_ok();
+        let _ = std::fs::remove_dir_all(&models);
+        let _ = std::fs::remove_dir_all(&attempt);
+        (checkpoint, listed)
+    };
+    let script = |serves_installed, reports_install| JobScript {
+        models: Some(models.clone()),
+        serves_installed,
+        reports_install,
+        ..JobScript::over(rig.store.clone())
+    };
+
+    let (served, listed) = run(script(true, true));
+    assert_eq!(served.served, Some(true));
+    assert!(listed, "brain lists what it says it serves");
+    let (base, installed) = (
+        served.base_manifest_digest.clone().unwrap(),
+        served.installed_manifest_digest.clone().unwrap(),
+    );
+    assert_ne!(base, installed, "training changed the weights");
+
+    let (refused, listed) = run(script(false, true));
+    assert_eq!(refused.served, Some(false));
+    assert!(!listed, "brain says it does not serve it, and does not");
+    assert_eq!(refused.installed_manifest_digest, Some(installed));
+
+    let (silent, _) = run(script(true, false));
+    assert_eq!(
+        (
+            silent.served,
+            silent.base_manifest_digest,
+            silent.installed_manifest_digest
+        ),
+        (None, None, None),
+        "a brain that reports none leaves them absent"
+    );
+}
+
+#[test]
 fn a_checkpoint_published_as_a_manifest_is_exported_by_its_digest() {
     let rig = rig();
     let service = ScriptedEndpoint::start(vec![]).with_training(JobScript::over(rig.store.clone()));

@@ -24,6 +24,9 @@ use splinter_core::digest::Digest;
 
 use crate::scripted::jobs::JobScript;
 
+/// What the scripted base checkpoint's manifest is digested from.
+const SCRIPTED_BASE_MANIFEST: &[u8] = b"scripted base checkpoint manifest";
+
 /// The checkpoints installed in the model store `models`, as brain serves
 /// them: `local/<name>`, in name order.
 pub(crate) fn installed(models: &Path) -> Vec<String> {
@@ -114,6 +117,16 @@ pub(crate) fn checkpoint(
         "installed_as": if name.is_empty() { Value::Null } else { json!(format!("local/{name}")) },
     });
     let mut report = report;
+    if script.reports_install {
+        // What brain says of an installation: whether it serves it, and the
+        // checkpoint-manifest digests of the base trained on (a job that
+        // trains from one) and of the files installed.
+        report["served"] = json!(script.serves_installed && !name.is_empty());
+        report["installed_manifest_digest"] = json!(manifest_digest.hex());
+        if matches!(action, "full_train" | "merge") {
+            report["base_manifest_digest"] = json!(Digest::of(SCRIPTED_BASE_MANIFEST).hex());
+        }
+    }
     if let (true, Some(parallel)) = (full, &script.parallel) {
         report["parallel"] = parallel.clone();
     }

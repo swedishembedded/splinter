@@ -72,6 +72,14 @@ pub struct JobScript {
     /// The model store a checkpoint job installs into, as `local/<name>`;
     /// `None` installs nothing (a server whose store is not this machine's).
     pub models: Option<PathBuf>,
+    /// Whether the running server serves a checkpoint a job installs at once
+    /// (it lists it by name); off, it installs the files and does not list
+    /// them, as a brain that serves only what it was started on.
+    pub serves_installed: bool,
+    /// Whether a checkpoint job's result says `served` and the manifest
+    /// digests of the base and of the installed checkpoint; off, it leaves
+    /// them out, as a brain that predates them.
+    pub reports_install: bool,
     /// `check_dataset` refuses every chat record whose line holds this text,
     /// as brain refuses a record its chat template or contract does not take.
     pub refuse_records_containing: Option<String>,
@@ -118,6 +126,8 @@ impl JobScript {
             steps: 3,
             null_loss_at: None,
             models: None,
+            serves_installed: true,
+            reports_install: true,
             refuse_records_containing: None,
             parallel: None,
             max_held: None,
@@ -173,6 +183,7 @@ impl Jobs {
             .lock()
             .unwrap()
             .as_ref()
+            .filter(|script| script.serves_installed)
             .and_then(|script| script.models.clone());
         models.map_or_else(Vec::new, |m| crate::scripted::checkpoint::installed(&m))
     }

@@ -340,7 +340,19 @@ fn received(
     let weights = weights
         .first()
         .ok_or_else(|| failed("the checkpoint holds no weights file".into()))?;
+    let manifest = |name: &str| -> Result<Option<splinter_core::digest::Digest>, PolicyError> {
+        report[name]
+            .as_str()
+            .map(|hex| {
+                splinter_core::digest::Digest::from_content_hex(hex)
+                    .map_err(|e| failed(format!("{name}: {e}")))
+            })
+            .transpose()
+    };
     Ok(Checkpoint {
+        served: report["served"].as_bool(),
+        base_manifest_digest: manifest("base_manifest_digest")?,
+        installed_manifest_digest: manifest("installed_manifest_digest")?,
         weights: dir.join(weights),
         dir,
         weights_digest: report["weights_sha256"]
