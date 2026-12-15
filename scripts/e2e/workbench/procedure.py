@@ -108,7 +108,7 @@ class Procedure(CurationSteps, ReleaseSteps):
         print(f"FAILED: {why}", flush=True)
 
     def passed(self) -> bool:
-        return self.record.failure is None and all(c.passed for c in self.record.checks)
+        return self.record.passed()
 
     def finish(self) -> None:
         self.processes.stop_all()

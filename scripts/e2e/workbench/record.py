@@ -67,8 +67,17 @@ class Record:
     def unmeasured(self, name: str, why: str) -> None:
         self.measurements[name] = {"value": None, "why": why}
 
+    def passed(self) -> bool:
+        """Every step finished and every check held: a step left running (the procedure interrupted in it) is no
+        pass."""
+        return (self.failure is None and all(c.passed for c in self.checks)
+                and all(s["status"] == "passed" for s in self.steps))
+
     def write(self, extra: dict) -> None:
-        report = {"passed": self.failure is None and all(c.passed for c in self.checks), "failure": self.failure,
+        unfinished = next((s["step"] for s in self.steps if s["status"] == "running"), None)
+        if self.failure is None and unfinished is not None:
+            self.failure = f"interrupted in step {unfinished}"
+        report = {"passed": self.passed(), "failure": self.failure,
                   "steps": self.steps, "checks": [vars(c) for c in self.checks],
                   "measurements": self.measurements, **extra}
         (self.out / "report.json").write_text(json.dumps(report, indent=2) + "\n")

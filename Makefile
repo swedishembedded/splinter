@@ -98,6 +98,7 @@ test: deps/lua-dialects
 	python3 samples/adams/test_fetch.py
 	python3 scripts/qualify/test_qualify.py
 	python3 -I scripts/cluster/test_rank_env.py
+	python3 -I scripts/e2e/workbench/test_record.py
 
 ## test/crate - lists the per-package test targets; tests nothing
 test/crate:
