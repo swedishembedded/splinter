@@ -24,6 +24,7 @@ mod curation;
 pub mod datasets;
 mod derived;
 mod documents;
+mod import;
 mod proposals;
 mod refine;
 pub mod releases;

@@ -322,6 +322,15 @@ impl SdkControl {
                 self.launched(&forked.detached, &[], None)
             }
             Request::SaveDocument {
+                kind: DocumentKind::ImportTasks,
+                text,
+            } if super::import::generates(self.root(), text) => {
+                let jobs = self.splinter.jobs();
+                let detached =
+                    super::import::import_start(self.config(), &jobs, self.controller()?, text)?;
+                self.launched(&detached, &[], None)
+            }
+            Request::SaveDocument {
                 kind: DocumentKind::TaskVariants { task },
                 text,
             } => {

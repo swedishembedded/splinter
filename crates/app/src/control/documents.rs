@@ -57,8 +57,8 @@ pub(super) fn open(config: &Config, kind: &DocumentKind) -> Outcome {
         },
         DocumentKind::ImportTasks => Outcome::DocumentOpened {
             kind: kind.clone(),
-            text: Ok(super::proposals::import_starter(root)),
-            fields: super::proposals::import_fields(),
+            text: Ok(super::import::import_starter(root)),
+            fields: super::import::import_fields(),
             origin: "tasks proposed to the project, as `splinter tasks import` proposes them"
                 .into(),
         },
@@ -216,7 +216,7 @@ pub(super) fn check(config: &Config, kind: &DocumentKind, text: &str, generation
     let root = config.working_dir.as_path();
     let (problems, preview) = match kind {
         DocumentKind::TaskRun { .. } => super::tasks::run_check(config, text),
-        DocumentKind::ImportTasks => super::proposals::import_check(root, text),
+        DocumentKind::ImportTasks => super::import::import_check(config, text),
         DocumentKind::Training { run, .. } => super::training::check(config, run, text),
         DocumentKind::DatasetSpec { .. } => super::datasets::check(config, text),
         DocumentKind::TaskVariants { task } => super::proposals::variants_check(config, task, text),
@@ -283,7 +283,7 @@ pub(super) fn save(config: &Config, kind: &DocumentKind, text: &str) -> Result<O
         DocumentKind::DatasetSpec { file, .. } => {
             written(super::datasets::save(config, file.as_deref(), text)?)
         }
-        DocumentKind::ImportTasks => written(super::proposals::import_save(root, text)?),
+        DocumentKind::ImportTasks => written(super::import::import_save(root, text)?),
         DocumentKind::Proposal { proposal, .. } => {
             written(super::proposals::decision_save(root, proposal, text)?)
         }
