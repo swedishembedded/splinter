@@ -112,25 +112,38 @@ connects and is closed on without a word).
 
 In order; each is usable on its own and ends in its acceptance.
 
-- **IL-1 Project and task authoring.** Built (see Status); what remains:
-  validation's adversarial probes on project tasks (the knowledge
-  factory's attacks run generated environments on the host, not a Harbor
-  task in its sandbox, so they need a worker-side form first); the
-  acceptance run with a real model (create and run a task
-  from an empty project without writing a recipe: `tasks run` has been
-  planned and started against the worker, its attempts not made on a
-  served model yet; generating ten variants with a served author model
-  and running the admitted ones, verified with a scripted author and the
-  stub worker, not yet on brain); a one-step import from a repository,
-  documents or sessions (today: their generator recipe runs, then its
-  stage's product is imported); the workbench re-reads the inventory on
-  its poll, so a task just admitted is listed a moment after the notice.
+- **IL-1 Project and task authoring.** Built (see Status). Also built:
+  validation's adversarial probes (`splinter_knowledge::factory::attack::
+  sandbox_probes`, each one attempt of the worker's `adversary` agent in the
+  task's own sandbox, recorded as an `attack:NAME` check; a verifier that
+  passes one makes the task not valid, naming the shortcut; verified with
+  the stub worker in `splinter-factory/it/task_validation` and on the real
+  worker under proot in `test_adversary.py`, which also found and fixed a
+  reward an agent planted in `/logs/verifier` standing for the verifier's);
+  the one-step import (`tasks import --from-repository|--from-documents|
+  --from-sessions`, a generated recipe whose run proposes its `tasks` stage
+  when it commits, `task_proposals::settle` from `carry_out`; `tasks vary`
+  runs the same; sessions read by `source.sessions`; verified in
+  `splinter-factory/it/task_import` and `splinter/it/import_cli`, the
+  latter carried out against a scripted endpoint; the workbench's Import
+  form offers the three sources and starts the run, app unit tests); a task
+  written, revised, imported or admitted is listed at once
+  (`Effect::Reread` of the inventory, app spec). What remains: the
+  acceptance run with a real model (create and run a task from an empty
+  project without writing a recipe: `tasks run` has been planned and
+  started against the worker, its attempts not made on a served model yet;
+  generating ten variants with a served author model and running the
+  admitted ones, verified with a scripted author and the stub worker, not
+  yet on brain); the adversarial probes and a detached import run on a
+  real worker through `tasks validate` and the controller job (verified in
+  process and on the worker suite only); an agent's background process that
+  writes the reward after verification starts is not guarded against.
 - **IL-2 Live attempts and intervention through Sven.** Built (see
-  Status); what remains: the acceptance through a factory run (an
-  `attempt.collect` on the worker, corrected through `splinter attempts`, the
-  correction found by `query trial` on the committed stage) automated, which
-  the test kit cannot do offline (the worker builds the task's image from a
-  registry); the docker case ran on a rootless daemon (`test_live_docker.py`,
+  Status). The acceptance through a factory run is automated by the
+  end-to-end qualification (`make test/e2e/workbench`): the base agent's
+  live attempt on the real worker in the confined sandbox is followed and
+  corrected through `splinter attempts`, the correction found by `query
+  trial` on the committed stage. What remains: the docker case ran on a rootless daemon (`test_live_docker.py`,
   an image built from a pinned base already in the local store): an image that
   sets another user serves its session, the host is refused the private socket
   and the attempt records `unavailable` with why and runs on (it had failed:
@@ -332,9 +345,12 @@ In order; each is usable on its own and ends in its acceptance.
   URL asks whatever brain `sven` finds on the machine, so the project names
   the started brain's. What remains: the acceptance run on a served model and
   the worker, and a decision model that meets the criteria (a toy base cannot,
-  nor can three labels measure it); changing a proposal's
-  dispositions in the Trajectories view's message editor, which is being
-  built (today the verdict's YAML form edits them).
+  nor can three labels measure it); the draft of a proposal's change in the
+  conversation viewer not run through the pseudo-terminal journey. A
+  proposal's dispositions are changed in the conversation viewer: the
+  Curation view's menu opens the trajectory with them as a draft, the
+  refinement's disposition commands change it, and `W` writes it through
+  `decide` (`splinter-app/spec/curation_draft`).
 - **IL-5 Interactive datasets.** A builder over sources, revisions,
   annotations, policies and objective with a preview; mandatory checks
   (schema, template, length, mask, duplicates, sensitive data, evaluation
