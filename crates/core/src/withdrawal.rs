@@ -44,6 +44,37 @@ pub enum Withdrawn {
     },
 }
 
+impl Withdrawn {
+    /// Whether data taken in under `terms` is named: its consent names this
+    /// grant.
+    #[must_use]
+    pub fn covers_terms(&self, terms: &Terms) -> bool {
+        let Self::Grant { grant_ref } = self else {
+            return false;
+        };
+        terms
+            .consent
+            .as_ref()
+            .and_then(|consent| consent.grant_ref.as_deref())
+            .is_some_and(|grant| grant == grant_ref)
+    }
+
+    /// Whether the session file with digest `sha256` is named, itself or by
+    /// the grant its `terms` name.
+    #[must_use]
+    pub fn covers_session(&self, sha256: &Digest, terms: &Terms) -> bool {
+        self.covers_terms(terms) || matches!(self, Self::Session { sha256: s } if s == sha256)
+    }
+
+    /// Whether the source `id`, stored under `terms` (`None` when it states
+    /// none), is named, itself or by its grant.
+    #[must_use]
+    pub fn covers_source(&self, id: &SourceId, terms: Option<&Terms>) -> bool {
+        terms.is_some_and(|t| self.covers_terms(t))
+            || matches!(self, Self::Source { source } if source == id)
+    }
+}
+
 /// One withdrawal, as it was recorded.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Withdrawal {
@@ -83,39 +114,23 @@ impl Withdrawals {
     /// grant that was.
     #[must_use]
     pub fn covers_terms(&self, terms: &Terms) -> bool {
-        let Some(grant) = terms
-            .consent
-            .as_ref()
-            .and_then(|consent| consent.grant_ref.as_deref())
-        else {
-            return false;
-        };
-        self.0.iter().any(|w| match &w.withdrawn {
-            Withdrawn::Grant { grant_ref } => grant_ref == grant,
-            _ => false,
-        })
+        self.0.iter().any(|w| w.withdrawn.covers_terms(terms))
     }
 
     /// Whether the session file with digest `sha256` is withdrawn, itself or
     /// by the grant its `terms` name.
     #[must_use]
     pub fn covers_session(&self, sha256: &Digest, terms: &Terms) -> bool {
-        self.covers_terms(terms)
-            || self
-                .0
-                .iter()
-                .any(|w| matches!(&w.withdrawn, Withdrawn::Session { sha256: s } if s == sha256))
+        self.0
+            .iter()
+            .any(|w| w.withdrawn.covers_session(sha256, terms))
     }
 
     /// Whether the source `id`, stored under `terms` (`None` when it states
     /// none), is withdrawn, itself or by its grant.
     #[must_use]
     pub fn covers_source(&self, id: &SourceId, terms: Option<&Terms>) -> bool {
-        terms.is_some_and(|t| self.covers_terms(t))
-            || self
-                .0
-                .iter()
-                .any(|w| matches!(&w.withdrawn, Withdrawn::Source { source } if source == id))
+        self.0.iter().any(|w| w.withdrawn.covers_source(id, terms))
     }
 }
 
