@@ -332,6 +332,7 @@ check/fmt:
 ##   which carry no file:line prefix, so the log is checked by scripts/gates/cargo-warnings.sh)
 CLIPPY_LOG = $(or $(CARGO_TARGET_DIR),target)/clippy-warnings.log
 check/clippy:
+	@mkdir -p $(dir $(CLIPPY_LOG))
 	@$(CARGO) clippy --locked $(PROFILE) --workspace --all-targets --message-format=short -- -D warnings >$(CLIPPY_LOG) 2>&1; st=$$?; \
 	cat $(CLIPPY_LOG); [ $$st -eq 0 ] || exit $$st; \
 	w=$$(scripts/gates/cargo-warnings.sh $(CLIPPY_LOG)); \
@@ -590,6 +591,10 @@ package/deb/publish: release/notes
 	$(MAKE) package/deb/release
 	bash scripts/package/publish-deb.sh --version $(VERSION) --remote $(RELEASE_REMOTE) --notes-file $(RELEASE_NOTES) $(RELEASE_DEB)
 
+# The static checks a release runs before it bumps (minutes; a fresh checkout
+# needs no prior build): a tag never carries a tree its gates refuse.
+RELEASE_CHECKS ?= check/gates check/fmt check/clippy
+
 ## release - lists the release targets; does nothing (a release bumps, tags and publishes)
 release:
 	@bash scripts/make-help.sh release
@@ -606,17 +611,17 @@ _release/preflight:
 		{ echo "error: CHANGELOG.md's '## [Unreleased]' section has no entries; there is nothing to release"; exit 1; }
 
 ## release/patch - bump the patch version, date the CHANGELOG section, commit and tag v<version> (local only; release/publish pushes)
-release/patch: _release/preflight
+release/patch: _release/preflight $(RELEASE_CHECKS)
 	bump2version --no-commit --no-tag patch
 	$(MAKE) _release/finalize
 
 ## release/minor - bump the minor version, date the CHANGELOG section, commit and tag v<version> (local only)
-release/minor: _release/preflight
+release/minor: _release/preflight $(RELEASE_CHECKS)
 	bump2version --no-commit --no-tag minor
 	$(MAKE) _release/finalize
 
 ## release/major - bump the major version, date the CHANGELOG section, commit and tag v<version> (local only)
-release/major: _release/preflight
+release/major: _release/preflight $(RELEASE_CHECKS)
 	bump2version --no-commit --no-tag major
 	$(MAKE) _release/finalize
 
