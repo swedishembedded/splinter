@@ -340,6 +340,49 @@ fn a_candidates_configuration_and_parent_are_read_back_as_the_stage_resolved_the
     assert_eq!(c.precision.as_deref(), Some("bf16"));
 }
 
+/// Records of an agent that brings its own model name no model: the
+/// dataset's source says which agent made them instead of an empty name.
+#[test]
+fn records_of_an_agent_that_brings_its_own_model_name_that_agent() {
+    let repo = Repo::new();
+    decisive(&repo);
+    let text = recipe(&repo).replace(
+        "      files: [presets/sven.yaml]\n      model: student\n",
+        "      files: [presets/sven.yaml]\n",
+    );
+    assert_ne!(text, recipe(&repo), "the student's model was taken out");
+    let dir = tempfile::tempdir().unwrap();
+    run(
+        &resolved(&repo, &text),
+        dir.path(),
+        &FakeBackend::with(Outcome::Pass),
+        &FakeTrainer::default(),
+    )
+    .unwrap();
+    // seed: the interval's seed; no interval is read here.
+    let observed = observe(
+        dir.path(),
+        &Options {
+            seed: 3,
+            utilisation: None,
+        },
+    )
+    .unwrap();
+    let data = observed.generations[0].candidates[0]
+        .data
+        .as_ref()
+        .expect("the dataset is read");
+    let local = data.sources.iter().find(|s| s.stage == "local").unwrap();
+    assert!(
+        local.train.records + local.validation.records > 0,
+        "{:#?}",
+        data.sources
+    );
+    assert!(local.models.is_empty(), "{:?}", local.models);
+    assert_eq!(local.own_model_agents, ["sven"]);
+    assert_eq!(local.policy, Policy::Other);
+}
+
 /// The reference recipe with a step budget on `lora-r8` and two knobs that
 /// both claim to move the passes over the data: the budget, and the rank.
 fn knobbed() -> String {

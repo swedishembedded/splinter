@@ -553,6 +553,22 @@ fn candidate_detail(
     })
 }
 
+/// The models `source`'s records came from, in words: each named model,
+/// and each agent that brought its own model, which its records do not name.
+fn source_models(source: &observe::data::Source) -> String {
+    let named = source.models.iter().cloned();
+    let own = source
+        .own_model_agents
+        .iter()
+        .map(|agent| format!("{agent} with the model it brings"));
+    let all: Vec<String> = named.chain(own).collect();
+    if all.is_empty() {
+        "no model recorded".to_owned()
+    } else {
+        all.join(", ")
+    }
+}
+
 fn models(observed: &RunObservation) -> Vec<ModelRow> {
     let mut out = Vec::new();
     for generation in &observed.generations {
@@ -603,7 +619,7 @@ fn models(observed: &RunObservation) -> Vec<ModelRow> {
                         d.stage,
                         source.train.records + source.validation.records,
                         source.stage,
-                        source.models.join(", ")
+                        source_models(source)
                     ));
                 }
             }
@@ -650,4 +666,36 @@ fn models(observed: &RunObservation) -> Vec<ModelRow> {
         });
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn source(models: &[&str], agents: &[&str]) -> observe::data::Source {
+        observe::data::Source {
+            stage: "attempts".into(),
+            models: models.iter().map(|m| (*m).to_owned()).collect(),
+            own_model_agents: agents.iter().map(|a| (*a).to_owned()).collect(),
+            policy: observe::data::Policy::Other,
+            train: observe::data::Amount::default(),
+            validation: observe::data::Amount::default(),
+            pass_rate: None,
+            mean_task_pass_rate: None,
+            tasks_attempted: 0,
+        }
+    }
+
+    #[test]
+    fn a_source_names_its_models_and_each_agent_that_brought_its_own() {
+        assert_eq!(
+            source_models(&source(&["brain:teacher"], &["sven"])),
+            "brain:teacher, sven with the model it brings"
+        );
+        assert_eq!(
+            source_models(&source(&[], &["sven"])),
+            "sven with the model it brings"
+        );
+        assert_eq!(source_models(&source(&[], &[])), "no model recorded");
+    }
 }

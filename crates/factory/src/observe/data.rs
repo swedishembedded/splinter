@@ -78,6 +78,10 @@ pub struct Source {
     pub stage: String,
     /// The models its records came from.
     pub models: Vec<String>,
+    /// The agents whose records name no model: each brought its own, which
+    /// the record does not name.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub own_model_agents: Vec<String>,
     /// Whose they are.
     pub policy: Policy,
     /// Its training records.
@@ -250,13 +254,14 @@ pub(super) fn observe(records: &RunRecords, id: &str, replay: &[String]) -> Opti
             sequences.insert(m.action_sequence);
             let trial = &line.metadata["trial"];
             let stage = trial["pass"].as_str().unwrap_or("").to_owned();
-            let model = trial["model"].as_str().unwrap_or("").to_owned();
-            let policy = Policy::of(&model, &target);
+            let model = trial["model"].as_str().filter(|m| !m.is_empty());
+            let policy = Policy::of(model.unwrap_or_default(), &target);
             let task = line.metadata["group"].as_str().unwrap_or("").to_owned();
             records_by_task.push((task, policy));
             let source = sources.entry(stage.clone()).or_insert_with(|| Source {
                 stage,
                 models: Vec::new(),
+                own_model_agents: Vec::new(),
                 policy,
                 train: Amount::default(),
                 validation: Amount::default(),
@@ -264,8 +269,15 @@ pub(super) fn observe(records: &RunRecords, id: &str, replay: &[String]) -> Opti
                 mean_task_pass_rate: None,
                 tasks_attempted: 0,
             });
-            if !source.models.contains(&model) {
-                source.models.push(model);
+            let (whose, list) = match model {
+                Some(model) => (model, &mut source.models),
+                None => (
+                    trial["agent"].as_str().unwrap_or("an unnamed agent"),
+                    &mut source.own_model_agents,
+                ),
+            };
+            if !list.iter().any(|m| m == whose) {
+                list.push(whose.to_owned());
             }
             let (all, mine, part) = if split == "train" {
                 (&mut train, &mut own.0, &mut source.train)
@@ -300,6 +312,7 @@ pub(super) fn observe(records: &RunRecords, id: &str, replay: &[String]) -> Opti
         let source = sources.entry(stage.clone()).or_insert_with(|| Source {
             stage: stage.clone(),
             models: Vec::new(),
+            own_model_agents: Vec::new(),
             policy: policy.unwrap_or(Policy::Other),
             train: Amount::default(),
             validation: Amount::default(),
