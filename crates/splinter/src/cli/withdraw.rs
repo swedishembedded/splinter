@@ -41,4 +41,32 @@ pub enum WithdrawCommand {
     },
     /// List every withdrawal on record.
     List,
+    /// List every dataset, candidate and release made from the data a grant,
+    /// a session file or a source covers, whether it is withdrawn or not:
+    /// what a withdrawal leaves holding it.
+    #[command(subcommand)]
+    Affected(Named),
+}
+
+/// `withdraw affected ...`: what is named.
+#[derive(Debug, Subcommand)]
+pub enum Named {
+    /// Everything taken in under a grant.
+    Grant {
+        /// The grant reference the sessions' usage records name.
+        #[arg(value_name = "GRANT-REF")]
+        grant_ref: String,
+    },
+    /// One session file, by its path or the sha256:... digest of its bytes.
+    Session {
+        /// The file, or the digest of its bytes.
+        #[arg(value_name = "FILE|DIGEST")]
+        target: String,
+    },
+    /// One stored source.
+    Source {
+        /// The source's id, or a unique prefix of it.
+        #[arg(value_name = "SOURCE-ID")]
+        id: String,
+    },
 }

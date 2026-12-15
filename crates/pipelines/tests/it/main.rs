@@ -24,6 +24,7 @@ mod bench_policy_gradient;
 mod bench_request_records;
 mod capability_curriculum;
 mod clusters;
+mod commercial_lineage;
 mod compare_sets;
 mod context_window;
 mod coverage;

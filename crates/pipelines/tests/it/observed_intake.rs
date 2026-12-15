@@ -56,7 +56,7 @@ fn session(id: &str, project: &str, started: &str, steps: Vec<Value>) -> Value {
     })
 }
 
-fn write(dir: &Path, name: &str, value: &Value) {
+pub(crate) fn write(dir: &Path, name: &str, value: &Value) {
     fs::create_dir_all(dir).unwrap();
     fs::write(dir.join(name), serde_json::to_vec_pretty(value).unwrap()).unwrap();
 }
@@ -106,7 +106,7 @@ fn sessions(dir: &Path) {
     fs::write(dir.join("notes.json"), "{\"not\": \"a session\"}").unwrap();
 }
 
-fn intake(exam_from: Option<&str>) -> ObservedIntake {
+pub(crate) fn intake(exam_from: Option<&str>) -> ObservedIntake {
     ObservedIntake {
         sides: SidePolicy {
             // The shares are zero, so no seed changes a side: any will do.
@@ -242,7 +242,7 @@ fn observed_sessions_state_unknown_terms_until_the_operator_or_a_record_says_oth
         .all(|p| *p == Permission::Forbidden));
 }
 
-fn customer(id: &str, grant: &str, text: &str) -> Value {
+pub(crate) fn customer(id: &str, grant: &str, text: &str) -> Value {
     let mut value = session(
         id,
         "/work/billing",
@@ -256,7 +256,7 @@ fn customer(id: &str, grant: &str, text: &str) -> Value {
     value
 }
 
-fn sft_build(
+pub(crate) fn sft_build(
     ctx: &Context,
     set: &splinter_store::experiences::SetId,
 ) -> splinter_pipelines::datasets::Built {

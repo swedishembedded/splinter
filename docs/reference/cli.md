@@ -222,6 +222,10 @@ Every command takes these.
   - [splinter withdraw session](#splinter-withdraw-session) - Withdraw one session file, named by its path or, when the file is gone, by the sha256:
   - [splinter withdraw source](#splinter-withdraw-source) - Withdraw one stored source (a document, a repository, a command's capture or a session)
   - [splinter withdraw list](#splinter-withdraw-list) - List every withdrawal on record
+  - [splinter withdraw affected](#splinter-withdraw-affected) - List every dataset, candidate and release made from the data a grant, a session file or a source covers, whether it is withdrawn or not
+    - [splinter withdraw affected grant](#splinter-withdraw-affected-grant) - Everything taken in under a grant
+    - [splinter withdraw affected session](#splinter-withdraw-affected-session) - One session file, by its path or the sha256:
+    - [splinter withdraw affected source](#splinter-withdraw-affected-source) - One stored source
 - [splinter tenancy](#splinter-tenancy) - Whose data this state root takes in
   - [splinter tenancy show](#splinter-tenancy-show) - Show the rule this state root takes data in under
   - [splinter tenancy tenant](#splinter-tenancy-tenant) - Make this state root one tenant's
@@ -2566,6 +2570,7 @@ Subcommands:
 - [`session`](#splinter-withdraw-session) - Withdraw one session file, named by its path or, when the file is gone, by the sha256:
 - [`source`](#splinter-withdraw-source) - Withdraw one stored source (a document, a repository, a command's capture or a session)
 - [`list`](#splinter-withdraw-list) - List every withdrawal on record
+- [`affected`](#splinter-withdraw-affected) - List every dataset, candidate and release made from the data a grant, a session file or a source covers, whether it is withdrawn or not
 
 #### splinter withdraw grant
 
@@ -2622,6 +2627,56 @@ List every withdrawal on record
 ```text
 splinter withdraw list [OPTIONS]
 ```
+
+#### splinter withdraw affected
+
+List every dataset, candidate and release made from the data a grant, a session file or a source covers, whether it is withdrawn or not: what a withdrawal leaves holding it
+
+```text
+splinter withdraw affected [OPTIONS] <COMMAND>
+```
+
+Subcommands:
+
+- [`grant`](#splinter-withdraw-affected-grant) - Everything taken in under a grant
+- [`session`](#splinter-withdraw-affected-session) - One session file, by its path or the sha256:
+- [`source`](#splinter-withdraw-affected-source) - One stored source
+
+##### splinter withdraw affected grant
+
+Everything taken in under a grant
+
+```text
+splinter withdraw affected grant [OPTIONS] <GRANT-REF>
+```
+
+Arguments:
+
+- `<GRANT-REF>` (required): The grant reference the sessions' usage records name.
+
+##### splinter withdraw affected session
+
+One session file, by its path or the sha256:... digest of its bytes
+
+```text
+splinter withdraw affected session [OPTIONS] <FILE|DIGEST>
+```
+
+Arguments:
+
+- `<FILE|DIGEST>` (required): The file, or the digest of its bytes.
+
+##### splinter withdraw affected source
+
+One stored source
+
+```text
+splinter withdraw affected source [OPTIONS] <SOURCE-ID>
+```
+
+Arguments:
+
+- `<SOURCE-ID>` (required): The source's id, or a unique prefix of it.
 
 ### splinter tenancy
 
@@ -3681,12 +3736,12 @@ Arguments:
 Options:
 
 - `--base <REF>` (required): The base model (`brain:Qwen/Qwen3-4B`)
-- `--method <METHOD>`: The method: `lora` (an adapter; `model.train` trains no other, and brain's check refuses another before anything is queued) Default: `lora`.
-- `--rank <N>`: The adapter's rank.
+- `--method <METHOD>`: The method: `lora` (an adapter over the base) or `full` (every weight, as brain's `full_train`; no rank, and the precision is brain's `train_precision`) Default: `lora`.
+- `--rank <N>`: The adapter's rank (`lora` only)
 - `--learning-rate <LR>`: The peak learning rate.
 - `--steps <N>`: The budget in optimiser steps.
 - `--epochs <N>`: The budget in passes over the records, in place of --steps.
-- `--precision <FORMAT>`: What the base is held in while it trains (`bf16`, `int8`, ...)
+- `--precision <FORMAT>`: What the base is held in while an adapter trains (`bf16`, `int8`, ...); for `full`, what each trained parameter is stored as (`state=int8,sr=on`)
 - `--max-block <TOKENS>`: The longest training row, in tokens.
 - `--grad-accum <N>`: Records averaged into one optimiser step.
 - `--eval-every <N>`: Optimiser steps between evaluations of the monitoring records.

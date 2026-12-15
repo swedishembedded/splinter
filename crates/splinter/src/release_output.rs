@@ -314,15 +314,21 @@ impl Report for ReleaseList {
                 } else {
                     format!("  [{}]", r.aliases.join(", "))
                 };
+                let withdrawn = if r.holds_withdrawn {
+                    "  holds withdrawn data: train from the base"
+                } else {
+                    ""
+                };
                 format!(
-                    "{}  {}  {}  parent {}{}\n",
+                    "{}  {}  {}  parent {}{}{}\n",
                     r.id,
                     r.created_at,
                     r.candidate,
                     r.parent
                         .as_ref()
                         .map_or("none".to_string(), ToString::to_string),
-                    aliases
+                    aliases,
+                    withdrawn
                 )
             })
             .collect()

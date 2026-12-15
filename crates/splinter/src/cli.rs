@@ -752,7 +752,7 @@ pub use state::{RunsCommand, StateCommand};
 pub use tasks::TasksCommand;
 pub use tenancy::TenancyCommand;
 use train::positive_count;
-pub use withdraw::WithdrawCommand;
+pub use withdraw::{Named as WithdrawNamed, WithdrawCommand};
 
 /// A sampling temperature a provider accepts: 0 to 2.
 pub use train::OptimiserArgs;

@@ -4,6 +4,7 @@
 //! `withdraw`, as a recorded run where it writes state.
 
 use serde_json::json;
+use splinter_sdk::lineage::{affected, Affected};
 use splinter_sdk::runs::record;
 use splinter_sdk::sources;
 use splinter_sdk::vocabulary::digest::Digest;
@@ -11,7 +12,7 @@ use splinter_sdk::vocabulary::withdrawal::{Withdrawal, Withdrawn};
 use splinter_sdk::withdrawals;
 use splinter_sdk::{Context, Error};
 
-use crate::cli::WithdrawCommand;
+use crate::cli::{WithdrawCommand, WithdrawNamed};
 use crate::exit::Exit;
 use crate::output::{emit, Format, Report};
 
@@ -25,6 +26,19 @@ pub fn withdraw(ctx: &Context, format: Format, command: WithdrawCommand) -> Resu
                     withdrawals: withdrawals::list(ctx)?.records().to_vec(),
                 },
             );
+            return Ok(Exit::Ok);
+        }
+        WithdrawCommand::Affected(named) => {
+            let named = match named {
+                WithdrawNamed::Grant { grant_ref } => Withdrawn::Grant { grant_ref },
+                WithdrawNamed::Session { target } => Withdrawn::Session {
+                    sha256: session_digest(&target)?,
+                },
+                WithdrawNamed::Source { id } => Withdrawn::Source {
+                    source: sources::resolve(ctx, &id)?,
+                },
+            };
+            emit(format, &affected(ctx, &named)?);
             return Ok(Exit::Ok);
         }
         WithdrawCommand::Grant { grant_ref, reason } => (Withdrawn::Grant { grant_ref }, reason),
@@ -69,12 +83,16 @@ struct WithdrawalList {
     withdrawals: Vec<Withdrawal>,
 }
 
-fn line(withdrawal: &Withdrawal) -> String {
-    let what = match &withdrawal.withdrawn {
+fn named(withdrawn: &Withdrawn) -> String {
+    match withdrawn {
         Withdrawn::Grant { grant_ref } => format!("grant {grant_ref}"),
         Withdrawn::Session { sha256 } => format!("session file {sha256}"),
         Withdrawn::Source { source } => format!("source {source}"),
-    };
+    }
+}
+
+fn line(withdrawal: &Withdrawal) -> String {
+    let what = named(&withdrawal.withdrawn);
     if withdrawal.reason.is_empty() {
         format!("{} {what}\n", withdrawal.at)
     } else {
@@ -97,5 +115,27 @@ impl Report for withdrawals::Recorded {
             "withdrawn: {}datasets built from now on leave it out; datasets and models made before keep what they hold\n",
             line(&self.withdrawal)
         )
+    }
+}
+
+impl Report for Affected {
+    fn human(&self) -> String {
+        let what = self.named.as_ref().map_or_else(String::new, named);
+        if self.is_clean() {
+            return format!(
+                "nothing was made from {what}: no dataset, candidate or release holds it\n"
+            );
+        }
+        let mut out = format!("made from {what}:\n");
+        for (kind, ids) in [
+            ("dataset", &self.datasets),
+            ("candidate", &self.candidates),
+            ("release", &self.releases),
+        ] {
+            for id in ids {
+                out.push_str(&format!("  {kind} {id}\n"));
+            }
+        }
+        out
     }
 }

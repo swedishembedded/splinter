@@ -106,6 +106,7 @@ splinter withdraw grant grant-7 --reason "customer request"
 splinter withdraw session ./session.atif.json
 splinter withdraw source ab12
 splinter withdraw list
+splinter withdraw affected grant grant-7
 ```
 
 A withdrawal is a record kept beside the data, keyed by a grant reference, by
@@ -115,6 +116,14 @@ after it leaves out what the record names, and counts it among its exclusions
 as `withdrawn`; a `dataset.sessions` stage does the same for the grants and
 files its `withdrawn_grants` and `withdrawn_sessions` list. A withdrawal
 removes nothing: datasets and models made before it keep what they hold.
+
+`splinter withdraw affected grant|session|source` lists those: every stored
+dataset holding records of what it names, every candidate trained on one of
+them (or continuing a release that was) and every release made from them,
+whether the grant is withdrawn yet or not. It walks the same lineage `splinter
+lineage` does, down from every source and experience taken in under the name,
+so it covers the state root's stores; a factory run's own datasets name their
+session files in `dataset.json` (`sources`).
 
 `claims extract` shows each session to the generator model (a typed call; a
 malformed or over-long reply is sent back for correction, and one that stays

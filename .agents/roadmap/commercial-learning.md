@@ -53,6 +53,22 @@ Built:
   a pointer in the root); `session add`, `absorb` and `experiences
   ingest-sessions` check it for every session and refuse one the root does not
   admit. It is set once. A root with no rule admits anything.
+- **Grant lineage (SPL-008).** `splinter_pipelines::lineage::affected` (CLI
+  `splinter withdraw affected grant|session|source`) walks the lineage graph
+  down from every stored source and observed experience a grant, session file
+  or source covers and lists the datasets, candidates and releases made from
+  them, withdrawn or not. Derived from the stores on every call, so it holds
+  for datasets made before any withdrawal (`splinter-pipelines/it`
+  `commercial_lineage`).
+- **Held withdrawn data (deletion lineage).** `splinter_pipelines::withdrawals::Held`
+  walks up from a dataset (its experiences' intake statements and evidence,
+  its source contents) or a release (its datasets, rehearsal, parent and
+  replayed releases) to what a withdrawal names. `train` refuses a dataset
+  that holds withdrawn data and refuses to continue a policy pinned to a
+  release that does, naming it and the way on (a dataset built again,
+  training from the base); `release list` flags such a release
+  (`holds_withdrawn`). Nothing is unlearned or claimed to be
+  (`splinter-pipelines/it` `commercial_lineage`).
 
 Decisions taken here:
 
@@ -73,11 +89,20 @@ Decisions taken here:
 - Factory runs take withdrawals as stage parameters; the controller is not
   given the state root, so a recipe cannot read the withdrawal record on its
   own. Giving `Services` the withdrawal record removes the parameters.
-- A dataset made before a withdrawal can be found by its grant only through
-  the sources it names (`DatasetProduct.sources` for `dataset.sessions`); the
-  index from a grant to the datasets, candidates and releases made from it
-  (SPL-008, and deletion lineage) is not built.
+- `affected` covers the state root's stores. A factory run's own datasets
+  and releases are found through `DatasetProduct.sources` (the session files)
+  only; the factory's run index does not feed the lineage graph.
 - `dataset.sessions` reads session files and has no state root, so it does not
   check the root's rule.
-- Not started: redaction for customer-marked records, outcome and feedback
-  intake, deletion lineage and retrain-from-base.
+- Not started: redaction for customer-marked records, outcome and feedback intake.
+- Physical erasure of a withdrawn record's stored bytes is not built.
+  Experiences, sources and datasets are content-addressed and immutable, and
+  `splinter_store::maintenance` collects only what nothing reaches; a dataset
+  or snapshot pin that names a withdrawn experience keeps it reachable.
+  Erasure needs an ADR (it drops the immutability law for one case) and a
+  rule for pins: either a withdrawn record is unpinned and rewritten out of
+  every dataset that names it, or the dataset itself is deleted. Until then
+  the guarantee is exclusion from what is built and trained next.
+- The factory's `model.train` and `champion:RUN` are not held to `Held`: a
+  run has no state root (above), and a run's release is not in the release
+  store.

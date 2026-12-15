@@ -33,6 +33,10 @@ pub struct ReleaseLine {
     pub artifact_digest: Digest,
     /// The aliases pointing at it.
     pub aliases: Vec<String>,
+    /// It was trained on data withdrawn since, or continues a release that
+    /// was: it still holds what it learned from it, and training does not
+    /// continue it.
+    pub holds_withdrawn: bool,
 }
 
 /// What `release list` reports.
@@ -46,10 +50,12 @@ pub struct ReleaseList {
 pub fn list(ctx: &Context) -> Result<ReleaseList, OrchestratorError> {
     let store = ctx.releases();
     let aliases = store.aliases()?;
+    let mut held = crate::withdrawals::Held::new(ctx)?;
     let mut releases = Vec::new();
     for id in store.list()? {
         let release = store.get(&id)?;
         releases.push(ReleaseLine {
+            holds_withdrawn: held.release(&id)?,
             aliases: aliases
                 .iter()
                 .filter(|(_, target)| **target == id)

@@ -511,6 +511,13 @@ pub(crate) fn plan_training_as(
         ModelRef::Policy(alias) => ctx.policy_pin(alias)?,
         _ => None,
     };
+    // Withdrawn data is never trained on again, nor a release continued
+    // that was trained on it: nothing unlearns, so the way on is a model
+    // trained from the base on a dataset built after the withdrawal.
+    crate::withdrawals::Held::new(ctx)?.refuse_training(
+        &datasets.iter().map(|d| d.id.clone()).collect::<Vec<_>>(),
+        pin.as_ref().map(|p| &p.release),
+    )?;
     // Every dataset trained on must be traceable before hours are spent
     // training on it.
     for dataset in &datasets {

@@ -49,11 +49,17 @@
 //! "label"}], "edges": [{"from", "to", "relation"}]}`: the artifact asked
 //! about first, then everything reached in walk order, each once, and every
 //! edge walked between them.
+//!
+//! [`affected`] walks down from every source and experience a grant, a
+//! session file or a source covers, and reports the datasets, candidates
+//! and releases made from them.
 
+mod affected;
 mod graph;
 mod load;
 mod releases;
 
+pub use affected::{affected, Affected};
 pub use releases::{releases, ReleaseChain, ReleaseChains};
 
 use std::collections::BTreeSet;
