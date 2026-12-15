@@ -10,6 +10,7 @@
 mod absorb_json;
 mod archived_revision;
 mod authoring_cli;
+mod counterfactuals_cli;
 mod curation_cli;
 mod curation_models_cli;
 mod dataset_spec_cli;

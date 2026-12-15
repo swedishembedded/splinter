@@ -1991,6 +1991,27 @@ here and carried out as a detached job, as `run --detach` carries out a run, so 
 splinter derive corrections runs/vim-g1 --stage local --slot local/train/001-first/0 --teacher teacher --instruction prompts/locate.md --output-schema schemas/fork.json --out runs/vim-g1-corrected
 ```
 
+A counterfactual (see [counterfactual trajectories](../reference/datasets.md#counterfactual-trajectories)) is
+a recorded trajectory transformed at a branch point and continued by the same machinery: a replay stage for a
+branch, a corrected, replaced or removed action, removed instructions, an alternative solution, a shortened
+solution or an injected fault (whose notice is the turn the continuation adds); a fork correction of that one
+trial for a generated correction, its teacher held to the branch point by a schema `splinter trajectories
+correct` writes. Only the run's verified pass makes it evidence. Model proposals and batches are factory runs of
+`counterfactual.propose` and `counterfactual.apply`, one item per trajectory:
+
+```yaml
+  - id: propose
+    uses: counterfactual.propose
+    foreach: $inputs.items
+    concurrency: 4
+    inputs: { trajectory: $item }
+    with: { model: proposer }
+```
+
+A proposal is kept until a person accepts it (`splinter trajectories accept`); `splinter trajectories batch`
+writes the items and this recipe and stores what its run committed, so a stopped batch continues without asking
+about a trajectory twice.
+
 ## Excluding a trial
 
 A trial a person finds unfit (it solved the task by an accident, edited the wrong file, leaked something) is left

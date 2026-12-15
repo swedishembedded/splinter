@@ -42,7 +42,8 @@
 //!   running now, followed and corrected live through sven ([`attempts`]),
 //!   the decisions a person records about what its runs hold ([`review`]),
 //!   its recorded trajectories refined message by message
-//!   ([`trajectories`]), and datasets defined once and built across its runs
+//!   ([`trajectories`]) and transformed into counterfactuals run and
+//!   verified ([`counterfactuals`]), and datasets defined once and built across its runs
 //!   into immutable, checked snapshots ([`dataset_specs`]).
 //! * The commands, one module each - [`ask`],
 //!   [`sources`], [`sessions`], [`claims`], [`absorb`], [`tasks`], [`timeline`],
@@ -70,6 +71,7 @@ pub mod attempts;
 pub mod authoring;
 pub mod capabilities;
 pub mod compute;
+pub mod counterfactuals;
 pub mod curation;
 pub mod dataset_specs;
 pub mod device;

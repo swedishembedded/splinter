@@ -73,9 +73,15 @@ pub fn route(
         Command::Observe(args) => observe(format, &args),
         Command::Probe(args) => probe(config, format, &args),
         Command::Derive(command) => crate::derive_session::derive(config, format, command),
-        Command::Trajectories(command) => {
-            crate::trajectories_session::trajectories(config, format, command)
-        }
+        Command::Trajectories(command) => crate::trajectories_session::trajectories(
+            crate::counterfactual_session::Session {
+                splinter,
+                config,
+                format,
+                controller,
+            },
+            command,
+        ),
         Command::Curation(command) => {
             crate::curation_session::curation(splinter, config, format, controller, command)
         }

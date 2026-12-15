@@ -412,6 +412,82 @@ then reads the annotations:
     with: { target: student, seed: 13, annotations: annotations/messages.jsonl }
 ```
 
+### Counterfactual trajectories
+
+A counterfactual is a recorded trajectory transformed at a branch point and continued by a run, which alone
+verifies it; the recorded trajectory and its run are never changed. `splinter trajectories
+branch|transform|correct` and the workbench's message editor make one through
+`splinter_sdk::counterfactuals`.
+
+- **The object.** A derived trajectory (`trajectories/HEX.json`) that also names its transformation, its branch
+  point (the last recorded step it keeps, when it cuts the rest), the turn its continuation adds, the reason and
+  the proposal it applies. A `counterfactual` annotation event names it. It is not a commit: no dataset applies
+  it to the recorded trial's record, and previewing it as a refinement of the trial is refused. It trains as the
+  record of its run.
+- **Transformations.**
+
+  | Kind | Steps | Kept | Changed | The continuation goes on |
+  |---|---|---|---|---|
+  | `branch` | one | through it | nothing | from it |
+  | `correct-action` | one, with `--message` | through it | it is replaced by the written action | after the written action runs |
+  | `replace-tool-call` | one, with `--message` (the calls) | through it | its calls are replaced, its words kept | after the new calls run |
+  | `remove-redundant` | one or more actions | every step | the actions are omitted | after the last kept action |
+  | `remove-instructions` | one or more user turns, never the request | every step | the turns are removed | after the last kept action |
+  | `alternative-solution` | none | the request | nothing | from the request: a whole new solution |
+  | `inject-fault` | one action, `--failure` | before it | it does not run | after a turn stating its call failed |
+  | `shorten` | the first and last action of a span | every step | the span's actions are omitted | after the last kept action |
+  | `generate-correction` | one failed step | before it | nothing | after a teacher's guidance |
+
+  A kept call keeps the step that answers it. A written call carries no result until its run records one. A
+  branch after which no turn can follow (a reply that called no tool ends the attempt) is refused, as are a step
+  of the wrong kind, a removed request and an empty reason.
+- **Runs.** `splinter trajectories replay ID` runs a counterfactual as it replays a derived trajectory: the kept
+  steps' tool calls run again in a fresh sandbox through sven, so the environment is what they make of it; the
+  agent goes on (after the turn the counterfactual adds, an injected fault's notice); the task's verifier grades
+  the end. A generated correction runs as a fork correction of its trial alone (`derive corrections` with one
+  slot, which must be the last failed attempt of its task): the teacher (`--teacher ROLE`) is shown the failed
+  attempt and held to the step before the failed one by a generated schema whose `keep_through` is that step
+  (kept under `trajectories/corrections/`), and its guidance is the continuation's turn. The run names the
+  counterfactual in `replay.json` and a `replay` event records the result.
+- **Evidence.** A counterfactual is `unverified-synthetic` until a run its trial backs (read again, as for a
+  replay) passes the task's verifier, then `verified-derived`. A successful original says nothing of its
+  counterfactuals.
+- **Comparison.** `compare ID` sets the recorded trial beside the derived execution (the run that passed, else
+  the latest): each side's actions, messages, tokens as the attempt recorded them (absent when it recorded
+  none), verification and messages.
+- **Which trains.** `choose ID --train original|derived|both` appends an approval of each side that trains and a
+  rejection of each that does not, each naming its trace, to the project's review file
+  (`reviews/decisions.jsonl`); a dataset with `reviews` honours them. The derived side trains only once a run of
+  it passed. Every earlier choice stays in the file.
+- **Proposals.** A model may propose transformations (`propose`, or `batch --propose`): its answer is structured
+  data checked against a schema (each transformation's kind, the messages it names by identifier, a reason;
+  nothing else) and against the trajectory (a kind a model may propose, never one that writes a message; the
+  messages its kind takes; a transformation the trajectory can take). A proposal
+  (`splinter.counterfactual-proposal/v1`, appended to `trajectories/proposals.jsonl`) keeps the transformations,
+  or why there are none, with the model and the input; it changes nothing until `accept` makes a counterfactual
+  of it that names the proposal. Accepting one again makes no second one.
+- **Batches.** `batch` makes counterfactuals over every trajectory a filter keeps, one factory item per
+  trajectory (`counterfactual.propose`, or `counterfactual.apply` for a transformation that names no message),
+  its items under `trajectories/batches/ID/` and its run under `runs/counterfactuals/ID/`. A trajectory already
+  done (the same model's proposal about the same input, or the same counterfactual) is left out; one the
+  transformation cannot take is refused before the run. What the run committed is stored when it ends, however
+  it ends, and before the next batch is planned, so a stopped batch continues without doing a trajectory twice.
+
+```bash
+splinter trajectories branch runs/vim --stage local --slot local/train/001-first/2 \
+  --step 4 --reason "the second action went wrong" --detach
+splinter trajectories correct runs/vim --stage local --slot local/train/001-first/2 \
+  --step 4 --teacher teacher --reason "a teacher's correction"
+splinter trajectories transform runs/vim --stage local --slot local/train/001-first/2 \
+  --kind inject-fault --step 2 --failure "permission denied" --reason "recover from a refusal"
+splinter trajectories counterfactuals runs/vim --stage local --slot local/train/001-first/2
+splinter trajectories compare blake3:...
+splinter trajectories choose blake3:... --train derived --reason "the branch solved it"
+splinter trajectories batch --propose brain:Qwen/Qwen3-4B --filter verification=failed
+splinter trajectories proposals
+splinter trajectories accept blake3:... --index 0
+```
+
 ## Dataset specifications and snapshots
 
 A dataset specification defines a dataset once, over the trials of several runs, and builds it into an

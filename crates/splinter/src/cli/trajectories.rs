@@ -224,4 +224,7 @@ pub enum TrajectoriesCommand {
         #[arg(long, value_name = "DIR")]
         project: Option<PathBuf>,
     },
+    /// The counterfactual verbs.
+    #[command(flatten)]
+    Counterfactual(super::counterfactual::CounterfactualCommand),
 }

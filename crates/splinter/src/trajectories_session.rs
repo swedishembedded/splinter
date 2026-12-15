@@ -19,13 +19,13 @@ use splinter_sdk::trajectories::{
     TrialName, Validation,
 };
 use splinter_sdk::vocabulary::digest::Digest;
-use splinter_sdk::{Config, Error};
+use splinter_sdk::Error;
 
 use crate::cli::trajectories::{
     DatasetArgs, DispositionArg, MessagesArgs, SubjectArgs, TrajectoriesCommand, TrialArgs,
 };
 use crate::exit::Exit;
-use crate::output::{emit, Format, Report};
+use crate::output::{emit, Report};
 
 fn refused(e: impl ToString) -> Error {
     Error::Refused(e.to_string())
@@ -86,15 +86,17 @@ fn marking(disposition: DispositionArg) -> Marking {
     }
 }
 
-/// Runs one `trajectories` verb in the working directory's project.
+/// Runs one `trajectories` verb in the working directory's project; a
+/// counterfactual verb as `session` runs it.
 pub fn trajectories(
-    config: &Config,
-    format: Format,
+    session: crate::counterfactual_session::Session<'_>,
     command: TrajectoriesCommand,
 ) -> Result<Exit, Error> {
+    let (config, format) = (session.config, session.format);
     let project = config.working_dir.as_path();
     let author = |given: Option<String>| given.unwrap_or_else(|| config.jobs.owner.clone());
     match command {
+        TrajectoriesCommand::Counterfactual(command) => return session.run(command),
         TrajectoriesCommand::List {
             filter,
             offset,

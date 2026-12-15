@@ -134,6 +134,16 @@ Every command takes these.
   - [splinter trajectories preview](#splinter-trajectories-preview) - Project a trial's trajectory (as recorded, its draft, or a derived one) as the dataset build projects it
   - [splinter trajectories validate](#splinter-trajectories-validate) - The validation of a preview alone
   - [splinter trajectories replay](#splinter-trajectories-replay) - Replay a derived trajectory in a fork of its trial's run
+  - [splinter trajectories branch](#splinter-trajectories-branch) - Branch a trial's trajectory at a message
+  - [splinter trajectories transform](#splinter-trajectories-transform) - Transform a trial's trajectory into a counterfactual, then run it
+  - [splinter trajectories correct](#splinter-trajectories-correct) - Generate a correction at a failed step of a failed trial
+  - [splinter trajectories counterfactuals](#splinter-trajectories-counterfactuals) - A trial's counterfactuals
+  - [splinter trajectories compare](#splinter-trajectories-compare) - A counterfactual beside its source
+  - [splinter trajectories choose](#splinter-trajectories-choose) - Choose which side of a counterfactual trains
+  - [splinter trajectories propose](#splinter-trajectories-propose) - Ask a model which counterfactuals would make one trial's trajectory a better example
+  - [splinter trajectories proposals](#splinter-trajectories-proposals) - The project's counterfactual proposals (of one trial when named), each transformation with the counterfactual made when it was accepted
+  - [splinter trajectories accept](#splinter-trajectories-accept) - Accept a proposal, or one transformation of it
+  - [splinter trajectories batch](#splinter-trajectories-batch) - Counterfactuals over every trajectory of the project's runs that a filter keeps
 - [splinter curation](#splinter-curation) - Grade and curate the working directory's project's recorded trajectories
   - [splinter curation grade](#splinter-curation-grade) - Grade trajectories under a grading policy (`policies/NAME.yaml`)
   - [splinter curation person-grade](#splinter-curation-person-grade) - Record a person's grade of a trajectory, kept apart from the model's
@@ -966,7 +976,7 @@ Options:
 
 ### splinter trajectories
 
-Refine a run's recorded trajectories message by message in the working directory's project: dispositions (supervise, context-only, omit) and notes appended to its annotation file, derived trajectories committed by content, a preview through the dataset's own projection, and a replay with the task's verifier. The recorded trajectory is never changed
+Refine a run's recorded trajectories message by message in the working directory's project: dispositions (supervise, context-only, omit) and notes appended to its annotation file, derived trajectories committed by content, a preview through the dataset's own projection, a replay with the task's verifier, and counterfactuals (a branch, a correction, a removed action, an injected fault, ...) run and verified, proposed by a model or made in batches. The recorded trajectory is never changed
 
 ```text
 splinter trajectories [OPTIONS] <COMMAND>
@@ -983,6 +993,16 @@ Subcommands:
 - [`preview`](#splinter-trajectories-preview) - Project a trial's trajectory (as recorded, its draft, or a derived one) as the dataset build projects it
 - [`validate`](#splinter-trajectories-validate) - The validation of a preview alone
 - [`replay`](#splinter-trajectories-replay) - Replay a derived trajectory in a fork of its trial's run
+- [`branch`](#splinter-trajectories-branch) - Branch a trial's trajectory at a message
+- [`transform`](#splinter-trajectories-transform) - Transform a trial's trajectory into a counterfactual, then run it
+- [`correct`](#splinter-trajectories-correct) - Generate a correction at a failed step of a failed trial
+- [`counterfactuals`](#splinter-trajectories-counterfactuals) - A trial's counterfactuals
+- [`compare`](#splinter-trajectories-compare) - A counterfactual beside its source
+- [`choose`](#splinter-trajectories-choose) - Choose which side of a counterfactual trains
+- [`propose`](#splinter-trajectories-propose) - Ask a model which counterfactuals would make one trial's trajectory a better example
+- [`proposals`](#splinter-trajectories-proposals) - The project's counterfactual proposals (of one trial when named), each transformation with the counterfactual made when it was accepted
+- [`accept`](#splinter-trajectories-accept) - Accept a proposal, or one transformation of it
+- [`batch`](#splinter-trajectories-batch) - Counterfactuals over every trajectory of the project's runs that a filter keeps
 
 #### splinter trajectories list
 
@@ -1159,6 +1179,204 @@ Options:
 - `--seed <N>`: The replay attempt's seed; a fresh one is drawn and printed when none is given.
 - `--author <NAME>`: Who asks for it (default: this controller's owner name)
 - `--project <DIR>`: The project the derived trajectory is kept in (default: the working directory); a replay started as a detached job names it, as a job runs in its own directory.
+
+#### splinter trajectories branch
+
+Branch a trial's trajectory at a message: a counterfactual that keeps the history up to it, then run (the kept tool calls again in the task's environment, the agent on from there, the task's verifier on the end); the trial is not changed
+
+```text
+splinter trajectories branch [OPTIONS] --stage <STAGE> --slot <SLOT> --step <N> --reason <TEXT> <RUN>
+```
+
+Arguments:
+
+- `<RUN>` (required): The run directory.
+
+Options:
+
+- `--stage <STAGE>` (required): The attempt stage.
+- `--slot <SLOT>` (required): The slot, as a trial names it (`pass/task/index`)
+- `--step <N>` (required): The step the branch keeps through.
+- `--reason <TEXT>` (required): Why.
+- `--out <DIR>`: The run's directory (default: beside the source run, named for the counterfactual)
+- `--model <ROLE>`: The model role that continues (default: the trial's stage's)
+- `--seed <N>`: The run's seed; a fresh one is drawn and printed when none is given.
+- `--detach`: Make it, then start its run as a detached job and return once it is launched; its verdict is recorded when it ends.
+- `--no-run`: Make it and do not run it (`trajectories replay ID` runs it later)
+- `--author <NAME>`: Who decides (default: this controller's owner name)
+
+#### splinter trajectories transform
+
+Transform a trial's trajectory into a counterfactual, then run it: branch, correct-action, replace-tool-call, remove-redundant, remove-instructions, alternative-solution, inject-fault, shorten or generate-correction, each at the steps its kind takes
+
+```text
+splinter trajectories transform [OPTIONS] --stage <STAGE> --slot <SLOT> --kind <KIND> --reason <TEXT> <RUN>
+```
+
+Arguments:
+
+- `<RUN>` (required): The run directory.
+
+Options:
+
+- `--stage <STAGE>` (required): The attempt stage.
+- `--slot <SLOT>` (required): The slot, as a trial names it (`pass/task/index`)
+- `--kind <KIND>` (required): The transformation.
+- `--step <N>...`: A step it names (repeat for more): its branch point, the first and last of a span, or the steps it removes.
+- `--message <FILE>`: correct-action: the action in the failed one's place, a YAML or JSON message `{role: assistant, content, tool_calls: [{name, arguments}]}`; replace-tool-call: the calls, a list of `{name, arguments}`.
+- `--failure <TEXT>`: inject-fault: what the failure says (default: the tool returned an error and changed nothing)
+- `--teacher <ROLE>`: generate-correction: the model role that writes the guidance.
+- `--reason <TEXT>` (required): Why.
+- `--out <DIR>`: The run's directory (default: beside the source run, named for the counterfactual)
+- `--model <ROLE>`: The model role that continues (default: the trial's stage's)
+- `--seed <N>`: The run's seed; a fresh one is drawn and printed when none is given.
+- `--detach`: Make it, then start its run as a detached job and return once it is launched; its verdict is recorded when it ends.
+- `--no-run`: Make it and do not run it (`trajectories replay ID` runs it later)
+- `--author <NAME>`: Who decides (default: this controller's owner name)
+
+#### splinter trajectories correct
+
+Generate a correction at a failed step of a failed trial: a teacher writes the guidance there, held to that step, and the attempt is continued and verified as a fork correction of this trial alone
+
+```text
+splinter trajectories correct [OPTIONS] --stage <STAGE> --slot <SLOT> --step <N> --teacher <ROLE> --reason <TEXT> <RUN>
+```
+
+Arguments:
+
+- `<RUN>` (required): The run directory.
+
+Options:
+
+- `--stage <STAGE>` (required): The attempt stage.
+- `--slot <SLOT>` (required): The slot, as a trial names it (`pass/task/index`)
+- `--step <N>` (required): The failed step.
+- `--teacher <ROLE>` (required): The model role that writes the guidance.
+- `--reason <TEXT>` (required): Why.
+- `--out <DIR>`: The run's directory (default: beside the source run, named for the counterfactual)
+- `--model <ROLE>`: The model role that continues (default: the trial's stage's)
+- `--seed <N>`: The run's seed; a fresh one is drawn and printed when none is given.
+- `--detach`: Make it, then start its run as a detached job and return once it is launched; its verdict is recorded when it ends.
+- `--no-run`: Make it and do not run it (`trajectories replay ID` runs it later)
+- `--author <NAME>`: Who decides (default: this controller's owner name)
+
+#### splinter trajectories counterfactuals
+
+A trial's counterfactuals: each transformation and branch point, its runs, evidence class and which side trains
+
+```text
+splinter trajectories counterfactuals [OPTIONS] --stage <STAGE> --slot <SLOT> <RUN>
+```
+
+Arguments:
+
+- `<RUN>` (required): The run directory.
+
+Options:
+
+- `--stage <STAGE>` (required): The attempt stage.
+- `--slot <SLOT>` (required): The slot, as a trial names it (`pass/task/index`)
+
+#### splinter trajectories compare
+
+A counterfactual beside its source: actions, messages, tokens and verification of the recorded trial and of its derived execution
+
+```text
+splinter trajectories compare [OPTIONS] <ID>
+```
+
+Arguments:
+
+- `<ID>` (required): The counterfactual's content identifier.
+
+#### splinter trajectories choose
+
+Choose which side of a counterfactual trains: approvals and rejections of both trials in the project's review file (`reviews/decisions.jsonl`), which a dataset honours through its `reviews`. The derived side trains only once a run of it passed
+
+```text
+splinter trajectories choose [OPTIONS] --train <SIDE> --reason <TEXT> <ID>
+```
+
+Arguments:
+
+- `<ID>` (required): The counterfactual's content identifier.
+
+Options:
+
+- `--train <SIDE>` (required): What trains. Values: `original`, `derived`, `both`.
+- `--reason <TEXT>` (required): Why.
+- `--author <NAME>`: Who decides (default: this controller's owner name)
+
+#### splinter trajectories propose
+
+Ask a model which counterfactuals would make one trial's trajectory a better example: kept as a proposal (`trajectories/proposals.jsonl`) until a person accepts it. Carried out in this process
+
+```text
+splinter trajectories propose [OPTIONS] --stage <STAGE> --slot <SLOT> --model <REF> <RUN>
+```
+
+Arguments:
+
+- `<RUN>` (required): The run directory.
+
+Options:
+
+- `--stage <STAGE>` (required): The attempt stage.
+- `--slot <SLOT>` (required): The slot, as a trial names it (`pass/task/index`)
+- `--model <REF>` (required): The model the proposing role is bound to (`brain:Qwen/Qwen3-4B`)
+- `--author <NAME>`: Who asks (default: this controller's owner name)
+
+#### splinter trajectories proposals
+
+The project's counterfactual proposals (of one trial when named), each transformation with the counterfactual made when it was accepted
+
+```text
+splinter trajectories proposals [OPTIONS] [RUN]
+```
+
+Arguments:
+
+- `<RUN>`: A run directory: list only the proposals of its trial named by --stage and --slot.
+
+Options:
+
+- `--stage <STAGE>`: The attempt stage.
+- `--slot <SLOT>`: The slot.
+
+#### splinter trajectories accept
+
+Accept a proposal, or one transformation of it: each becomes a counterfactual of its trial that names the proposal (run it with `trajectories replay ID`)
+
+```text
+splinter trajectories accept [OPTIONS] <PROPOSAL>
+```
+
+Arguments:
+
+- `<PROPOSAL>` (required): The proposal's identity.
+
+Options:
+
+- `--index <N>`: The transformation accepted, by its place (default: every one)
+- `--author <NAME>`: Who accepts (default: this controller's owner name)
+
+#### splinter trajectories batch
+
+Counterfactuals over every trajectory of the project's runs that a filter keeps: a model's proposals (--propose), or a transformation that names no message applied to each (--apply). One factory item per trajectory; stopped, the same command continues without doing one twice
+
+```text
+splinter trajectories batch [OPTIONS]
+```
+
+Options:
+
+- `--propose <REF>`: The model the proposing role is bound to.
+- `--apply <KIND>`: The transformation applied to each (alternative-solution)
+- `--reason <TEXT>`: Why (with --apply)
+- `--filter <TERMS>`: Keep the trajectories whose fields match, as `trajectories list --filter` does.
+- `--concurrency <N>`: How many trajectories are done at once. Default: `4`.
+- `--detach`: Start the batch's run as a detached job and return once it is launched.
+- `--author <NAME>`: Who asks (default: this controller's owner name)
 
 ### splinter curation
 

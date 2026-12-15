@@ -143,8 +143,10 @@ pub enum Command {
     /// working directory's project: dispositions (supervise, context-only,
     /// omit) and notes appended to its annotation file, derived trajectories
     /// committed by content, a preview through the dataset's own projection,
-    /// and a replay with the task's verifier. The recorded trajectory is
-    /// never changed.
+    /// a replay with the task's verifier, and counterfactuals (a branch, a
+    /// correction, a removed action, an injected fault, ...) run and
+    /// verified, proposed by a model or made in batches. The recorded
+    /// trajectory is never changed.
     #[command(subcommand)]
     Trajectories(trajectories::TrajectoriesCommand),
     /// Grade and curate the working directory's project's recorded
@@ -680,6 +682,7 @@ mod carried;
 pub mod config;
 mod consolidate;
 mod corrections;
+pub mod counterfactual;
 pub mod curation;
 mod dataset;
 mod derive;
