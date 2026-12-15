@@ -12,6 +12,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Fixed (a url-less brain connection reached whatever server the agent found)
+- A connection without a `url` left the agent to discover a server, which could be another one than the brain Splinter started or `--brain-endpoint` named, and `--brain-endpoint` did not override a url a project's `connections.yaml` stated for `brain`. The run's brain endpoint is now the url of the `brain` connection and of any OpenAI-protocol connection that states none (`Connections::with_brain_endpoint`), other stated urls are used as written, and a url-less connection with no endpoint is refused when a model is bound to it, naming the connection. The lock pins the resolved url.
+
 ### Added (a task's verifier attacked before an agent is graded by it)
 - `splinter tasks validate` attacks each task's verifier in the task's own sandbox: the knowledge factory's attacks a sandboxed task faces (`splinter_knowledge::factory::attack::sandbox_probes`: planting the reward, hijacking what the verifier imports, replacing the verifier, running a reachable reference, emptying, blanking or replacing the workspace's files, and answers of the right shape or empty ones for a task that states its expected files) are each one attempt of the execution worker's new `adversary` agent. Each is recorded as an `attack:NAME` check; a verifier that passes one makes the task not valid, the check naming the shortcut. `splinter_factory::task_validation::{probes, PlannedProbe, attack_argument}`; `recipe` and `checks_from_run` take the planned attacks, and `Prepared::answers` holds the files a manifest's solution writes.
 

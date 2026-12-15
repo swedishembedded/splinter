@@ -179,6 +179,13 @@ pub enum SetupError {
 pub fn connections_of(config: &Config, repository: &Path) -> Result<Connections, SetupError> {
     Ok(
         MachineConfig::layered_connections(repository, &config.factory.config)?
+            .with_brain_endpoint(
+                config
+                    .brain
+                    .as_ref()
+                    .and_then(|b| b.urls().first())
+                    .map(String::as_str),
+            )
             .with_default_thinking(config.thinking),
     )
 }

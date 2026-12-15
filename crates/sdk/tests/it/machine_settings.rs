@@ -75,3 +75,86 @@ fn the_width_the_command_line_names_reaches_the_machine_a_recipe_is_resolved_on(
         Some(24)
     );
 }
+
+const BRAIN_ENDPOINT: &str = "http://127.0.0.1:9/v1";
+
+fn with_brain_endpoint(mut config: Config) -> Config {
+    config.brain =
+        Some(splinter_sdk::model::BrainEndpoints::new(vec![BRAIN_ENDPOINT.into()], "key").unwrap());
+    config
+}
+
+/// A task repository, beside the machine's configuration, holding `text` as
+/// its connections file.
+fn repository_with_connections(machine: &std::path::Path, text: &str) -> std::path::PathBuf {
+    let repository = machine.join("repository");
+    std::fs::create_dir_all(&repository).unwrap();
+    std::fs::write(repository.join("connections.yaml"), text).unwrap();
+    repository
+}
+
+/// A connection that names no server reaches the brain endpoint the run
+/// uses, so the agent never finds a server by itself.
+#[test]
+fn a_url_less_connection_reaches_the_brain_endpoint_of_the_run() {
+    let dir = tempfile::tempdir().unwrap();
+    let repository = repository_with_connections(
+        dir.path(),
+        "connections:\n  brain: { protocol: openai }\n  hosted: { protocol: openai }\n",
+    );
+    let config = with_brain_endpoint(config_in(dir.path()));
+    let connections = connections_of(&config, &repository).unwrap();
+    for model in ["brain:m", "hosted:m"] {
+        let binding = connections.bind(&model.parse().unwrap()).unwrap();
+        assert_eq!(binding.url.as_deref(), Some(BRAIN_ENDPOINT), "{model}");
+    }
+}
+
+/// With no endpoint to take it from, a url-less connection is refused at
+/// binding, naming it.
+#[test]
+fn a_url_less_connection_without_a_brain_endpoint_is_refused_naming_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let repository =
+        repository_with_connections(dir.path(), "connections:\n  brain: { protocol: openai }\n");
+    let connections = connections_of(&config_in(dir.path()), &repository).unwrap();
+    let refused = connections
+        .bind(&"brain:m".parse().unwrap())
+        .unwrap_err()
+        .to_string();
+    assert!(refused.contains("connection brain"), "{refused}");
+    assert!(refused.contains("--brain-endpoint"), "{refused}");
+}
+
+/// `--brain-endpoint` is the run's brain: it wins over the url the files give
+/// the `brain` connection, and every other connection keeps its own url.
+#[test]
+fn the_brain_endpoint_wins_over_the_url_a_file_gives_the_brain_connection_only() {
+    let dir = tempfile::tempdir().unwrap();
+    let repository = repository_with_connections(
+        dir.path(),
+        "connections:\n  brain: { protocol: openai, url: \"http://127.0.0.1:8990/v1\" }\n  \
+         hosted: { protocol: openai, url: \"https://example.invalid/v1\" }\n",
+    );
+    let config = with_brain_endpoint(config_in(dir.path()));
+    let connections = connections_of(&config, &repository).unwrap();
+    let url_of = |model: &str| connections.bind(&model.parse().unwrap()).unwrap().url;
+    assert_eq!(url_of("brain:m").as_deref(), Some(BRAIN_ENDPOINT));
+    assert_eq!(
+        url_of("hosted:m").as_deref(),
+        Some("https://example.invalid/v1")
+    );
+}
+
+/// Without `--brain-endpoint` a stated url is used as written.
+#[test]
+fn without_a_brain_endpoint_a_stated_url_is_used_as_written() {
+    let dir = tempfile::tempdir().unwrap();
+    let repository = repository_with_connections(
+        dir.path(),
+        "connections:\n  brain: { protocol: openai, url: \"http://127.0.0.1:8990/v1\" }\n",
+    );
+    let connections = connections_of(&config_in(dir.path()), &repository).unwrap();
+    let binding = connections.bind(&"brain:m".parse().unwrap()).unwrap();
+    assert_eq!(binding.url.as_deref(), Some("http://127.0.0.1:8990/v1"));
+}

@@ -63,6 +63,24 @@ until `splinter config import` merges them into it (and removes them). A task
 repository's own `connections.yaml` is unchanged: shared defaults that the
 machine's connections override by name.
 
+### Which server a connection reaches
+
+A run reaches every model at the url its connection resolves to; the agent
+never looks for a server. The brain endpoint of the run is the server Splinter
+started, or the one `--brain-endpoint` names (its first url).
+
+- The `brain` connection is the run's brain endpoint whenever there is one,
+  whatever url the connections files state for it, so a project's
+  `connections.yaml` that names a fixed port is overridden by `--brain-endpoint`.
+- Any other OpenAI-protocol connection that states no `url` is the run's brain
+  endpoint too.
+- A connection that states a `url` is otherwise used as written.
+- With no brain endpoint, a connection without a `url` is refused when a model
+  is bound to it, naming the connection.
+
+The resolved url is what the run's lock pins, so a resume that would reach
+another server is refused as changed.
+
 ## The execution worker
 
 A learning factory runs its agent attempts on the execution worker, which is

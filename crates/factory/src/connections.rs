@@ -50,7 +50,9 @@ use crate::recipe::ModelRef;
 pub struct Connection {
     /// The wire protocol.
     pub protocol: Protocol,
-    /// The endpoint.
+    /// The endpoint. An OpenAI-protocol connection that states none reaches
+    /// the run's brain endpoint ([`Connections::with_brain_endpoint`]); it is
+    /// never left to the agent to find a server.
     #[serde(default)]
     pub url: Option<String>,
     /// `file:/PATH`: the file holding the credential, its one word.
@@ -194,6 +196,16 @@ pub enum ConnectionError {
         /// The machine's configuration file.
         machine: String,
     },
+    /// An OpenAI-protocol connection that names no server, with no brain
+    /// endpoint to take it from.
+    #[error(
+        "connection {connection} names no url and this run has no brain endpoint to give it: \
+         state its url in the connections file, give --brain-endpoint, or let Splinter start a brain"
+    )]
+    NoUrl {
+        /// The connection.
+        connection: String,
+    },
     /// A model names a connection that does not exist.
     #[error(
         "model {model} names connection {connection}, which no connections file defines ({looked_in})"
@@ -309,6 +321,28 @@ impl Connections {
         self
     }
 
+    /// These connections with the run's brain endpoint (the server Splinter
+    /// started, or `--brain-endpoint`) made the server of the `brain`
+    /// connection, whatever url the files state for it, and of every other
+    /// OpenAI-protocol connection that states none. A connection that states
+    /// its own url is otherwise used as written. Without an endpoint
+    /// nothing changes: a url-less connection is then refused when a model is
+    /// bound to it ([`ConnectionError::NoUrl`]). The url a run pins is the
+    /// one resolved here.
+    #[must_use]
+    pub fn with_brain_endpoint(mut self, endpoint: Option<&str>) -> Self {
+        let Some(endpoint) = endpoint else {
+            return self;
+        };
+        for (name, connection) in &mut self.connections {
+            let is_brain = name == BRAIN_CONNECTION;
+            if is_brain || (connection.protocol == Protocol::Openai && connection.url.is_none()) {
+                connection.url = Some(endpoint.to_owned());
+            }
+        }
+        self
+    }
+
     /// Whether the models reached through `connection` are asked with their
     /// reasoning open: what it states, else off.
     #[must_use]
@@ -356,6 +390,11 @@ impl Connections {
                     .unwrap_or_default()
                     .to_owned(),
                 machine: machine.clone(),
+            });
+        }
+        if connection.url.is_none() && connection.protocol == Protocol::Openai {
+            return Err(ConnectionError::NoUrl {
+                connection: model.connection.clone(),
             });
         }
         Ok(ModelBinding {
