@@ -141,7 +141,7 @@ pub fn detail(m: &ModelRow, evaluations: &[EvaluationRow]) -> Vec<Cell> {
         parent,
         configuration,
         datasets,
-        decision,
+        decisions,
     }) = &m.candidate
     else {
         out.extend(m.lineage.iter().map(|l| Cell::new(l.clone(), Tone::Plain)));
@@ -173,9 +173,11 @@ pub fn detail(m: &ModelRow, evaluations: &[EvaluationRow]) -> Vec<Cell> {
             .filter(|e| e.candidate == m.stage)
             .map(evaluation_line),
     );
-    match decision {
-        Some(d) => out.extend(decision_lines(&m.stage, d)),
-        None => out.push(Cell::new("no release read it", Tone::Missing)),
+    if decisions.is_empty() {
+        out.push(Cell::new("no release read it", Tone::Missing));
+    }
+    for d in decisions {
+        out.extend(decision_lines(&m.stage, d));
     }
     out
 }

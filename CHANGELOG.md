@@ -15,6 +15,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 ### Changed (a full candidate is served by the brain that trained it)
 - A checkpoint brain installs for a `full_train` is served at once on the running server, so a full candidate's load check passes without restarting brain. The job result's `served`, `base_manifest_digest` and `installed_manifest_digest` are read: a full candidate records the manifest digests of its base and of its installed checkpoint (`schemas/factory` candidate; absent when brain does not report them), and a checkpoint brain says it did not serve fails the stage with brain's refusal and the installed model's name. `splinter_model::consolidate::Checkpoint` and `splinter_factory::training::TrainedModel::Checkpoint` carry them. The scripted service lists an installed checkpoint at once and reports the same (`JobScript::serves_installed`, `reports_install`).
 
+### Fixed (a candidate several promotions decided)
+- The Models view listed a candidate once per promotion stage of its run, the second time with its evaluations' purposes "not recorded". A candidate is one row, each release's decision listed under it (`CandidateDetail::decisions`), and each evaluation is listed once with the purpose a release gave it.
+
 ### Fixed (records of an agent that brings its own model)
 - The Models view's lineage of a candidate named the source of records made by an agent that brings its own model as "another model's: " with nothing after it; it now names the agent (`sven with the model it brings`). The observation's dataset source lists those agents as `own_model_agents` beside the models it names.
 

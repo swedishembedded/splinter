@@ -273,6 +273,19 @@ fn run(resolved: &Resolved, run: &Path, worker: &DemoWorker) -> Result<(), Strin
         .map_err(|e| format!("{}: {e}", run.display()))
 }
 
+/// Forks the run `from` of the demo project in `root` into `to` (both
+/// relative to it) and runs `recipe` there on the scripted worker and
+/// trainer, reusing what `from` computed: a run a spec makes over the
+/// demo's own.
+///
+/// # Errors
+/// The recipe does not resolve, the fork is refused, or the run fails.
+pub fn fork_run(root: &Path, from: &str, to: &str, recipe: &str) -> Result<(), String> {
+    let resolved = resolved(root, recipe)?;
+    fork(&root.join(from), &root.join(to)).map_err(|e| format!("fork: {e}"))?;
+    run(&resolved, &root.join(to), &DemoWorker { lose_pass: None })
+}
+
 /// Plays one session of [`PLAYED_TASK`] in `run` of `resolved` on the
 /// scripted worker, then runs it so its interactive stage takes the session.
 fn played(resolved: &Resolved, run: &Path, worker: &DemoWorker) -> Result<(), String> {

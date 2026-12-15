@@ -380,8 +380,9 @@ pub struct CandidateDetail {
     pub configuration: TrainingConfiguration,
     /// The dataset stage it trained on, then the stages it replayed.
     pub datasets: Vec<String>,
-    /// What its release decided about it, when a release read it.
-    pub decision: Option<ReleaseDecision>,
+    /// What each release that read it decided about it, in the run's
+    /// order; empty when none did.
+    pub decisions: Vec<ReleaseDecision>,
 }
 
 /// What trained a release's promoted candidate, as the release names it.

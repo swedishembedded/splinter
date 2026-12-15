@@ -446,11 +446,22 @@ fn arm(a: &capability::Arm) -> Arm {
     }
 }
 
+/// Every evaluation of the run once, under the first generation that read
+/// it: an evaluation several releases list is one evaluation, with the
+/// purpose a release gave it (one that did not read it records none).
 fn evaluations(observed: &RunObservation, stages: &[Stage]) -> Vec<EvaluationRow> {
-    observed
-        .generations
-        .iter()
-        .flat_map(|g| g.evaluations.iter().map(move |e| (g.number, e)))
+    let mut listed: Vec<(usize, &capability::Evaluation)> = Vec::new();
+    for generation in &observed.generations {
+        for e in &generation.evaluations {
+            match listed.iter_mut().find(|(_, seen)| seen.stage == e.stage) {
+                Some(seen) if seen.1.purpose.is_none() && e.purpose.is_some() => seen.1 = e,
+                Some(_) => {}
+                None => listed.push((generation.number, e)),
+            }
+        }
+    }
+    listed
+        .into_iter()
         .map(|(generation, e)| EvaluationRow {
             stage: clean_line(&e.stage),
             candidate: clean_line(&e.candidate),
@@ -485,19 +496,12 @@ fn evaluations(observed: &RunObservation, stages: &[Stage]) -> Vec<EvaluationRow
         .collect()
 }
 
-/// How `candidate` was trained and what `release` decided about it; absent
-/// when its training was not recorded.
-fn candidate_detail(
-    candidate: &observe::Candidate,
-    release: &observe::Release,
-) -> Option<CandidateDetail> {
+/// How `candidate` was trained; absent when its training was not recorded.
+/// Its decisions are each release's that read it ([`release_decision`]).
+fn candidate_detail(candidate: &observe::Candidate) -> Option<CandidateDetail> {
     let training = candidate.training.as_ref()?;
     let c = &training.configuration;
     let text = |v: &Option<String>| v.as_deref().map(clean_line);
-    let decided = release
-        .decisions
-        .iter()
-        .find(|d| d.candidate == candidate.stage);
     Some(CandidateDetail {
         parent: match &training.parent {
             training::Parent::Base => Parent::Base,
@@ -523,33 +527,43 @@ fn candidate_detail(
             .chain(&training.replay)
             .map(|d| clean_line(d))
             .collect(),
-        decision: decided.map(|d| ReleaseDecision {
-            release: clean_line(&release.stage),
-            promoted: release.promoted.as_deref() == Some(candidate.stage.as_str()),
-            eligible: d.eligible,
-            gates: d
-                .gates
-                .iter()
-                .map(|(purpose, state)| (clean_line(purpose), clean_line(state)))
-                .collect(),
-            capability: d.capability.as_deref().map(clean_line),
-            requirements: d
-                .requirements
-                .iter()
-                .map(|r| Judgement {
-                    requirement: clean_line(&r.requirement),
-                    limit: r.limit,
-                    state: match r.state {
-                        RequirementState::Met => Requirement::Met,
-                        RequirementState::Failed => Requirement::Failed,
-                        RequirementState::Unmeasured => Requirement::Unmeasured,
-                    },
-                    measured: r.measured,
-                    evaluation: r.evaluation.as_deref().map(clean_line),
-                    why: clean_line(&r.why),
-                })
-                .collect(),
-        }),
+        decisions: Vec::new(),
+    })
+}
+
+/// What `release` decided about the candidate `candidate`; absent when it
+/// did not read it.
+fn release_decision(candidate: &str, release: &observe::Release) -> Option<ReleaseDecision> {
+    let d = release
+        .decisions
+        .iter()
+        .find(|d| d.candidate == candidate)?;
+    Some(ReleaseDecision {
+        release: clean_line(&release.stage),
+        promoted: release.promoted.as_deref() == Some(candidate),
+        eligible: d.eligible,
+        gates: d
+            .gates
+            .iter()
+            .map(|(purpose, state)| (clean_line(purpose), clean_line(state)))
+            .collect(),
+        capability: d.capability.as_deref().map(clean_line),
+        requirements: d
+            .requirements
+            .iter()
+            .map(|r| Judgement {
+                requirement: clean_line(&r.requirement),
+                limit: r.limit,
+                state: match r.state {
+                    RequirementState::Met => Requirement::Met,
+                    RequirementState::Failed => Requirement::Failed,
+                    RequirementState::Unmeasured => Requirement::Unmeasured,
+                },
+                measured: r.measured,
+                evaluation: r.evaluation.as_deref().map(clean_line),
+                why: clean_line(&r.why),
+            })
+            .collect(),
     })
 }
 
@@ -570,10 +584,24 @@ fn source_models(source: &observe::data::Source) -> String {
 }
 
 fn models(observed: &RunObservation) -> Vec<ModelRow> {
-    let mut out = Vec::new();
+    let mut out: Vec<ModelRow> = Vec::new();
     for generation in &observed.generations {
         let mut chains: Vec<(String, Vec<String>)> = Vec::new();
         for candidate in &generation.candidates {
+            let decision = release_decision(&candidate.stage, &generation.release);
+            // A candidate several releases read is one row, each release's
+            // decision under it.
+            let stage = clean_line(&candidate.stage);
+            if let Some(row) = out
+                .iter_mut()
+                .find(|m| m.kind == ModelKind::Candidate && m.stage == stage)
+            {
+                if let (Some(detail), Some(decision)) = (row.candidate.as_mut(), decision) {
+                    detail.decisions.push(decision);
+                }
+                chains.push((candidate.stage.clone(), row.lineage.clone()));
+                continue;
+            }
             let mut summary = Vec::new();
             let mut lineage = Vec::new();
             if let Some(t) = &candidate.training {
@@ -627,7 +655,7 @@ fn models(observed: &RunObservation) -> Vec<ModelRow> {
             chains.push((candidate.stage.clone(), lineage.clone()));
             out.push(ModelRow {
                 kind: ModelKind::Candidate,
-                stage: clean_line(&candidate.stage),
+                stage,
                 generation: generation.number,
                 summary: clean_line(&if summary.is_empty() {
                     "its training was not recorded".to_owned()
@@ -636,7 +664,10 @@ fn models(observed: &RunObservation) -> Vec<ModelRow> {
                 }),
                 lineage,
                 trained: None,
-                candidate: candidate_detail(candidate, &generation.release),
+                candidate: candidate_detail(candidate).map(|mut detail| {
+                    detail.decisions.extend(decision);
+                    detail
+                }),
             });
         }
         let release = &generation.release;
