@@ -93,10 +93,11 @@ fn repository_with_connections(machine: &std::path::Path, text: &str) -> std::pa
     repository
 }
 
-/// A connection that names no server reaches the brain endpoint the run
-/// uses, so the agent never finds a server by itself.
+/// A `brain` connection that names no server reaches the brain endpoint the
+/// run uses, so the agent never finds a server by itself; another url-less
+/// OpenAI-protocol connection still reaches OpenAI's own API.
 #[test]
-fn a_url_less_connection_reaches_the_brain_endpoint_of_the_run() {
+fn a_url_less_brain_connection_reaches_the_brain_endpoint_of_the_run() {
     let dir = tempfile::tempdir().unwrap();
     let repository = repository_with_connections(
         dir.path(),
@@ -104,16 +105,15 @@ fn a_url_less_connection_reaches_the_brain_endpoint_of_the_run() {
     );
     let config = with_brain_endpoint(config_in(dir.path()));
     let connections = connections_of(&config, &repository).unwrap();
-    for model in ["brain:m", "hosted:m"] {
-        let binding = connections.bind(&model.parse().unwrap()).unwrap();
-        assert_eq!(binding.url.as_deref(), Some(BRAIN_ENDPOINT), "{model}");
-    }
+    let url_of = |model: &str| connections.bind(&model.parse().unwrap()).unwrap().url;
+    assert_eq!(url_of("brain:m").as_deref(), Some(BRAIN_ENDPOINT));
+    assert_eq!(url_of("hosted:m"), None);
 }
 
-/// With no endpoint to take it from, a url-less connection is refused at
-/// binding, naming it.
+/// With no endpoint to take it from, a url-less `brain` connection is refused
+/// at binding, naming it.
 #[test]
-fn a_url_less_connection_without_a_brain_endpoint_is_refused_naming_it() {
+fn a_url_less_brain_connection_without_a_brain_endpoint_is_refused_naming_it() {
     let dir = tempfile::tempdir().unwrap();
     let repository =
         repository_with_connections(dir.path(), "connections:\n  brain: { protocol: openai }\n");

@@ -50,9 +50,10 @@ use crate::recipe::ModelRef;
 pub struct Connection {
     /// The wire protocol.
     pub protocol: Protocol,
-    /// The endpoint. An OpenAI-protocol connection that states none reaches
-    /// the run's brain endpoint ([`Connections::with_brain_endpoint`]); it is
-    /// never left to the agent to find a server.
+    /// The endpoint. The `brain` connection's is the run's brain endpoint
+    /// ([`Connections::with_brain_endpoint`]), never left to the agent to
+    /// find; another OpenAI-protocol connection that states none reaches
+    /// OpenAI's own API.
     #[serde(default)]
     pub url: Option<String>,
     /// `file:/PATH`: the file holding the credential, its one word.
@@ -196,8 +197,8 @@ pub enum ConnectionError {
         /// The machine's configuration file.
         machine: String,
     },
-    /// An OpenAI-protocol connection that names no server, with no brain
-    /// endpoint to take it from.
+    /// The `brain` connection names no server, and the run has no brain
+    /// endpoint to give it.
     #[error(
         "connection {connection} names no url and this run has no brain endpoint to give it: \
          state its url in the connections file, give --brain-endpoint, or let Splinter start a brain"
@@ -323,10 +324,10 @@ impl Connections {
 
     /// These connections with the run's brain endpoint (the server Splinter
     /// started, or `--brain-endpoint`) made the server of the `brain`
-    /// connection, whatever url the files state for it, and of every other
-    /// OpenAI-protocol connection that states none. A connection that states
-    /// its own url is otherwise used as written. Without an endpoint
-    /// nothing changes: a url-less connection is then refused when a model is
+    /// connection, whatever url the files state for it. Every other
+    /// connection is used as written: one that states no url reaches its
+    /// protocol's own service (OpenAI's API). Without an endpoint nothing
+    /// changes: a url-less `brain` connection is then refused when a model is
     /// bound to it ([`ConnectionError::NoUrl`]). The url a run pins is the
     /// one resolved here.
     #[must_use]
@@ -334,11 +335,8 @@ impl Connections {
         let Some(endpoint) = endpoint else {
             return self;
         };
-        for (name, connection) in &mut self.connections {
-            let is_brain = name == BRAIN_CONNECTION;
-            if is_brain || (connection.protocol == Protocol::Openai && connection.url.is_none()) {
-                connection.url = Some(endpoint.to_owned());
-            }
+        if let Some(brain) = self.connections.get_mut(BRAIN_CONNECTION) {
+            brain.url = Some(endpoint.to_owned());
         }
         self
     }
@@ -392,7 +390,7 @@ impl Connections {
                 machine: machine.clone(),
             });
         }
-        if connection.url.is_none() && connection.protocol == Protocol::Openai {
+        if connection.url.is_none() && model.connection == BRAIN_CONNECTION {
             return Err(ConnectionError::NoUrl {
                 connection: model.connection.clone(),
             });

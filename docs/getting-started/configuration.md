@@ -72,11 +72,10 @@ started, or the one `--brain-endpoint` names (its first url).
 - The `brain` connection is the run's brain endpoint whenever there is one,
   whatever url the connections files state for it, so a project's
   `connections.yaml` that names a fixed port is overridden by `--brain-endpoint`.
-- Any other OpenAI-protocol connection that states no `url` is the run's brain
-  endpoint too.
-- A connection that states a `url` is otherwise used as written.
-- With no brain endpoint, a connection without a `url` is refused when a model
-  is bound to it, naming the connection.
+- Every other connection is used as written; one that states no `url` reaches
+  its protocol's own service (OpenAI's API for `protocol: openai`).
+- With no brain endpoint, a `brain` connection without a `url` is refused when
+  a model is bound to it, naming the connection.
 
 The resolved url is what the run's lock pins, so a resume that would reach
 another server is refused as changed.
