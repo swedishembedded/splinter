@@ -30,7 +30,8 @@
 //!   transformation that names no message, over a selection of
 //!   trajectories, one factory item each, resumed without doing one twice;
 //!   [`proposals`] and [`accept`] read them back and make a counterfactual
-//!   of an accepted one.
+//!   of an accepted one; [`batch_progress`] reads where each batch run
+//!   stands.
 
 use std::path::{Path, PathBuf};
 
@@ -46,6 +47,7 @@ pub use splinter_factory::trajectories::{
     Execution, ProposalStatus, Side, SideMessage, Trains, BATCHES_DIR, BATCH_RUNS_DIR,
     CORRECTIONS_DIR, DEFAULT_CONCURRENCY,
 };
+pub use splinter_factory::trajectories::{BatchKind, BatchProgress, BatchState, FailedItem};
 pub use splinter_factory::transform_proposal::{
     Proposed, TransformationProposal, PROPOSALS_FILE, PROPOSAL_SCHEMA,
 };
@@ -228,4 +230,13 @@ pub fn start_batch(
             .map_err(refused)?;
     let started = crate::authoring::start_run(config, &resolved, &plan.run, launch)?;
     Ok((plan, started))
+}
+
+/// Where each counterfactual batch run of `project` stands (items done,
+/// failed with why, a batch nobody holds any more as stalled), the newest
+/// first and bounded, read by a reader on the host `host` as a run is read
+/// and without writing.
+#[must_use]
+pub fn batch_progress(project: &Path, host: &str) -> Vec<BatchProgress> {
+    splinter_factory::trajectories::batch_progress(project, host, splinter_core::clock::unix_now())
 }

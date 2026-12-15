@@ -57,6 +57,7 @@ pub mod agent_op;
 mod anchor_sizing;
 pub mod authoring;
 pub mod backend;
+pub mod batch_progress;
 pub mod binding_form;
 pub mod bindings;
 pub mod budget;

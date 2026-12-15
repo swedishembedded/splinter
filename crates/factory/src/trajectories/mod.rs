@@ -43,6 +43,7 @@ mod batch;
 mod counterfactual;
 mod list;
 mod preview;
+mod progress;
 mod proposals;
 mod replay;
 
@@ -53,6 +54,7 @@ use serde::Serialize;
 use splinter_core::digest::Digest;
 use splinter_core::factory::product::TrialResult;
 
+pub use crate::batch_progress::{BatchState, FailedItem};
 pub use batch::{
     import_batch, import_batches, plan_batch, preview_batch, run_batch, BatchMode, BatchPlan,
     BatchReport, BatchRequest, BATCHES_DIR, BATCH_RUNS_DIR, DEFAULT_CONCURRENCY,
@@ -66,6 +68,7 @@ pub use preview::{
     preview, Preview, PreviewCall, PreviewError, PreviewMessage, PreviewRequest, PreviewSettings,
     Subject, TokenCounts, Validation,
 };
+pub use progress::{batch_progress, BatchKind, BatchProgress};
 pub use proposals::{accept, proposals, AcceptRequest, ProposalStatus};
 pub use replay::{check_replay, replay, ReplayRequest, Replayed, CORRECTIONS_DIR};
 

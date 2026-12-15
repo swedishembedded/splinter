@@ -23,6 +23,7 @@ mod concurrent_passes;
 mod corpus;
 mod corpus_terms;
 mod counterfactual_batches;
+mod counterfactual_progress;
 mod counterfactuals;
 mod crash_points;
 mod curation;
