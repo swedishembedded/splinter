@@ -18,6 +18,15 @@ make test/e2e                      # lists the end-to-end targets
 - `make test/e2e/brain-sven` has brain serve Qwen3-0.6B and sven complete a tool-using task with it, judged on a
   number only a file holds. It runs on the CPU backend and exits 3, never 0, when a binary or the model is missing, so a
   skipped run is never read as a pass. Name the binaries with `BRAIN_BIN`, `SVEN_BIN` and the store with `MODELS_DIR`.
+- `make test/e2e/workbench WORKBENCH_OUT=DIR` walks the interactive learning workbench's whole procedure on real
+  components with no GPU: an empty project, a capability and its tasks, an attempt by sven on its mock model run live
+  in the execution worker's `confined` sandbox and corrected through sven, its trajectory refined, replayed and
+  curated, a dataset built and trained by brain on a toy base on the CPU with its controller killed and the run
+  recovered, the candidate evaluated against the base and judged by its capability, and a release exported, served by
+  plain brain, published to a Hub emulator and traced. Each step's checks are asserted, and the steps where a person
+  looks are checked in the workbench on a pseudo-terminal; `DIR/report.md` lists every check and the product
+  measurements. It needs `make worker/install`, `BRAIN_BIN` (with brain's qwen3 sample beside it, `QWEN3_BIN`) and
+  `SVEN_BIN` (a build with `--control-socket`); `DIR` must be new or empty and outside the repository.
 - The workbench's training form and the command line's releases against a started brain on a toy base on the CPU
   are ignored tests of the `splinter` crate, run with brain's directory (holding `brain` and its qwen3 sample) first
   on `PATH`: a full fine-tune checked by brain from the form, started, trained and served by name, and a run's adapter

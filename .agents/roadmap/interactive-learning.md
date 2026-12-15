@@ -359,9 +359,13 @@ In order; each is usable on its own and ends in its acceptance.
   (`splinter_sdk::dataset_specs::snapshot_records`, each record with its
   trial), and a record leads to its trial in its own run
   (`splinter-app` spec `snapshots`, `splinter-tui` render spec,
-  `splinter-factory/it/dataset_builder`). What remains: the acceptance
-  run on a served model with brain's real dataset check (the journey and
-  specs stop at the refusal without brain).
+  `splinter-factory/it/dataset_builder`). Built, inspected, exported with
+  brain's real dataset check and trained without a recipe (`splinter
+  dataset snapshot train`: the snapshot's records imported, then the
+  training form's `model.train`, checked by brain with `validate_only`;
+  a specification's `usage_policy` states the terms its release carries)
+  in the end-to-end qualification on the CPU toy base (IL-8). What
+  remains: the same on a served Qwen3.
 - **IL-6 Training and capability evaluation.** Built: a training
   configuration over `model.train` as a form beside its YAML (the Datasets
   view's Train a candidate on it) and `splinter dataset train`, a fork of
@@ -468,10 +472,9 @@ In order; each is usable on its own and ends in its acceptance.
   whose weights are an adapter or a checkpoint, exported with
   `checkpoint-manifest.json`, written as a GGUF from its published
   manifest, published with every file, never merged
-  (`splinter-pipelines/it/release_full`). What remains: serving an
-  exported factory-run adapter on brain in a test (the store's release is
-  shown serving in `splinter-pipelines/methods/release`; a factory run on
-  the CPU toy base is not in the test kit). The Models view's candidate
+  (`splinter-pipelines/it/release_full`). A factory run's promoted
+  adapter, trained on the CPU toy base, exported and served by plain brain
+  is a step of the end-to-end qualification (IL-8). The Models view's candidate
   detail is built (`splinter_factory::observe`: a candidate's resolved
   training configuration, its parent and each release's decision with the
   capability requirements judged): the parent (the base, a candidate of
@@ -600,8 +603,66 @@ In order; each is usable on its own and ends in its acceptance.
   workbench's message editor once it exists (its drafts then need the
   same test); a process-level kill of a brain job's own process (the
   stand-in brain's outage covers the client's side only).
+  End-to-end qualification (`make test/e2e/workbench
+  WORKBENCH_OUT=DIR`, `scripts/e2e/workbench/qualify.py`): the
+  requirements' procedure on real components without a GPU, every
+  mandatory check asserted and the product measurements written to the
+  run's `report.md` and `report.json` (never to tracked files). Components:
+  the execution worker in its `confined` sandbox, sven on its mock model as
+  the base agent (a profile of the project), brain serving and training
+  the toy qwen3 base on the CPU (its template given a place for tool calls
+  so sven can be served on it), a scripted author and decision model, and
+  a Hub emulator. The steps: an empty project initialised and opened in
+  the workbench; a capability with held-out, transfer and retention
+  collections and their tasks written; the task validated; run live with
+  the base agent; watched in the Attempts view; followed and corrected
+  through sven; finished with one intervention; graded (code and a person
+  apart); a wait omitted and the closing reply set to context; the
+  projected record inspected in the editor (`P`) and through the command
+  line, rendered by brain token by token; committed, replayed and verified
+  with the original unchanged; six variants written, admitted and run (the
+  mock solves three); six reviewed (two examples, four labels); a curation
+  policy; the decision model calibrated on the labels; a batch curated; the
+  uncertain (the corrected attempt) shown in the Curation view and decided
+  by the person; a dataset built from what curation accepted, inspected,
+  exported with brain's check and trained (brain's `validate_only` first)
+  as a detached run; the Training view followed; the controller SIGKILLed
+  mid-training, the workbench reopened, `project recover --apply`; the run
+  finished with no stage computed again, one training job and every step
+  once; the candidate and the base evaluated on held-out, transfer and
+  retention tasks through sven against brain; the capability's gate
+  refusing the candidate with each requirement judged (the toy does not
+  learn to call a tool, so its pass rate stays at the base's); a release
+  that requires only retention exported, served by plain brain under its
+  digest, published to a private model repository with its card, and its
+  lineage read (the run's `observe`: the release's candidate, its training,
+  its dataset and the attempt stages it drew from, and the snapshot's
+  curation policy). Result (2026-12-15): 46 of the 47 mandatory checks
+  pass; the one that fails is the completion criterion that no standard
+  operation needs a recipe written by hand: evaluating a candidate on its capability's collections and
+  promoting it is a hand-written fork recipe (with its plans and
+  evaluation environment), so the qualification reports failed until such
+  a command exists. Fixed on the way, each with a regression test: a
+  confined attempt with a confined network failed before its session
+  started (its socket filter refuses the control socket); the worker's
+  progress reached `--json` answers; an approval had no command
+  (`derive approve`); a replay or correction of an agent bringing its own
+  model lost its profile and was refused; the workbench's projected record
+  of such an attempt had no target (now the specification that learns from
+  it); a promotion narrowed to retention promoted nothing; a snapshot could
+  not be trained without a recipe; a release trained on trajectories could
+  not be published (no terms could be stated, and a training report's
+  token counts were taken for credentials). Seen and not fixed: the
+  Models view lists a candidate once per promotion stage of its run, the
+  second time with its evaluations' purposes unrecorded; a candidate's
+  detail says "another model's: " for records of an agent that brings its
+  own model.
 
 ## Needs a GPU run or hardware
 
+- The end-to-end qualification on Qwen3 with a real agent model: sven on a
+  served Qwen3 as the base agent and as the evaluated candidate, so the
+  capability's gate can promote a verified improvement (on the toy base the
+  gate's refusal is what is shown), with card hours measured (IL-8).
 - The research series on the hash-transformation benchmark (IL-8), with
   Qwen3-8B as the target.

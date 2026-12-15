@@ -1,0 +1,310 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+#
+# Swedish Embedded AB implements model releases that are trained, judged against
+# a capability's requirements and deployed without the system that made them, for
+# its clients. If your team needs expertise in shipping fine-tuned local models,
+# you can procure our services by sending an email to info@swedishembedded.com.
+"""The procedure's end: training on the exported dataset (checked by brain first), the controller killed and the run
+recovered, the candidate evaluated on unseen tasks and retention against the base, the capability's gate, then the
+adapter exported, served by plain brain, published to a private model repository and its lineage read."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import signal
+from pathlib import Path
+
+from stack import Failed, free_port, wait_until
+from standins import HUB_TOKEN
+from terminal import Terminal
+
+# The training budget: long enough on the CPU toy for the controller to be killed while brain trains.
+STEPS = 2000
+KILL_AT_STEP = 60
+
+EVAL_ENVIRONMENT = """\
+schema: splinter.environment/v1
+sandbox:
+  provider: confined
+  resources: { cpus: 2, memory_gb: 4, timeout: 10m }
+network: { mode: model-gateway-only }
+image: { dockerfile: Dockerfile, workspace: /app }
+"""
+
+
+def plan(collection: str, seed: int) -> str:
+    # seed: a plan states the seed its arms draw from.
+    return (f"schema: splinter.evalplan/v1\ncollection: collections/{collection}.yaml\nsplit: eval\n"
+            f"environment: environments/eval.yaml\nattempts: 1\nseed: {seed}\ndecision: {{ alpha: 0.05 }}\n")
+
+
+# The evaluations of the candidate against the base it was trained from, and the two release decisions: the
+# capability's gate, and a release that requires only that nothing was lost (so the release path runs on a candidate
+# whatever the gate decides; its release records exactly what it was held to).
+EVAL_STAGES = """\
+- id: held
+  uses: evaluation
+  inputs: { candidate: $stages.trained.model }
+  with: { plan: eval/held.yaml, agent: sven, baseline: trained-base, purpose: target, budget: { completion_tokens: 4096, turns: 4 } }
+- id: transfer
+  uses: evaluation
+  inputs: { candidate: $stages.trained.model }
+  with: { plan: eval/transfer.yaml, agent: sven, baseline: trained-base, purpose: transfer, budget: { completion_tokens: 4096, turns: 4 } }
+- id: retention
+  uses: evaluation
+  inputs: { candidate: $stages.trained.model }
+  with: { plan: eval/retention.yaml, agent: sven, baseline: trained-base, purpose: retention, budget: { completion_tokens: 4096, turns: 4 } }
+- id: gate
+  uses: promotion
+  inputs: { evaluations: [$stages.held.evaluation, $stages.transfer.evaluation, $stages.retention.evaluation] }
+  with: { promote: true, capability: sums }
+- id: release
+  uses: promotion
+  inputs: { evaluations: [$stages.retention.evaluation] }
+  with: { promote: true, requires: [retention] }
+"""
+
+
+class ReleaseSteps:
+    """Mixed into the procedure: its `cli`, `record`, `brain`, `hub` and `write` are the procedure's."""
+
+    def train(self) -> None:
+        cli = self.cli
+        with self.record.step("configure and start training"):
+            training = ["dataset", "snapshot", "train", str(self.snapshot), "--base", "brain:local/toy", "--steps",
+                        str(STEPS), "--learning-rate", "0.02", "--rank", "16", "--checkpoint-every", "20", "--seed",
+                        "5", "--out", "runs/trained"]
+            planned = cli.json(*training, "--plan")
+            (self.out / "training-plan.json").write_text(json.dumps(planned, indent=2))
+            validation = planned.get("validation") or {}
+            counted = (validation.get("datasets") or {}).get("train") or {}
+            self.record.check("brain checks the run before it is queued (validate_only)",
+                              counted.get("records", 0) > 0 and validation.get("device_bytes"),
+                              f"brain: {counted.get('records')} records, {counted.get('supervised_tokens')} supervised "
+                              f"tokens, {validation.get('device_bytes')} bytes on a device, base {validation.get('base')}")
+            cli.json(*training)
+        with self.record.step("watch it"):
+            step = wait_until(lambda: self.training_step(KILL_AT_STEP), f"training step {KILL_AT_STEP}", 900)
+            self.record.check("brain's training steps are followed as they come", step >= KILL_AT_STEP,
+                              f"step {step} of {STEPS}")
+            screen = Terminal(cli.argv("tui", "--run", "runs/trained"), self.proj, cli.env)
+            try:
+                screen.wait_for("Stages of runs/trained", seconds=60)
+                screen.press("5", pause=1.0)
+                shown = screen.wait_for("Training trained", "loss", seconds=60)
+            finally:
+                screen.close()
+            title = next((line.strip(" ┌─") for line in shown.splitlines() if "Training trained" in line), "")
+            self.record.check("the Training view follows the curve", "step" in title, title[:120])
+        with self.record.step("kill the controller"):
+            before = self.stage_products("runs/trained")
+            runs_before, _ = self.brain.training_log()
+            pid = self.controller_pid("runs/trained")
+            os.kill(pid, signal.SIGKILL)
+            wait_until(lambda: True if not Path(f"/proc/{pid}").exists() else None, "the controller to die", 30)
+            entry = wait_until(lambda: self.verdict_if("runs/trained", "resumable"), "the run to be resumable", 120)
+            self.record.check("the run is resumable after its controller was killed", True,
+                              str(entry.get("reason"))[:200])
+        with self.record.step("reopen and recover"):
+            screen = self.workbench()
+            try:
+                screen.wait_for("runs/train", "unfinished", seconds=60)
+            finally:
+                screen.close()
+            self.record.check("the workbench reopens and lists the run unfinished", True,
+                              "the Runs view lists runs/trained as unfinished")
+            recovered = cli.json("project", "recover", "--apply")
+            self.record.check("recover restarts the run once", "runs/trained" in json.dumps(recovered),
+                              json.dumps(recovered)[:300])
+        with self.record.step("finish"):
+            self.wait_complete("runs/trained", 1800)
+            after = self.stage_products("runs/trained")
+            recomputed = sorted(k for k, v in before.items() if v is not None and after.get(k) != v)
+            runs_after, brain_steps = self.brain.training_log()
+            new_jobs = runs_after - runs_before
+            self.record.measure("work repeated after the controller kill", len(recomputed) + new_jobs, "operations",
+                                "committed stages whose product changed after recovery, plus training jobs brain "
+                                "was asked for again")
+            self.record.check("no committed stage is computed again and brain is not asked for a second job",
+                              not recomputed and new_jobs == 0,
+                              f"recomputed {recomputed}; {new_jobs} more training jobs")
+            steps = self.training_steps()
+            self.record.check("brain trained every step once, and the run's curve holds each once",
+                              brain_steps == list(range(1, STEPS + 1)) and sorted(steps) == brain_steps,
+                              f"brain took {len(brain_steps)} steps ({len(set(brain_steps))} distinct); the curve "
+                              f"holds {len(steps)}")
+            self.record.unmeasured("card hours per verified improvement",
+                                   "trained on the CPU: no card was used and no improvement was verified")
+
+    def training_steps(self) -> list[int]:
+        """Every optimiser step brain reported for the training stage, committed or still training."""
+        steps: list[int] = []
+        page = 1
+        while True:
+            progress = self.cli.json("query", "progress", "runs/trained", "--stage", "trained", "--page", str(page),
+                                     "--page-size", "1000", ok=False)
+            points = progress.get("points") or {} if isinstance(progress, dict) else {}
+            steps += [p["step"] for p in points.get("items", []) if isinstance(p, dict) and "step" in p]
+            if not points.get("next"):
+                return steps
+            page += 1
+
+    def training_step(self, at_least: int) -> int | None:
+        steps = self.training_steps()
+        return max(steps) if steps and max(steps) >= at_least else None
+
+    def verdict_if(self, run: str, verdict: str) -> dict | None:
+        entry = self.run_verdict(run)
+        return entry if entry is not None and entry.get("verdict") == verdict else None
+
+    def controller_pid(self, run: str) -> int:
+        entry = self.run_verdict(run) or {}
+        lease = entry.get("lease") or {}
+        found = re.search(r":(\d+)@pid:", str(lease.get("owner", "")))
+        if not found or not lease.get("live"):
+            raise Failed(f"no live controller holds {run}: {json.dumps(lease)[:300]}")
+        pid = int(found.group(1))
+        command = Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0")
+        if not command or not command[0].endswith(b"splinter"):
+            raise Failed(f"process {pid} is not the run's controller: {command[:3]}")
+        return pid
+
+    def stage_products(self, run: str) -> dict[str, str | None]:
+        entry = self.run_verdict(run) or {}
+        return {stage.get("key"): stage.get("product") for stage in entry.get("stages", [])}
+
+    def evaluate_and_promote(self) -> None:
+        cli = self.cli
+        with self.record.step("evaluate on unseen tasks, measure retention, compare with the base"):
+            self.write("environments/eval.yaml", EVAL_ENVIRONMENT)
+            for index, name in enumerate(("held", "transfer", "retention"), start=21):
+                self.write(f"eval/{name}.yaml", plan(name, index))
+            trained = (self.proj / "runs/trained/recipe.yaml").read_text()
+            at = trained.find("\noutputs:")
+            recipe = (trained if at < 0 else trained[:at + 1]) + EVAL_STAGES + ("" if at < 0 else trained[at + 1:])
+            self.write("recipes/evaluate.yaml", recipe)
+            cli.json("fork", "runs/trained", "--recipe", "recipes/evaluate.yaml", "--out", "runs/evaluated",
+                     "--detach")
+            self.wait_complete("runs/evaluated", 3600)
+            evaluations = cli.json("query", "evaluations", "runs/evaluated")
+            (self.out / "evaluations.json").write_text(json.dumps(evaluations, indent=2))
+            text = json.dumps(evaluations)
+            self.record.check("the candidate and the base are each measured on held-out, transfer and retention "
+                              "tasks", all(name in text for name in ("held", "transfer", "retention")), text[:400])
+            self.evaluations = evaluations
+        with self.record.step("promote when every requirement is met"):
+            gate = json.loads((self.proj / "runs/evaluated/gate/release.json").read_text())
+            (self.out / "gate.json").write_text(json.dumps(gate, indent=2))
+            status = cli.json("capability", "status", "sums")
+            (self.out / "capability-status.json").write_text(json.dumps(status, indent=2))
+            promoted = bool(gate.get("promoted") or gate.get("release"))
+            judged = json.dumps(gate.get("requirements") or gate)
+            failed = '"failed"' in judged or '"unmeasured"' in judged
+            if promoted:
+                self.record.check("the capability's requirements are met and the gate promotes", not failed,
+                                  judged[:400])
+            else:
+                self.record.check("the gate refuses a candidate whose requirements are not met, with its evidence",
+                                  failed and "min_pass_rate" in judged, judged[:400])
+            self.notes["The capability's gate"] = (
+                "The candidate was promoted: every requirement was met." if promoted else
+                "The gate refused the candidate: the toy base trained on the CPU does not learn to call a tool, so "
+                "its pass rate on the held-out sums stays at the base's and the acceptance criteria fail; each "
+                "requirement is recorded with the evaluation that decided it (gate.json). The release below "
+                "requires only retention, so the release path runs on the same candidate.")
+
+    def release(self) -> None:
+        cli = self.cli
+        with self.record.step("export the adapter"):
+            screen = Terminal(cli.argv("tui", "--run", "runs/evaluated"), self.proj, cli.env)
+            try:
+                screen.wait_for("Stages of runs/evaluated", seconds=60)
+                screen.press("7", pause=1.0)
+                screen.wait_for("promoted trained", "capability sums judged", seconds=60)
+                screen.press("m", pause=1.0)
+                screen.wait_for("Export its adapter", "Publish it to a model repository", seconds=30)
+                screen.press("\x1b", pause=0.5)
+            finally:
+                screen.close()
+            self.record.check("the Models view shows the release with the capability's judgement and offers its "
+                              "export and publication", True, "Models view of runs/evaluated, its menu")
+            exported = cli.json("release", "export", "runs/evaluated#release", "--out", str(self.out / "export"))
+            (self.out / "export.json").write_text(json.dumps(exported, indent=2))
+            manifest = self.out / "export" / "adapter-manifest.json"
+            digest = json.loads(manifest.read_text())["digest"] if manifest.is_file() else ""
+            released = json.dumps(exported.get("model", {}).get("adapter", {}))
+            self.record.check("the export holds the adapter under the released digest, its manifest and evidence",
+                              bool(digest) and digest in released and (self.out / "export/release.json").is_file()
+                              and (self.out / "export/evaluation.json").is_file(), f"adapter {digest}")
+            self.adapter_digest = digest
+        with self.record.step("serve it on plain brain"):
+            port = free_port()
+            work = self.out / "plain-brain"
+            work.mkdir()
+            ready = work / "ready"
+            server = self.processes.spawn(
+                [str(self.binaries.brain), "--device", "cpu", "--backend", "cpu", "serve", "--openai",
+                 f"127.0.0.1:{port}", "--models-dir", str(work / "empty-store"), "--checkpoint",
+                 str(self.brain.base), "--serve-adapters", str(self.out / "export"), "--api-key-file",
+                 str(self.brain.key_file), "--runtime-dir", str(work), "--ready-file", str(ready)],
+                work / "brain.log")
+            (work / "empty-store").mkdir()
+            wait_until(lambda: True if ready.exists() else (None if server.poll() is None else
+                                                            self._plain_died(work)), "plain brain", 300)
+            listed = wait_until(lambda: self._served_adapter(port, digest), "the exported adapter to be served",
+                                180)
+            reply = self._ask(port, listed)
+            self.record.check("plain brain serves the exported adapter under the released digest and answers",
+                              bool(reply), f"{listed} answered {len(reply)} characters")
+        with self.record.step("publish to a private model repository"):
+            token = self.out / "hub-token"
+            token.write_text(HUB_TOKEN)
+            published = cli.json("publish", "model", "runs/evaluated#release", "--repo", "qualification/sums",
+                                 "--hub-endpoint", self.hub.url, "--token-file", str(token))
+            (self.out / "publish.json").write_text(json.dumps(published, indent=2))
+            repo = self.hub.repos.get("models/qualification/sums")
+            self.record.check("the release is committed to a private model repository with its card",
+                              repo is not None and repo["private"] and any(
+                                  name.lower() == "readme.md" for name in self.hub.head("models/qualification/sums")),
+                              f"files: {sorted(self.hub.head('models/qualification/sums')) if repo else 'none'}")
+        with self.record.step("inspect the release's lineage"):
+            observed = cli.json("observe", "runs/evaluated", "--seed", "1")
+            (self.out / "lineage.json").write_text(json.dumps(observed, indent=2))
+            generations = observed[0].get("generations", []) if observed else []
+            released = next((g for g in generations if (g.get("release") or {}).get("stage") == "release"), {})
+            promoted = (released.get("release") or {}).get("promoted")
+            candidate = next((c for c in released.get("candidates", []) if c.get("stage") == promoted), {})
+            sources = sorted(s.get("stage") for s in (candidate.get("data") or {}).get("sources", []))
+            snapshot = cli.json("dataset", "snapshot", "show", str(self.snapshot))
+            self.record.check("the release leads to its candidate, its training, its dataset and the attempts it "
+                              "came from", promoted == "trained" and candidate.get("training") is not None
+                              and sources == ["runs/base/attempts", "runs/variants/attempts"]
+                              and snapshot.get("id") == self.snapshot,
+                              f"release promoted {promoted}; its dataset drew from {sources}; snapshot "
+                              f"{snapshot.get('id')} records policy {((snapshot.get('record') or {}).get('curation') or {}).get('policy')}")
+
+    def _plain_died(self, work: Path):
+        raise Failed(f"plain brain exited; see {work / 'brain.log'}")
+
+    def _served_adapter(self, port: int, digest: str) -> str | None:
+        import urllib.request
+        request = urllib.request.Request(f"http://127.0.0.1:{port}/v1/models", headers={
+            "Authorization": f"Bearer {self.brain.key_file.read_text()}"})
+        with urllib.request.urlopen(request, timeout=30) as answer:
+            models = json.loads(answer.read())["data"]
+        for model in models:
+            if (model.get("adapter") or {}).get("digest") == digest or digest in json.dumps(model):
+                return model["id"]
+        return None
+
+    def _ask(self, port: int, model: str) -> str:
+        import urllib.request
+        body = json.dumps({"model": model, "messages": [{"role": "user", "content": "Add 2 and 3."}],
+                           "max_tokens": 8}).encode()
+        request = urllib.request.Request(f"http://127.0.0.1:{port}/v1/chat/completions", data=body, headers={
+            "Authorization": f"Bearer {self.brain.key_file.read_text()}", "content-type": "application/json"})
+        with urllib.request.urlopen(request, timeout=120) as answer:
+            return json.loads(answer.read())["choices"][0]["message"].get("content") or ""

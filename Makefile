@@ -260,6 +260,12 @@ test/e2e:
 test/e2e/brain-sven:
 	bash scripts/e2e/brain-sven.sh $(BRAIN_BIN) $(SVEN_BIN) $(MODELS_DIR)
 
+## test/e2e/workbench - the interactive learning workbench's end-to-end procedure on real components, no GPU: an empty project to a published release through the command line and the workbench on a pseudo-terminal (the execution worker's confined sandbox, sven on its mock model, brain training a toy base on the CPU), every mandatory check asserted and the product measurements written to WORKBENCH_OUT/report.md (WORKBENCH_OUT=<new directory outside the repository>; BRAIN_BIN, QWEN3_BIN, SVEN_BIN; needs `make worker/install`; tens of minutes)
+test/e2e/workbench:
+	test -n "$(WORKBENCH_OUT)" || { echo "test/e2e/workbench: give WORKBENCH_OUT=<a new directory outside the repository>"; exit 2; }
+	$(CARGO) build --locked $(PROFILE) -p splinter -p splinter-sandbox --bins
+	python3 -I scripts/e2e/workbench/qualify.py --out "$(WORKBENCH_OUT)" --splinter "$(or $(CARGO_TARGET_DIR),target)/release/splinter" --confine "$(or $(CARGO_TARGET_DIR),target)/release/splinter-confine" --worker workers/harbor/.venv/bin/splinter-harbor-worker --brain "$(BRAIN_BIN)" --qwen3 "$(QWEN3_BIN)" --sven "$(SVEN_BIN)"
+
 # ---------------------------------------------------------------------------
 ## schemas - default: schemas/generate
 schemas: schemas/generate
@@ -692,7 +698,7 @@ help:
 	@bash scripts/make-help.sh
 
 # Declared last so every generated list above is already defined.
-.PHONY: schemas schemas/generate help build build/crate $(BUILD_CRATE_TARGETS) test test/crate $(TEST_CRATE_TARGETS) test/e2e test/e2e/brain-sven test/families test/methods test/online test/online/watchdog test/online/watchdog/fault test/online/watchdog/clean test/online/pinned test/online/merged test/online/bench test/online/bench/prepare test/online/tools test/online/tools/tasks test/contract test/contract/brain test/contract/brain/session test/package test/worker worker worker/install fmt \
+.PHONY: schemas schemas/generate help build build/crate $(BUILD_CRATE_TARGETS) test test/crate $(TEST_CRATE_TARGETS) test/e2e test/e2e/brain-sven test/e2e/workbench test/families test/methods test/online test/online/watchdog test/online/watchdog/fault test/online/watchdog/clean test/online/pinned test/online/merged test/online/bench test/online/bench/prepare test/online/tools test/online/tools/tasks test/contract test/contract/brain test/contract/brain/session test/package test/worker worker worker/install fmt \
 	install package package/deb package/deb/release package/deb/publish release release/patch release/minor release/major release/notes release/publish _release/preflight _release/finalize \
 	check check/fmt check/clippy check/papers check/gates check/gates/text-hygiene check/gates/spdx check/gates/lock-pushed $(GATE_TARGETS) \
 	lease lease/test lease/doctor lease/gpu lease/gpu/run lease/card lease/card/run lease/worktree lease/worktree/add lease/worktree/list lease/worktree/remove \
