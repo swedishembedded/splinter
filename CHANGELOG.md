@@ -18,6 +18,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 ### Fixed (a reward an agent planted stood for the verifier's)
 - An agent could write `/logs/verifier/reward.json` in its sandbox, and Harbor reads it before the `reward.txt` a verifier writes, so a planted full reward graded a failed attempt as passed. The execution worker now empties the trial's verifier directory before the verifier runs; an entry it cannot remove fails the trial.
 
+### Added (a decision model trained and released on a started brain, held by a spec)
+- `splinter/it/started_brain` (ignored, with brain on `PATH`) trains a policy's decision model with `splinter curation train-decision-model` as a detached job on a started CPU brain, then `release-decision-model` serves the trained adapter as the decision role through brain's adapter directory, calibrates it on trajectories it was not trained on and releases it or refuses it with the criteria's evidence, which the spec holds to what `decision-models` lists.
+
 ### Fixed (a task just written is listed at once)
 - The workbench listed a task just written, revised, imported or admitted only at the inventory's next read, a few seconds after the notice. Saving any of them now reads the inventory again at once (`splinter_app::Effect::Reread`, which restarts the running reader of a subscription).
 

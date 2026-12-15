@@ -26,6 +26,12 @@
 //!   one GGUF through the command line: merged by brain, exported by brain,
 //!   fetched and checked by digest, `exported.json` beside it; a full
 //!   candidate's release is exported from its checkpoint with no merge.
+//! * `splinter curation train-decision-model` trains a policy's decision
+//!   model as a detached job on brain, and `release-decision-model` serves
+//!   the trained adapter as the policy's decision role, calibrates it on
+//!   trajectories it was not trained on and compares it with the criteria:
+//!   it is released only when it meets every one, and a refusal says which
+//!   it fell short of.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -34,6 +40,7 @@ use std::process::Command;
 use std::time::Duration;
 
 use serde_json::{json, Value};
+use splinter_app::demo;
 use splinter_core::digest::Digest;
 use splinter_model::consolidate::FullTune;
 use splinter_model::fixture::{toy_chat_checkpoint, QWEN3_SAMPLE};
@@ -45,6 +52,8 @@ use crate::pty::Session;
 
 /// The toy base's name in brain's model store.
 const BASE: &str = "toy/chat";
+/// The directory, below the test's, brain keeps its state in.
+const BRAIN_STATE: &str = "brain-service";
 
 /// A brain server on the CPU over a model store holding the toy base, and a
 /// project directory beside it.
@@ -84,7 +93,7 @@ impl StartedBrain {
             .expect("the started-brain specs need a `brain` binary on PATH");
         // brain's qwen3 sample writes the toy; a brain build places it beside `brain`.
         toy_chat_checkpoint(&binary.with_file_name(QWEN3_SAMPLE), &base, 5).unwrap();
-        let brain = serve(&binary, &models, &dir.path().join("brain-service"), &base);
+        let brain = serve(&binary, &models, &dir.path().join(BRAIN_STATE), &base);
         std::fs::create_dir_all(dir.path().join("project")).unwrap();
         Self {
             dir,
@@ -94,12 +103,16 @@ impl StartedBrain {
         }
     }
 
-    /// The project's connections: the brain connection, reached through the
-    /// endpoint the command line names (`--brain-endpoint`).
+    /// The project's connections: the brain connection, at this brain's
+    /// endpoint (a model asked for through it is asked of this server, with
+    /// the key the command line names).
     fn connect(&self) {
         std::fs::write(
             self.project().join("connections.yaml"),
-            "connections:\n  brain: { protocol: openai }\n",
+            format!(
+                "connections:\n  brain: {{ protocol: openai, url: \"{}\" }}\n",
+                self.brain.endpoints().urls()[0]
+            ),
         )
         .unwrap();
     }
@@ -109,7 +122,7 @@ impl StartedBrain {
     }
 
     /// The global flags that reach this brain: its endpoint, key, artifact
-    /// store and model store.
+    /// store, adapter directory and model store.
     fn flags(&self) -> Vec<String> {
         let endpoints = self.brain.endpoints();
         let key = self.dir.path().join("brain.key");
@@ -120,6 +133,14 @@ impl StartedBrain {
             format!(
                 "--brain-artifact-store={}",
                 endpoints.artifact_store().unwrap().root().display()
+            ),
+            format!(
+                "--brain-adapter-dir={}",
+                self.dir
+                    .path()
+                    .join(BRAIN_STATE)
+                    .join(splinter_model::service::ADAPTERS_DIR)
+                    .display()
             ),
             format!("--models-dir={}", self.models.display()),
         ]
@@ -143,6 +164,16 @@ impl StartedBrain {
             String::from_utf8_lossy(&output.stderr)
         );
         (output.status.success(), text)
+    }
+
+    /// `splinter --json FLAGS... ARGS`: whether it exited 0, and its output as
+    /// JSON (the text it printed, when it is not).
+    fn json(&self, args: &[&str]) -> (bool, Value) {
+        let mut all = vec!["--json"];
+        all.extend_from_slice(args);
+        let (ok, text) = self.splinter(&all);
+        let value = serde_json::from_str(&text).unwrap_or_else(|_| json!({ "text": text }));
+        (ok, value)
     }
 
     /// Chat records the toy base reads, as `dataset.import` takes them.
@@ -557,4 +588,186 @@ fn a_release_is_exported_as_a_gguf_through_the_command_line_on_a_started_brain()
     assert!(record["merged"].is_null(), "no merge: {record:#}");
     assert!(record["checkpoint_digest"].is_string(), "{record:#}");
     assert!(!project.join("exports/full-q8/merge").exists());
+}
+
+/// The curation policy the decision model is made for: calibrated on as few
+/// labelled trajectories as the demo's runs hold.
+const CURATION: &str = "schema: splinter.curation-policy/v1
+name: vim-sft
+version: 1
+objectives: [sft]
+model: curator
+calibration: { min_labelled: 3, max_false_acceptance: 0.2, max_false_rejection: 0.3, min_admission_agreement: 0.7 }
+";
+
+/// The slots (`pass/task/index`) of the demo run's trials, one per task.
+fn demo_slots(brain: &StartedBrain) -> Vec<String> {
+    let (ok, trials) = brain.json(&["query", "trials", demo::RUN, "--stage", "local"]);
+    assert!(ok, "{trials}");
+    let mut slots: Vec<String> = trials["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| {
+            let key = &item["trial"]["slot"];
+            format!(
+                "{}/{}/{}",
+                key["pass"].as_str().unwrap(),
+                key["task"].as_str().unwrap(),
+                key["slot"]
+            )
+        })
+        .collect();
+    slots.dedup();
+    slots
+}
+
+#[test]
+#[ignore = "starts brain on a toy base on the CPU: run with --ignored, brain on PATH"]
+fn a_decision_model_is_trained_detached_on_a_started_brain_and_released_or_refused_on_its_criteria()
+{
+    let brain = StartedBrain::start();
+    let project = brain.project();
+    demo::build(&project).unwrap();
+    brain.connect();
+    std::fs::create_dir_all(project.join("policies")).unwrap();
+    std::fs::write(project.join("policies/vim-sft.yaml"), CURATION).unwrap();
+    let slots = demo_slots(&brain);
+    assert!(slots.len() >= 5, "the demo run's trials: {slots:?}");
+
+    // A person's decisions: the first two trajectories are kept as the
+    // examples the model learns from, the next three label the collection it
+    // is measured on.
+    for (n, slot) in slots.iter().take(5).enumerate() {
+        let verdict = if n % 2 == 0 { "approve" } else { "exclude" };
+        let (ok, text) = brain.json(&[
+            "derive",
+            verdict,
+            demo::RUN,
+            "--stage",
+            "local",
+            "--slot",
+            slot,
+            "--reason",
+            "by eye",
+            "--reviewer",
+            "ann",
+        ]);
+        assert!(ok, "{verdict} {slot}: {text}");
+    }
+    for slot in &slots[..2] {
+        let trial = [demo::RUN, "--stage", "local", "--slot", slot.as_str()];
+        let (ok, text) = brain.json(
+            &[
+                &["curation", "example"][..],
+                &trial,
+                &["--objective", "sft", "--author", "ann"],
+            ]
+            .concat(),
+        );
+        assert!(ok, "example {slot}: {text}");
+    }
+
+    // seed: the training and split seeds are given so none is drawn and printed.
+    let (ok, started) = brain.json(&[
+        "curation",
+        "train-decision-model",
+        "--policy",
+        "vim-sft",
+        "--base",
+        &format!("brain:{BASE}"),
+        "--rank",
+        "4",
+        "--steps",
+        "2",
+        "--seed",
+        "1",
+        "--split-seed",
+        "5",
+        "--validation-share",
+        "0",
+    ]);
+    assert!(ok, "{started}");
+    let dir = started["plan"]["dir"].as_str().unwrap().to_owned();
+    let run = project.join(started["plan"]["run"].as_str().unwrap());
+
+    // The job is detached: wait for its controller to end, as an operator
+    // would, then read what it committed.
+    let until = std::time::Instant::now() + Duration::from_secs(900);
+    let ended = loop {
+        if let Some(log) = controller_log(&project) {
+            break log;
+        }
+        assert!(
+            std::time::Instant::now() < until,
+            "the training job never ended: {started}"
+        );
+        std::thread::sleep(Duration::from_secs(1));
+    };
+    assert!(
+        run.join("train/candidate.json").is_file() || run.join("trained/candidate.json").is_file(),
+        "the training run committed no candidate; the controller said:\n{ended}"
+    );
+
+    let mut release = vec![
+        "curation",
+        "release-decision-model",
+        "--policy",
+        "vim-sft",
+        "--model",
+        &dir,
+        "--run",
+        demo::RUN,
+        "--stage",
+        "local",
+        "--author",
+        "ann",
+    ];
+    for slot in &slots[2..5] {
+        release.extend(["--slot", slot.as_str()]);
+    }
+    let (released, outcome) = brain.json(&release);
+    eprintln!("release-decision-model: {released}\n{outcome:#}");
+    assert!(
+        outcome["reference"]
+            .as_str()
+            .unwrap()
+            .starts_with("champion:"),
+        "{outcome:#}"
+    );
+    assert_eq!(
+        outcome["calibration"]["measured"]["labelled"], 3,
+        "{outcome:#}"
+    );
+    assert_eq!(
+        outcome["calibration"]["binding"], outcome["reference"],
+        "calibrated as the model it releases: {outcome:#}"
+    );
+    // The trained adapter was offered to brain, which serves it as a model of
+    // its own.
+    let offered: Vec<_> = std::fs::read_dir(
+        brain
+            .dir
+            .path()
+            .join(BRAIN_STATE)
+            .join(splinter_model::service::ADAPTERS_DIR),
+    )
+    .unwrap()
+    .collect();
+    assert_eq!(offered.len(), 1, "{offered:?}");
+    let (ok, listed) = brain.json(&["curation", "decision-models", "--policy", "vim-sft"]);
+    assert!(ok, "{listed}");
+    if released {
+        assert!(
+            outcome["comparison"]["release"].as_bool().unwrap(),
+            "{outcome:#}"
+        );
+        assert_eq!(listed.as_array().unwrap().len(), 1, "{listed}");
+        assert_eq!(listed[0]["model"], outcome["reference"], "{listed}");
+    } else {
+        let reasons = outcome["comparison"]["reasons"].as_array().unwrap();
+        assert!(!reasons.is_empty(), "a refusal says why: {outcome:#}");
+        assert!(outcome["released"].is_null(), "{outcome:#}");
+        assert_eq!(listed, json!([]), "nothing is released");
+    }
 }

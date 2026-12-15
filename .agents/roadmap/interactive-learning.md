@@ -320,9 +320,19 @@ In order; each is usable on its own and ends in its acceptance.
   policies' menu
   (`splinter-app/spec/curation`, `curation_control`, the tui render and
   budget specs, the `splinter/it/tui_curation` pseudo-terminal journey).
-  What remains: the acceptance run on a served model and the worker; a run
-  of `release-decision-model` after a detached training job on a started
-  brain (verified in process with the stub trainer); changing a proposal's
+  Run on a started CPU brain over a toy base (`splinter/it/started_brain`,
+  ignored): `train-decision-model` ran as a detached job over two reviewed
+  examples and committed an adapter, and `release-decision-model` served it
+  through brain's adapter directory as the policy's decision role, calibrated
+  it on three labelled trajectories the model was not trained on and refused
+  it with the criteria's evidence: every reply was an abstention (not a
+  decision of the policy's schema), so false acceptance and rejection are
+  unmeasured, never `0`, and admission agreement's interval (0 to 0.56) falls
+  below the 0.7 required. No release was written. A connection that names no
+  URL asks whatever brain `sven` finds on the machine, so the project names
+  the started brain's. What remains: the acceptance run on a served model and
+  the worker, and a decision model that meets the criteria (a toy base cannot,
+  nor can three labels measure it); changing a proposal's
   dispositions in the Trajectories view's message editor, which is being
   built (today the verdict's YAML form edits them).
 - **IL-5 Interactive datasets.** A builder over sources, revisions,

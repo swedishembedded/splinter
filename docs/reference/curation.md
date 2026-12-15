@@ -209,7 +209,7 @@ checked of the settings, and writes nothing.
 `release-decision-model --model curation/decision-models/ID` takes the candidate once its run has ended (before, it is
 refused) and serves it as the policy's decision role: its base and adapter are kept as a champion record under the
 model's directory, which `champion:curation/decision-models/ID#model` names wherever a model reference goes, served
-through brain's adapter serving (`--brain-adapter-dir`). It is calibrated on the labelled collection selected (`--run`,
+through brain's adapter serving (`--brain-adapter-dir`; the project's `brain` connection names that server's `url`, or the model is asked of whichever brain the machine's `sven` finds). It is calibrated on the labelled collection selected (`--run`,
 `--stage`, `--filter`, `--slot`), compared with the current decision model (`--current`, else the one the policy was last
 released with) and released as the policy's decision model only when its calibration meets every criterion on
 trajectories it was not trained on; otherwise the command says which fell short and exits 1. A release
