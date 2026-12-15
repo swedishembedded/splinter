@@ -7,6 +7,25 @@ Scope: the workbench path from an empty project to a released, verified model im
 
 ## Status
 
+Where it stands (2026-12-15). Every item IL-1 to IL-8 is built in the
+domain, the SDK, the CLI and the workbench, and the end-to-end
+qualification (`make test/e2e/workbench`) passes every mandatory check on
+real components without a card (the execution worker in the confined
+sandbox, sven on its mock model, brain on the CPU toy base, a Hub
+emulator). What is not yet shown, item by item (the detail of each is
+below and under the open headings):
+
+| Item | Open |
+|---|---|
+| IL-1 authoring | runs on a served model (a task created and run, variants by a served author); attack probes and a detached import through a real worker and controller (verified in process and in the worker suite); a reward an agent's background process writes after verification starts is not guarded |
+| IL-2 live attempts | the docker same-user case (needs a rootful daemon); reading a live attempt from a second machine (verified with a stand-in sven and socket) |
+| IL-3 refinement | the acceptance on a served model; a user turn cannot be omitted or replaced in a derived trajectory (by design) |
+| IL-4 curation | a decision model that meets its criteria (needs a real base and more labels); the curation draft in a pseudo-terminal journey |
+| IL-5 datasets | the acceptance on a served model |
+| IL-6 training and evaluation | continuing a full champion with `start:`; a full candidate's base weights digest (its manifest digest is recorded) |
+| IL-7 release | the release store's single-file consolidation checkpoints are not exported |
+| IL-8 qualification | the served run (`make test/e2e/workbench/served`, Qwen3-4B on one card) to its gate's decision: its first run was refused with evidence and its second stopped during evaluation; the research series; container loss on a persistent volume; a real brain process killed mid-job (the client side is tested against a stand-in) |
+
 Specified 2026-12-14. Built on the terminal workbench
 (`.agents/roadmap/terminal-workbench.md`): projects that restart where they
 stopped, the query and endpoint surfaces, the workbench's views and control.
