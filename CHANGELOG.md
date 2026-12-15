@@ -12,6 +12,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Added (a candidate evaluated and promoted by its capability, with no recipe written by hand)
+- `splinter capability evaluate CAPABILITY --candidate RUN#STAGE [--promote [--requires PURPOSE]] [--final] [--plan]` forks the candidate's run with a recipe generated from the capability: one `evaluation` stage per evaluation collection (held out, transfer, retention, negative control, efficiency and baseline; the sealed final collection through its protected plan with `--final`), each against the base the candidate was trained from under the same agent (`--agent`), budget (`--max-turns`, `--max-completion-tokens`) and environment (`--environment`), and with `--promote` a promotion held to the capability's requirements. Its plans are written under `evaluations/CAPABILITY/`, named by their content; the new run keeps the generated recipe and runs as a detached job, reusing everything the candidate's run computed. `splinter_sdk::capabilities::evaluate::{plan_evaluation, start_evaluation}`; the generator is `splinter_factory::capability::evaluate::generate`.
+
 ### Changed (a promotion narrowed to retention under a capability)
 - A `promotion` that names a capability and does not require a target improvement (`requires: [retention]`) is held to the capability's retention limit alone: its acceptance criteria, which measure a target improvement, are neither judged nor required to be measured when the recipe resolves. The retention limit is judged whatever the promotion requires.
 

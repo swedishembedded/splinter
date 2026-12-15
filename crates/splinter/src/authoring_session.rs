@@ -35,7 +35,7 @@ pub fn route(
     command: Command,
 ) -> Result<Result<Exit, Error>, Box<Command>> {
     Ok(match command {
-        Command::Capability(command) => capability(config, format, command),
+        Command::Capability(command) => capability(splinter, config, format, controller, command),
         Command::Tasks(TasksCommand::Run(args)) => run(splinter, config, format, controller, *args),
         Command::Tasks(TasksCommand::New(args)) => new_task(config, format, &args),
         Command::Tasks(TasksCommand::Validate(args)) => validate(config, format, args),
@@ -250,12 +250,135 @@ impl Report for RunReport {
     }
 }
 
-fn capability(config: &Config, format: Format, command: CapabilityCommand) -> Result<Exit, Error> {
+fn evaluate(
+    splinter: &Splinter,
+    config: &Config,
+    format: Format,
+    controller: Option<&ControllerCommand>,
+    args: crate::cli::EvaluateArgs,
+) -> Result<Exit, Error> {
+    use capabilities::evaluate::{plan_evaluation, start_evaluation, EvaluationRequest, RunBudget};
+    let budget = match (args.max_turns, args.max_completion_tokens) {
+        (Some(turns), Some(completion_tokens)) => Some(RunBudget {
+            completion_tokens,
+            turns,
+        }),
+        _ => None,
+    };
+    let planned = plan_evaluation(
+        config,
+        &EvaluationRequest {
+            capability: args.capability,
+            candidate: args.candidate,
+            agent: Some(args.agent),
+            environment: Some(args.environment),
+            attempts: args.attempts,
+            seed: args.seed,
+            budget,
+            final_collection: args.final_collection,
+            promote: args.promote.then_some(args.requires),
+            out: args.out,
+        },
+    )?;
+    let mut report = EvaluateReport {
+        plan: planned.plan.clone(),
+        started: None,
+    };
+    if !args.plan {
+        let controller = controller.ok_or_else(|| {
+            Error::Refused(
+                "this executable cannot name itself, so no controller can be started as a job"
+                    .into(),
+            )
+        })?;
+        report.started = Some(start_evaluation(
+            config,
+            &splinter.jobs(),
+            controller,
+            &planned,
+        )?);
+    }
+    emit(format, &report);
+    Ok(Exit::Ok)
+}
+
+/// What `capability evaluate` shows: the generated evaluation, and the job
+/// that carries it out once started.
+#[derive(Serialize)]
+struct EvaluateReport {
+    #[serde(flatten)]
+    plan: capabilities::evaluate::EvaluationPlan,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    started: Option<splinter_sdk::project::ForkedRun>,
+}
+
+impl Report for EvaluateReport {
+    fn human(&self) -> String {
+        let plan = &self.plan;
+        let mut out = format!(
+            "fork {} of {} evaluating {} on capability {} against {}\n",
+            plan.run.display(),
+            plan.from.display(),
+            plan.candidate,
+            plan.capability,
+            plan.baseline
+        );
+        if plan.seed_drawn {
+            out.push_str(&format!(
+                "plans' seed {} (drawn; --seed {} repeats them)\n",
+                plan.seed, plan.seed
+            ));
+        }
+        for e in &plan.evaluations {
+            out.push_str(&format!(
+                "  {}: the {} collection {} ({}{}), under {}\n",
+                e.stage,
+                e.kind.name(),
+                e.collection,
+                e.purpose.name(),
+                if e.gates { "" } else { ", measured only" },
+                e.plan
+            ));
+        }
+        match &plan.promotion {
+            Some(stage) => out.push_str(&format!(
+                "  {stage}: promotes it when every requirement of {} is met\n",
+                plan.capability
+            )),
+            None => out.push_str("  no promotion (--promote adds one)\n"),
+        }
+        match &self.started {
+            None => {
+                out.push_str("the recipe it runs:\n");
+                for line in plan.recipe.lines() {
+                    out.push_str(&format!("  {line}\n"));
+                }
+            }
+            Some(started) => out.push_str(&format!(
+                "launched as job {}; its recipe is kept as {}\n  `splinter project status` follows it\n",
+                started.detached.job.spec.as_str(),
+                plan.recipe_file.display()
+            )),
+        }
+        out
+    }
+}
+
+fn capability(
+    splinter: &Splinter,
+    config: &Config,
+    format: Format,
+    controller: Option<&ControllerCommand>,
+    command: CapabilityCommand,
+) -> Result<Exit, Error> {
     let project = &config.working_dir;
     match command {
         CapabilityCommand::List => emit(format, &Capabilities(capabilities::list(project))),
         CapabilityCommand::Show { name } => {
             emit(format, &Shown(capabilities::show(project, &name)?))
+        }
+        CapabilityCommand::Evaluate(args) => {
+            return evaluate(splinter, config, format, controller, *args)
         }
         CapabilityCommand::Status { names, seed } => {
             let loaded = Project::load(project).map_err(|e| Error::Refused(e.to_string()))?;

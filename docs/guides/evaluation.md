@@ -52,6 +52,32 @@ splinter tasks run collections/sed-held.yaml:001-edit --model student=brain:Qwen
 splinter capability status sed
 ```
 
+## Evaluate a candidate on its capability and promote it
+
+`splinter capability evaluate CAPABILITY --candidate RUN#STAGE` evaluates the candidate the training stage STAGE of
+RUN made on every evaluation collection the capability names, with no recipe written by hand: held out (`held-out`,
+purpose target), transfer, retention and negative control (`retention`: it must not be lost), efficiency and baseline
+(measured only), and the sealed final collection through the capability's protected plan with `--final`. A collection
+named for two kinds is evaluated once. Each evaluation measures the candidate against the base it was trained from
+under the same agent, budget and environment, so the baseline is measured under the configuration the candidate is
+evaluated under. `--promote` adds a promotion that releases the candidate only when every requirement of the
+capability is met (`release` in the new run, each requirement judged in its `release.json`); `--requires retention`
+narrows it to the purposes named (a release that requires only that nothing was lost), and the capability's retention
+limit holds whatever it requires.
+
+The command forks RUN, so everything it computed is reused and nothing is trained again; the new run (`RUN-evaluated`,
+or `--out DIR`) keeps the generated recipe as its `recipe.yaml` and runs as a detached job. Each collection's plan is
+written under `evaluations/CAPABILITY/`, named by its content, so a plan a run pinned never changes. `--plan` prints the
+generated recipe and plans and starts nothing. Evaluating the new run's candidate again with the same seed (`--seed`,
+printed when it is drawn) reuses the evaluations it holds: only what differs (another promotion, another seed) is
+added.
+
+```bash
+splinter capability evaluate sed --candidate runs/sed-sft#lora --promote --plan
+splinter capability evaluate sed --candidate runs/sed-sft#lora --promote --max-turns 8 --max-completion-tokens 8192
+splinter capability evaluate sed --candidate runs/sed-sft-evaluated#lora --promote --requires retention
+```
+
 ## Evaluate a run's candidates under another plan
 
 `splinter eval RUN --plan PLAN --out DIR` runs every candidate of the run RUN under the

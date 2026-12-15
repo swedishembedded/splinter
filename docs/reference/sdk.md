@@ -70,7 +70,9 @@ product (`import_tasks` with an `ImportSource`), lists them (`proposals`), and a
 `reject_task`); `plan_variants` and `start_variants` generate the variants of a task (`VariantsRequest`), proposed from
 the run's `variants` stage once it ends. See [Tasks](tasks.md#project-tasks). `splinter_sdk::capabilities` lists, shows and judges a
 project's capabilities (`list`, `show`, `status`, returning a `CapabilityStatus` with its evidence), as
-`splinter capability` does; see [Capabilities](evaluation.md#capabilities).
+`splinter capability` does; see [Capabilities](evaluation.md#capabilities). `capabilities::evaluate` evaluates a
+candidate on a capability's collections and promotes it by its requirements from a generated recipe
+(`plan_evaluation` over an `EvaluationRequest`, then `start_evaluation` forks the candidate's run as a detached job).
 `splinter_sdk::attempts` finds the attempts running now from what their worker recorded (`live_attempts`, each
 with a `LiveStatus`: live, gone with why, no live view with why), and reaches one through sven: `follow` (a bounded
 stream of `LiveEvent`s a `Transcript` folds), `correct` (one line that steers its turn) and `attach` (sven's own

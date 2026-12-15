@@ -14,6 +14,7 @@ mod cancellation;
 mod candidate_costs;
 mod capabilities;
 mod capability_acceptance;
+mod capability_evaluation;
 mod catalogue;
 mod champion_release;
 mod closed_book;

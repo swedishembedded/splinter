@@ -54,6 +54,8 @@ A promotion that names a project capability (`capability: NAME`) also holds each
 acceptance criteria and retention limits, each requirement recorded with its evidence and listed in the report; a
 candidate that fails one is not promoted ([evaluation reference](../reference/evaluation.md#capabilities)). A
 promotion that does not require a target improvement (`requires: [retention]`) is held to the retention limits alone.
+`splinter capability evaluate CAPABILITY --candidate RUN#STAGE --promote` writes such a promotion with the evaluations
+it reads, with no recipe written by hand ([evaluation guide](evaluation.md#evaluate-a-candidate-on-its-capability-and-promote-it)).
 
 ## What a release is
 

@@ -41,6 +41,75 @@ pub enum CapabilityCommand {
         #[arg(long, value_name = "N")]
         seed: Option<u64>,
     },
+    /// Evaluate a candidate on the capability's collections (held out,
+    /// transfer, retention, negative control, efficiency, baseline; the
+    /// sealed final one with --final), each against the base it was trained
+    /// from under the same agent, budget and environment, and with
+    /// --promote decide its release by the capability's requirements: a
+    /// fork of the candidate's run whose recipe is generated (kept as the
+    /// new run's recipe.yaml) and whose plans are written under
+    /// evaluations/CAPABILITY/, reusing everything the run computed, started
+    /// as a detached job.
+    Evaluate(Box<EvaluateArgs>),
+}
+
+/// `capability evaluate`.
+#[derive(Debug, Args)]
+pub struct EvaluateArgs {
+    /// The capability.
+    #[arg(value_name = "CAPABILITY")]
+    pub capability: String,
+    /// The candidate: its run and the training stage that made it.
+    #[arg(long, value_name = "RUN#STAGE")]
+    pub candidate: String,
+    /// Add a promotion that releases the candidate when every requirement
+    /// of the capability is met.
+    #[arg(long)]
+    pub promote: bool,
+    /// The purposes the promotion requires (target, transfer, retention);
+    /// every one evaluated when none is named. The capability's retention
+    /// limit is judged whatever they are.
+    #[arg(long, value_name = "PURPOSE", requires = "promote", value_parser = purpose)]
+    pub requires: Vec<splinter_sdk::capabilities::evaluate::Purpose>,
+    /// Examine the sealed final collection too, through the capability's
+    /// protected plan.
+    #[arg(long = "final")]
+    pub final_collection: bool,
+    /// The agent every arm runs.
+    #[arg(long, value_name = "NAME", default_value = splinter_sdk::capabilities::evaluate::DEFAULT_AGENT)]
+    pub agent: String,
+    /// The environment file every arm runs in, relative to the project.
+    #[arg(long, value_name = "FILE", default_value = splinter_sdk::authoring::DEFAULT_ENVIRONMENT)]
+    pub environment: String,
+    /// Attempts per task and arm.
+    #[arg(long, value_name = "N", default_value_t = splinter_sdk::capabilities::evaluate::DEFAULT_ATTEMPTS)]
+    pub attempts: u32,
+    /// The seed every plan's attempts draw from (drawn and printed when not
+    /// given).
+    #[arg(long, value_name = "N")]
+    pub seed: Option<u64>,
+    /// The agent turns one attempt may take (with --max-completion-tokens).
+    #[arg(long, value_name = "N", requires = "max_completion_tokens")]
+    pub max_turns: Option<u64>,
+    /// The completion tokens one attempt may spend (with --max-turns).
+    #[arg(long, value_name = "N", requires = "max_turns")]
+    pub max_completion_tokens: Option<u64>,
+    /// The new run's directory (default: RUN-evaluated beside the
+    /// candidate's run).
+    #[arg(long, value_name = "DIR")]
+    pub out: Option<PathBuf>,
+    /// Print the generated recipe and plans, and run nothing (the plans are
+    /// written, named by their content).
+    #[arg(long)]
+    pub plan: bool,
+}
+
+fn purpose(text: &str) -> Result<splinter_sdk::capabilities::evaluate::Purpose, String> {
+    use splinter_sdk::capabilities::evaluate::Purpose;
+    Purpose::ALL
+        .into_iter()
+        .find(|p| p.name() == text)
+        .ok_or_else(|| format!("{text:?} is not a purpose: target, transfer or retention"))
 }
 
 /// `tasks new`.

@@ -712,7 +712,9 @@ pub mod trajectories;
 mod withdraw;
 pub use absorb::{AbsorbArgs, ClaimsCommand, SessionCommand};
 pub use attempts::{AttemptArgs, AttemptsCommand, CorrectArgs, LiveArgs};
-pub use authoring::{CapabilityCommand, NewTaskArgs, RunTasksArgs, ValidateTasksArgs};
+pub use authoring::{
+    CapabilityCommand, EvaluateArgs, NewTaskArgs, RunTasksArgs, ValidateTasksArgs,
+};
 pub use baseline::BaselineArgs;
 pub use bench::BenchSplit;
 pub use carried::controller_flags;

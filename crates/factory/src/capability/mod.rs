@@ -48,6 +48,7 @@
 //! requirements, for that status and for the release gate.
 
 pub mod acceptance;
+pub mod evaluate;
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};

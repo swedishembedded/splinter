@@ -482,6 +482,119 @@ fn capabilities_are_listed_shown_and_unmeasured_until_evaluated() {
 }
 
 #[test]
+fn a_candidate_is_evaluated_on_its_capability_from_a_generated_recipe() {
+    let home = Home::new("evaluate");
+    let project = splinter_app::demo::build(&home.0.join("demo"))
+        .unwrap()
+        .root;
+    for (name, include) in [("held", "eval/001-held"), ("kept", "eval/002-held")] {
+        std::fs::write(
+            project.join(format!("collections/{name}.yaml")),
+            format!("schema: splinter.collection/v1\nname: {name}\nroot: tasks/vim\ninclude: [{include}]\n"),
+        )
+        .unwrap();
+    }
+    std::fs::create_dir_all(project.join("capabilities")).unwrap();
+    std::fs::write(
+        project.join("capabilities/vim.yaml"),
+        "schema: splinter.capability/v1\ndescription: Edit with vim.\n\
+         evaluations: [collections/held.yaml]\nacceptance: { min_pass_rate: 0.9 }\n\
+         retention: { collections: [collections/kept.yaml], max_drop: 0.1 }\n",
+    )
+    .unwrap();
+
+    // seed: the plans' seed, stated so two plans can be compared; nothing runs.
+    let planned = [
+        "capability",
+        "evaluate",
+        "vim",
+        "--candidate",
+        "runs/vim#lora-r8",
+        "--promote",
+        "--environment",
+        "environments/vim.yaml",
+        "--seed",
+        "4",
+        "--max-turns",
+        "4",
+        "--max-completion-tokens",
+        "4096",
+        "--plan",
+    ];
+    let (code, plan) = home.json_in(&project, &planned);
+    assert_eq!(code, 0, "{plan}");
+    let stages: Vec<&str> = plan["evaluations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|e| e["stage"].as_str())
+        .collect();
+    assert_eq!(stages, ["held-out", "retention"], "{plan}");
+    assert_eq!(
+        plan["promotion"], "release-2",
+        "the run's own release stage stays: {plan}"
+    );
+    assert_eq!(plan["baseline"], "student", "{plan}");
+    let recipe = plan["recipe"].as_str().unwrap();
+    assert!(
+        recipe.contains("capability: vim") && recipe.contains("turns: 4"),
+        "{recipe}"
+    );
+    let run = std::path::PathBuf::from(plan["run"].as_str().unwrap());
+    assert!(run.ends_with("runs/vim-evaluated"), "{plan}");
+    assert!(!run.exists(), "a plan starts no run");
+    for written in plan["plans"].as_array().unwrap() {
+        let path = project.join(written["path"].as_str().unwrap());
+        assert!(
+            path.starts_with(project.join("evaluations/vim")),
+            "{path:?}"
+        );
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            written["text"].as_str().unwrap(),
+            "the plan the recipe names is in the project"
+        );
+    }
+    let (code, again) = home.json_in(&project, &planned);
+    assert_eq!(
+        (code, &again["recipe"]),
+        (0, &plan["recipe"]),
+        "the same request plans the same"
+    );
+
+    // What is not a candidate, or a purpose nothing measures, is refused.
+    let (code, text) = home.run_in(
+        &project,
+        &[
+            "capability",
+            "evaluate",
+            "vim",
+            "--candidate",
+            "runs/vim#sft",
+            "--plan",
+        ],
+    );
+    assert_ne!(code, 0, "{text}");
+    assert!(text.contains("model.train"), "{text}");
+    let (code, text) = home.run_in(
+        &project,
+        &[
+            "capability",
+            "evaluate",
+            "vim",
+            "--candidate",
+            "runs/vim#lora-r8",
+            "--promote",
+            "--requires",
+            "transfer",
+            "--plan",
+        ],
+    );
+    assert_ne!(code, 0, "{text}");
+    assert!(text.contains("transfer"), "{text}");
+}
+
+#[test]
 fn tasks_are_imported_as_proposals_then_admitted_or_rejected_and_variants_planned() {
     let home = Home::new("import");
     let project = empty_project(&home);

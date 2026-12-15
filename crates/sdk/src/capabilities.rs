@@ -11,7 +11,10 @@
 //! `splinter.capability/v1`): what a model should learn, listed, read and
 //! judged by the project's evaluations ([`splinter_factory::capability`]);
 //! what `splinter capability list|show|status` and the workbench's
-//! Capabilities view call.
+//! Capabilities view call. [`evaluate`] evaluates a candidate on a
+//! capability's collections and promotes it by its requirements.
+
+pub mod evaluate;
 
 use std::path::Path;
 

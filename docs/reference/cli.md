@@ -99,6 +99,7 @@ Every command takes these.
   - [splinter capability list](#splinter-capability-list) - List the project's capabilities (capabilities/NAME.yaml), each read and checked
   - [splinter capability show](#splinter-capability-show) - Show a capability as it is read
   - [splinter capability status](#splinter-capability-status) - Where capabilities stand, judged by the project's evaluations and never by a training loss
+  - [splinter capability evaluate](#splinter-capability-evaluate) - Evaluate a candidate on the capability's collections (held out, transfer, retention, negative control, efficiency, baseline
 - [splinter operator-sdk](#splinter-operator-sdk) - Print the operator SDK Splinter puts on every operator's import path (`import splinter_operator`), or write it into a directory, to run or test an operator outside Splinter
 - [splinter workflows](#splinter-workflows) - List the standard workflows a recipe instantiates as `std:NAME@VERSION`
 - [splinter validate](#splinter-validate) - Check a factory recipe and everything it names, reporting every problem at once
@@ -519,6 +520,7 @@ Subcommands:
 - [`list`](#splinter-capability-list) - List the project's capabilities (capabilities/NAME.yaml), each read and checked
 - [`show`](#splinter-capability-show) - Show a capability as it is read
 - [`status`](#splinter-capability-status) - Where capabilities stand, judged by the project's evaluations and never by a training loss
+- [`evaluate`](#splinter-capability-evaluate) - Evaluate a candidate on the capability's collections (held out, transfer, retention, negative control, efficiency, baseline
 
 #### splinter capability list
 
@@ -555,6 +557,33 @@ Arguments:
 Options:
 
 - `--seed <N>`: The seed of the evaluations' bootstrap intervals (drawn and printed when not given)
+
+#### splinter capability evaluate
+
+Evaluate a candidate on the capability's collections (held out, transfer, retention, negative control, efficiency, baseline; the sealed final one with --final), each against the base it was trained from under the same agent, budget and environment, and with --promote decide its release by the capability's requirements: a fork of the candidate's run whose recipe is generated (kept as the new run's recipe.yaml) and whose plans are written under evaluations/CAPABILITY/, reusing everything the run computed, started as a detached job
+
+```text
+splinter capability evaluate [OPTIONS] --candidate <RUN#STAGE> <CAPABILITY>
+```
+
+Arguments:
+
+- `<CAPABILITY>` (required): The capability.
+
+Options:
+
+- `--candidate <RUN#STAGE>` (required): The candidate: its run and the training stage that made it.
+- `--promote`: Add a promotion that releases the candidate when every requirement of the capability is met.
+- `--requires <PURPOSE>...`: The purposes the promotion requires (target, transfer, retention); every one evaluated when none is named. The capability's retention limit is judged whatever they are.
+- `--final`: Examine the sealed final collection too, through the capability's protected plan.
+- `--agent <NAME>`: The agent every arm runs. Default: `sven`.
+- `--environment <FILE>`: The environment file every arm runs in, relative to the project. Default: `environments/default.yaml`.
+- `--attempts <N>`: Attempts per task and arm. Default: `1`.
+- `--seed <N>`: The seed every plan's attempts draw from (drawn and printed when not given)
+- `--max-turns <N>`: The agent turns one attempt may take (with --max-completion-tokens)
+- `--max-completion-tokens <N>`: The completion tokens one attempt may spend (with --max-turns)
+- `--out <DIR>`: The new run's directory (default: RUN-evaluated beside the candidate's run)
+- `--plan`: Print the generated recipe and plans, and run nothing (the plans are written, named by their content)
 
 ### splinter operator-sdk
 

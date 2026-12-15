@@ -245,7 +245,7 @@ pub fn validation_lines(check: &TrainCheck) -> Vec<String> {
 
 /// A directory beside `run` named `RUN-suffix`, the first of `-2`, `-3`, ...
 /// not taken.
-fn sibling(run: &Path, suffix: &str) -> PathBuf {
+pub(crate) fn sibling(run: &Path, suffix: &str) -> PathBuf {
     let name = run
         .file_name()
         .map_or_else(|| "run".to_owned(), |n| n.to_string_lossy().into_owned());
