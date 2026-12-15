@@ -762,10 +762,25 @@ In order; each is usable on its own and ends in its acceptance.
   the candidate wrote the format on six of nine unseen tasks but a wrong
   sum, which it had to write before the numbers it adds. Card hours: 0.618
   for the run, 0.339 of them training. The format now puts the sum last and
-  the corrected variants span the held-out values' range, 40 steps; that
-  run has not been made (gpu0 was taken by other work). Fixed on the way,
+  the corrected variants span the held-out values' range, 40 steps. That
+  run (same model, card and settings; 11 records, 877 supervised tokens,
+  about 20.9 GB on the card by `validate_only`) passed 41 checks through
+  training: the live attempt corrected, six variants corrected and
+  replayed, curation, the dataset, 40 steps trained once each with the
+  controller killed and recovered and no stage computed again, and the
+  evaluation generated from the capability. It was stopped while the
+  evaluations ran, so it established no gate decision: nothing was
+  promoted, and whether this candidate improves on the held-out tasks is
+  not known. Card hours: 0.746 for the run until stopped, 0.432 of them
+  training (load 251 s, steps 1124 s, finalising 154 s). Fixed on the way,
   each with a regression test: `trajectories commit --edits` refused its
-  documented `{replace: ...}` maps and every JSON file (`trajectories_cli`).
+  documented `{replace: ...}` maps and every JSON file (`trajectories_cli`);
+  a qualification interrupted in a step wrote its report as passed
+  (`scripts/e2e/workbench/test_record.py`). Unverified: the served
+  procedure's steps after the evaluation (the gate on a promoted
+  candidate, the Models view's wording for a served model's records, plain
+  brain answering on the card) have not run on a served model; the toy
+  scenario passes every check after these changes.
   Seen, by design: a user turn cannot be omitted or replaced in a derived
   trajectory, so a correction a person sent stays in its record as
   context, and a training request that defines what the held-out tasks
@@ -775,8 +790,9 @@ In order; each is usable on its own and ends in its acceptance.
 ## Needs a GPU run or hardware
 
 - The served qualification with the sum-last ledger format on gpu0
-  (`make test/e2e/workbench/served`), to see whether the gate promotes a
-  verified improvement; the first served run's refusal is recorded under
-  IL-8.
+  (`make test/e2e/workbench/served`) run to its end: the gate's decision on
+  the candidate (promoted, or refused with its evidence), the release path
+  on a served model and card hours per verified improvement; the first
+  run's refusal and the second's partial result are recorded under IL-8.
 - The research series on the hash-transformation benchmark (IL-8), with
   Qwen3-8B as the target.
