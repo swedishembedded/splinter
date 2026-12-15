@@ -22,8 +22,9 @@ the datasets and the adapter move through the artifact store `--brain-artifact-s
 
 ## Parameters
 
-A `model.train` stage names its `base` role, its `method` (`lora`), its `seed` and the trainer's own
-`params`. For `lora` the `params` are checked before the run:
+A `model.train` stage names its `base` role, its `method` (`lora`, an adapter over the base, or `full`, every
+weight: [below](#full-fine-tune)), its `seed` and the trainer's own `params`. For `lora` the `params` are checked
+before the run:
 
 - `rank` is required, and so is a budget: `steps` (optimiser steps) or `epochs` (passes over the dataset),
   never both; there is no default budget.
@@ -66,6 +67,26 @@ A `model.train` stage names its `base` role, its `method` (`lora`), its `seed` a
 The stage records every parameter as the trainer resolved it, defaults written in, so a change of a default
 is a change of the stage's identity. Brain's own settings that the stage does not name are left at brain's
 defaults.
+
+## Full fine-tune
+
+A `model.train` stage with `method: full` trains every weight of the base instead of an adapter, as brain's
+`full_train` job. Its `params` are `steps` (required), `grad_accum` (default 1), `learning_rate` (brain's
+full fine-tune default when absent), `weight_decay` (default 0), `max_block` (the longest record when absent),
+`train_precision` (what each trained parameter, its gradient and its optimiser state are stored as, in brain's
+`key=value,...` form such as `state=int8,sr=on`; fp32 everywhere when absent) and `checkpoint_every`; a setting a
+full fine-tune does not take (`rank`, `base_precision`, `eval_every`, ...) is refused by name, and so is a dataset
+whose objective is not `sft` and a `start:`, since it trains from the base and continues no adapter. The run is
+checked by brain first (`full_train` with `validate_only`: its plan, sharding and the bytes a card would be charged),
+then asked under the stage's resume key, so an interrupted run continues from brain's last saved state and a finished
+one is answered from brain's record. Its checkpoint is installed in brain's model store as `local/<the stage's
+key>`, where brain serves it by name.
+
+The candidate is a full model (`kind: full`): its product holds every file of the checkpoint under `checkpoint/`,
+each with its digest, and names the model it is installed as (`installed_as`). Evaluation serves it by that name, on
+no adapter; promotion keeps its checkpoint with the champion (`champion/checkpoint`, every file verified when the
+champion is named); and its release leaves by the [release commands](releases.md) an adapter's does, a GGUF written
+by brain from the checkpoint with no merge.
 
 ## Training on a run's dataset without a recipe
 

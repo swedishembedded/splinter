@@ -132,12 +132,10 @@ impl Report for RolledBack {
 impl Report for StandaloneExport {
     fn human(&self) -> String {
         format!(
-            "release {} written to {}: adapter {} on {} ({})\nserve it with:\n  {}\n",
+            "release {} written to {}: {}\nserve it with:\n  {}\n",
             self.release,
             self.out.display(),
-            self.adapter_digest,
-            self.base_model,
-            self.base_digest,
+            self.model.describe(),
             self.serve
         )
     }
@@ -159,9 +157,21 @@ impl Report for Merged {
 
 impl Report for GgufRelease {
     fn human(&self) -> String {
+        let made_from = match (&self.merged, &self.checkpoint_digest) {
+            (Some(merged), _) => format!(
+                "merged into {} first ({})",
+                self.base_model,
+                merged.display()
+            ),
+            (None, Some(digest)) => format!(
+                "from its checkpoint {digest}, trained from {}",
+                self.base_model
+            ),
+            (None, None) => format!("of {}", self.base_model),
+        };
         format!(
             "release {} ({}) written by brain as {} ({} GGUF, {} of {} tensors quantized, {} bytes, \
-             {}), merged into {} first ({}); recorded in {}\n",
+             {}), {made_from}; recorded in {}\n",
             self.release,
             self.candidate,
             self.file.display(),
@@ -170,8 +180,6 @@ impl Report for GgufRelease {
             self.tensors,
             self.bytes,
             self.artifact_digest,
-            self.base_model,
-            self.merged.display(),
             self.record.display()
         )
     }

@@ -27,8 +27,8 @@ use splinter_model::LocalWeights;
 use splinter_orchestrator::releases::{
     Provenance, ReleaseGate, ReleaseManifest, ReleaseStore, ReleasedArtifact, RELEASE_FORMAT,
 };
-use splinter_pipelines::release::adapter::AdapterRelease;
-use splinter_pipelines::release::standalone::{export, ADAPTER_FILE};
+use splinter_pipelines::release::model::ModelRelease;
+use splinter_pipelines::release::standalone::{export, ExportedModel, ADAPTER_FILE};
 use splinter_store::artifacts::{ArtifactSpec, ArtifactStore};
 use splinter_store::lineage::DatasetLineage;
 use splinter_store::workspace::Workspace;
@@ -128,11 +128,14 @@ fn a_release_exported_alone_is_served_by_plain_brain() {
         .unwrap()
         .id;
     let out = lab.dir.path().join("export");
-    let export = export(
-        &AdapterRelease::from_store(&store.get(&id).unwrap()).unwrap(),
+    let exported = export(
+        &ModelRelease::from_store(&store.get(&id).unwrap()).unwrap(),
         &out,
     )
     .unwrap();
+    let ExportedModel::Adapter { adapter_digest, .. } = exported.model else {
+        panic!("an adapter release exports an adapter");
+    };
     drop(store);
 
     // Plain brain on the base, following the exported directory: no Splinter state, no model store.
@@ -148,7 +151,7 @@ fn a_release_exported_alone_is_served_by_plain_brain() {
             models: &lab.dir.path().join("no-store"),
             base: &lab.base,
             offer: Offer::Directory(&out),
-            expected_digest: export.adapter_digest.as_str(),
+            expected_digest: adapter_digest.as_str(),
             startup: Duration::from_secs(300),
             device: Some("cpu"),
             max_batch: Some(2),
@@ -170,7 +173,7 @@ fn a_release_exported_alone_is_served_by_plain_brain() {
         let cards = endpoints.list(0).unwrap();
         if let Some(card) = cards
             .into_iter()
-            .find(|c| c.adapter_digest.as_deref() == Some(export.adapter_digest.as_str()))
+            .find(|c| c.adapter_digest.as_deref() == Some(adapter_digest.as_str()))
         {
             break card;
         }

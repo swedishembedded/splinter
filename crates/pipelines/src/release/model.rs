@@ -7,12 +7,15 @@
 // local models, you can procure our services by sending an email to
 // info@swedishembedded.com.
 
-//! An adapter release as it leaves Splinter, whichever made it: one of the
+//! A model release as it leaves Splinter, whichever made it: one of the
 //! release store's, or one a factory run's `promotion` stage made (its
-//! `release.json`). Export ([`super::standalone`]), merge through brain
-//! ([`super::merge`]) and publication (`hub::publish_model`) take an
-//! [`AdapterRelease`], so both kinds leave by one way: each kind is only
-//! read into it here.
+//! `release.json`). Its weights are an adapter on a base, or (a full
+//! candidate's) a checkpoint of every weight ([`ReleasedWeights`]). Export
+//! ([`super::standalone`]), merge through brain ([`super::merge`], an adapter
+//! only: a checkpoint holds its weights already), a GGUF through brain
+//! ([`super::gguf`]) and publication (`hub::publish_model`) take a
+//! [`ModelRelease`], so every kind leaves by one way: each is only read into
+//! it here.
 //!
 //! A release is named by an alias, a release id or a unique prefix of its
 //! digits (the release store's); or by a run directory (the release its
@@ -25,6 +28,7 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 use serde_json::{json, Value};
 use splinter_core::digest::Digest;
+use splinter_core::factory::execution::FileRef;
 use splinter_core::release::ReleaseId;
 use splinter_core::terms::{Distribution, Terms};
 use splinter_factory::promoted::{promoted, PromotedRelease};
@@ -54,31 +58,77 @@ pub struct CardEvidence {
     pub evaluation: Vec<String>,
 }
 
-/// An adapter release, ready to leave Splinter.
+/// An adapter on a base, as a release carries it.
 #[derive(Clone, Debug, PartialEq, Serialize)]
-pub struct AdapterRelease {
-    /// Its name: the release store's id, or `RUN#STAGE`.
-    pub id: String,
-    /// The digest it is identified by: the release id's, or the digest of
-    /// the run release's record and adapter.
-    pub identity: Digest,
-    /// The candidate it was.
-    pub candidate: String,
-    /// The release it continues, when it records one.
-    pub parent: Option<String>,
+pub struct AdapterWeights {
     /// The base model, as brain's model store names it.
     pub base_model: String,
     /// Where the base checkpoint is found.
     pub base: BaseCheckpoint,
     /// The digest of the base checkpoint file it was trained against.
     pub base_digest: Digest,
-    /// The base model's licence, as its checkpoint's metadata states it;
-    /// `None` when it states none.
-    pub base_license: Option<String>,
     /// The adapter file.
     pub adapter: PathBuf,
     /// The adapter's digest (SHA-256 of its file).
     pub adapter_digest: Digest,
+}
+
+impl AdapterWeights {
+    /// The base checkpoint's directory on this machine.
+    ///
+    /// # Errors
+    /// The generation's base cannot be read.
+    pub fn base_checkpoint(&self, ctx: &Context) -> Result<PathBuf, OrchestratorError> {
+        match &self.base {
+            BaseCheckpoint::Generation(Some(consolidation)) => ctx.generation_base(consolidation),
+            BaseCheckpoint::Generation(None) => Ok(ctx.config().policy_base.clone()),
+            BaseCheckpoint::Named(name) => Ok(splinter_orchestrator::model_ref::checkpoint_path(
+                ctx.config(),
+                name,
+            )),
+        }
+    }
+}
+
+/// Every weight of a model, as a release carries a full candidate: the
+/// checkpoint directory brain serves as a base of its own.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct CheckpointWeights {
+    /// The base it was trained from, as brain's model store names it.
+    pub trained_from: String,
+    /// The checkpoint's directory.
+    pub dir: PathBuf,
+    /// Its files, by path relative to `dir`, each with its SHA-256.
+    pub files: Vec<FileRef>,
+}
+
+/// What a release's weights are.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReleasedWeights {
+    /// An adapter on a base.
+    Adapter(AdapterWeights),
+    /// A checkpoint of every weight.
+    Checkpoint(CheckpointWeights),
+}
+
+/// A model release, ready to leave Splinter.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct ModelRelease {
+    /// Its name: the release store's id, or `RUN#STAGE`.
+    pub id: String,
+    /// The digest it is identified by: the release id's, or the digest of
+    /// the run release's record and weights.
+    pub identity: Digest,
+    /// The candidate it was.
+    pub candidate: String,
+    /// The release it continues, when it records one.
+    pub parent: Option<String>,
+    /// Its weights.
+    pub weights: ReleasedWeights,
+    /// The base model's licence, as its checkpoint's metadata states it;
+    /// `None` when it states none.
+    pub base_license: Option<String>,
     /// The terms of everything it was made from; unknown when none were
     /// stated.
     pub terms: Terms,
@@ -98,24 +148,69 @@ fn refused(why: impl Into<String>) -> OrchestratorError {
     OrchestratorError::Refused(why.into())
 }
 
-impl AdapterRelease {
-    /// The adapter's digest, after its file was read and found to hash to
-    /// it.
+/// The SHA-256 of `path`, refused unless it is `expected`; `what` names the
+/// file in the refusal.
+fn verify_file(path: &Path, expected: &Digest, what: &str) -> Result<(), OrchestratorError> {
+    let file = std::fs::File::open(path).map_err(io(path))?;
+    let actual = Digest::sha256_of_reader(file).map_err(io(path))?;
+    if &actual != expected {
+        return Err(refused(format!(
+            "{what} at {} hashes to {actual}, not the {expected} it was released as",
+            path.display()
+        )));
+    }
+    Ok(())
+}
+
+impl ModelRelease {
+    /// Its weights, after every file was read and found to hash to the
+    /// digest the release names.
     ///
     /// # Errors
-    /// The file cannot be read, or holds other bytes than the release names.
-    pub fn verified(&self) -> Result<Digest, OrchestratorError> {
-        let file = std::fs::File::open(&self.adapter).map_err(io(&self.adapter))?;
-        let actual = Digest::sha256_of_reader(file).map_err(io(&self.adapter))?;
-        if actual != self.adapter_digest {
-            return Err(refused(format!(
-                "the adapter of release {} at {} hashes to {actual}, not the {} it was released as",
-                self.id,
-                self.adapter.display(),
-                self.adapter_digest
-            )));
+    /// A file cannot be read, or holds other bytes than the release names.
+    pub fn verified(&self) -> Result<&ReleasedWeights, OrchestratorError> {
+        match &self.weights {
+            ReleasedWeights::Adapter(adapter) => verify_file(
+                &adapter.adapter,
+                &adapter.adapter_digest,
+                &format!("the adapter of release {}", self.id),
+            )?,
+            ReleasedWeights::Checkpoint(checkpoint) => {
+                for file in &checkpoint.files {
+                    verify_file(
+                        &checkpoint.dir.join(&file.path),
+                        &file.digest,
+                        &format!("the checkpoint file {} of release {}", file.path, self.id),
+                    )?;
+                }
+            }
         }
-        Ok(actual)
+        Ok(&self.weights)
+    }
+
+    /// Its adapter, for what only an adapter goes through.
+    ///
+    /// # Errors
+    /// It is a checkpoint of every weight; `why` says what it does instead.
+    pub fn adapter(&self, why: &str) -> Result<&AdapterWeights, OrchestratorError> {
+        match &self.weights {
+            ReleasedWeights::Adapter(adapter) => Ok(adapter),
+            ReleasedWeights::Checkpoint(_) => Err(refused(format!(
+                "release {} is a checkpoint of every weight, not an adapter: {why}",
+                self.id
+            ))),
+        }
+    }
+
+    /// The base it was trained from, as brain's model store names it: the
+    /// base an adapter rides on, or the one a full candidate was trained
+    /// from.
+    #[must_use]
+    pub fn base_model(&self) -> &str {
+        match &self.weights {
+            ReleasedWeights::Adapter(adapter) => &adapter.base_model,
+            ReleasedWeights::Checkpoint(checkpoint) => &checkpoint.trained_from,
+        }
     }
 
     /// The tag a publication of it is made under.
@@ -124,25 +219,11 @@ impl AdapterRelease {
         format!("splinter-release-{}", &self.identity.hex()[..20])
     }
 
-    /// The base checkpoint's directory on this machine.
-    ///
-    /// # Errors
-    /// The generation's base cannot be read.
-    pub fn base_checkpoint(&self, ctx: &Context) -> Result<PathBuf, OrchestratorError> {
-        match &self.base {
-            BaseCheckpoint::Generation(Some(consolidation)) => ctx.generation_base(consolidation),
-            BaseCheckpoint::Generation(None) => Ok(ctx.config().policy_base.clone()),
-            BaseCheckpoint::Named(name) => Ok(splinter_orchestrator::model_ref::checkpoint_path(
-                ctx.config(),
-                name,
-            )),
-        }
-    }
-
     /// The adapter release `release` of the release store.
     ///
     /// # Errors
-    /// It is a full checkpoint.
+    /// It is a single-file full checkpoint (a consolidation), which brain
+    /// serves as a base.
     pub fn from_store(release: &StoredRelease) -> Result<Self, OrchestratorError> {
         let m = &release.manifest;
         let ReleasedArtifact::Adapter {
@@ -189,12 +270,14 @@ impl AdapterRelease {
             identity: release.id.0.clone(),
             candidate: m.candidate.clone(),
             parent: m.parent.as_ref().map(ToString::to_string),
-            base_model: base_model.clone(),
-            base: BaseCheckpoint::Generation(release.base_release()),
-            base_digest: base_digest.clone(),
+            weights: ReleasedWeights::Adapter(AdapterWeights {
+                base_model: base_model.clone(),
+                base: BaseCheckpoint::Generation(release.base_release()),
+                base_digest: base_digest.clone(),
+                adapter: release.artifact.clone(),
+                adapter_digest: adapter_digest.clone(),
+            }),
             base_license: m.provenance.base_license.clone(),
-            adapter: release.artifact.clone(),
-            adapter_digest: adapter_digest.clone(),
             terms: m.terms.clone(),
             distribution: m.distribution,
             created_at: m.created_at.clone(),
@@ -209,29 +292,52 @@ impl AdapterRelease {
     }
 
     /// The release a factory run's promotion stage made, read by
-    /// [`promoted`], on a base whose metadata states `base_license`.
+    /// [`promoted`], on a base whose metadata states `base_license`: the
+    /// champion's adapter, or a full candidate's checkpoint.
     ///
     /// # Errors
-    /// The release records no adapter digest.
+    /// An adapter release records no adapter digest or base digest.
     pub fn from_run(
         release: &PromotedRelease,
         base_license: Option<String>,
     ) -> Result<Self, OrchestratorError> {
-        let adapter = release
-            .adapter()
-            .ok_or_else(|| refused(format!("{} records no adapter", release.name)))?;
-        let adapter_digest = release
-            .champion
-            .record
-            .adapter_digest
-            .clone()
-            .ok_or_else(|| refused(format!("{} records no adapter digest", release.name)))?;
+        let candidate = &release.candidate;
+        let weights =
+            match (release.checkpoint(), &release.champion.record.checkpoint) {
+                (Some(dir), Some(kept)) => ReleasedWeights::Checkpoint(CheckpointWeights {
+                    trained_from: model_of(&candidate.base),
+                    dir: dir.to_path_buf(),
+                    files: kept.files.clone(),
+                }),
+                _ => {
+                    let adapter = release
+                        .adapter()
+                        .ok_or_else(|| refused(format!("{} records no adapter", release.name)))?;
+                    let adapter_digest = release
+                        .champion
+                        .record
+                        .adapter_digest
+                        .clone()
+                        .ok_or_else(|| {
+                            refused(format!("{} records no adapter digest", release.name))
+                        })?;
+                    let base_digest = release.base_digest.clone().ok_or_else(|| {
+                        refused(format!("{} records no base digest", release.name))
+                    })?;
+                    ReleasedWeights::Adapter(AdapterWeights {
+                        base_model: release.base().model.clone(),
+                        base: BaseCheckpoint::Named(release.base().model.clone()),
+                        base_digest,
+                        adapter: adapter.to_path_buf(),
+                        adapter_digest,
+                    })
+                }
+            };
         let run = release
             .name
             .split_once('#')
             .map_or(release.name.as_str(), |(r, _)| r);
         let id = format!("{run}#{}", release.stage);
-        let candidate = &release.candidate;
         let terms = release
             .terms
             .clone()
@@ -302,15 +408,8 @@ impl AdapterRelease {
             identity: release.champion.digest.clone(),
             candidate: promoted_name.to_owned(),
             parent: None,
-            base_model: release.base().model.clone(),
-            base: BaseCheckpoint::Named(release.base().model.clone()),
-            base_digest: release
-                .base_digest
-                .clone()
-                .ok_or_else(|| refused(format!("{} records no base digest", release.name)))?,
+            weights,
             base_license: base_license.clone(),
-            adapter: adapter.to_path_buf(),
-            adapter_digest,
             terms,
             distribution,
             created_at,
@@ -362,18 +461,28 @@ fn gate_checks(value: &Value, name: &str, out: &mut Vec<String>) {
     }
 }
 
+/// The model a model reference names (`brain:Qwen/Qwen3-4B` names
+/// `Qwen/Qwen3-4B`).
+fn model_of(reference: &str) -> String {
+    reference
+        .split_once(':')
+        .map_or(reference, |(_, model)| model)
+        .to_owned()
+}
+
 /// Whether `wanted` names a run's release rather than one of the release
 /// store's: an existing directory under `working_dir`, or `RUN#STAGE`.
 fn names_a_run(working_dir: &Path, wanted: &str) -> bool {
     wanted.contains('#') || working_dir.join(wanted).is_dir()
 }
 
-/// The adapter release `wanted` names (see the module documentation).
+/// The release `wanted` names (see the module documentation).
 ///
 /// # Errors
 /// None or several of the store's releases match; the run has no release
-/// of a promoted candidate; it is not an adapter.
-pub fn named(ctx: &Context, wanted: &str) -> Result<AdapterRelease, OrchestratorError> {
+/// of a promoted candidate; the store's release is a single-file
+/// checkpoint.
+pub fn named(ctx: &Context, wanted: &str) -> Result<ModelRelease, OrchestratorError> {
     let working_dir = &ctx.config().working_dir;
     if names_a_run(working_dir, wanted) {
         let read = promoted(working_dir, wanted, &splinter_factory::builtins::registry())
@@ -381,10 +490,14 @@ pub fn named(ctx: &Context, wanted: &str) -> Result<AdapterRelease, Orchestrator
         // The run records no licence of its base: it is read from the
         // base's own metadata in the model store, and recorded with the
         // release as it leaves.
-        let base =
-            splinter_orchestrator::model_ref::checkpoint_path(ctx.config(), &read.base().model);
+        // A full candidate's licence is its base's: the one it was trained from.
+        let base_model = match read.checkpoint() {
+            Some(_) => model_of(&read.candidate.base),
+            None => read.base().model.clone(),
+        };
+        let base = splinter_orchestrator::model_ref::checkpoint_path(ctx.config(), &base_model);
         let licence = splinter_model::licence::checkpoint_licence(&base);
-        return AdapterRelease::from_run(&read, licence);
+        return ModelRelease::from_run(&read, licence);
     }
-    AdapterRelease::from_store(&super::standalone::named_release(ctx, wanted)?)
+    ModelRelease::from_store(&super::standalone::named_release(ctx, wanted)?)
 }

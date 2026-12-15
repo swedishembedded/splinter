@@ -9,8 +9,8 @@ decision lives.
 A recipe of the [learning factory](learning-factory.md) decides inside its run: its `evaluation`
 stages measure each candidate, and its `promotion` stage records every decision and the gates each
 candidate met and, with `promote: true`, promotes the best candidate that meets them all. The
-decision is the run's release product (`release.json`, with the champion's adapter copied beside
-it); a later recipe trains from it by naming `champion:RUN`
+decision is the run's release product (`release.json`, with the champion's adapter, or a full
+candidate's checkpoint, copied beside it); a later recipe trains from it by naming `champion:RUN`
 ([learning factory](learning-factory.md)). It is not written to the release store below. A release
 that promoted a candidate names what trained it in `trained_from`: the candidate's training stage,
 the dataset stage it read and that dataset's product digest, so `splinter_sdk::query::release` (and
@@ -39,7 +39,8 @@ splinter publish model default --repo OWNER/NAME --token-file ~/.cache/huggingfa
 ```
 
 `publish model` puts a release in a private Hugging Face model repository with a card generated from its
-evidence; public only with `--public`, a licence (the base's own from its model metadata, recorded with the
+evidence (an adapter with its manifest, or a full candidate's checkpoint with `checkpoint-manifest.json`, as the
+export below writes them); public only with `--public`, a licence (the base's own from its model metadata, recorded with the
 release, unless `--license` names another) and approval
 ([storage reference](../reference/storage.md#a-release-in-a-model-repository)).
 
@@ -108,7 +109,18 @@ card id:
 brain serve --openai --checkpoint <base checkpoint> --serve-adapters exports/default
 ```
 
-A full-checkpoint release is a base, served with `--checkpoint`, and is not exported as an adapter.
+A run's release of a full candidate (`method: full`, every weight trained; [training](training.md#full-fine-tune))
+is exported the same way as the model brain loads on its own: the checkpoint's files at their places, each checked
+against the digest the release recorded, and `checkpoint-manifest.json` naming every file with its SHA-256 (the
+manifest's own SHA-256 is the export's digest, printed with it), beside `release.json`, `evaluation.json` and the
+`README.md`. Plain brain serves the directory as a model:
+
+```bash
+brain serve --openai --checkpoint exports/vim
+```
+
+A single-file full checkpoint of the release store (a consolidation) is a base, served with `--checkpoint`, and is
+not exported.
 
 ## Merge into the base
 
@@ -120,16 +132,19 @@ interrupted merge, which the same command carries on (following brain's job when
 never asking for a second), and a `DIR` with it is answered from the record, its weights checked,
 without merging again. What brain's merge job answered is kept in `DIR` before brain forgets the job, so a
 merge whose job ended before `merged.json` was written adopts the checkpoint installed under its name, its weights
-checked against the digest brain reported, instead of merging again.
+checked against the digest brain reported, instead of merging again. A full candidate's release holds every weight
+already and is not merged.
 
 ## One quantized GGUF
 
-`splinter release export RELEASE --out DIR --gguf TIER` writes an adapter release as one quantized GGUF a runtime
-loads on its own: the release merged into its base by brain as `release merge` does (into `DIR/merge`), that merged
-checkpoint written as a GGUF by brain's `export` job (the conversion `brain quantize` runs; brain needs its artifact
-store), the file fetched into `DIR` and checked against the digest brain reported, and `DIR/exported.json`
-relating it to the release, its candidate, the merge and its weights' digest, with brain's account of the file (its
-tier, architecture, tensors and how many were quantized). `TIER` is one brain's export takes: `Q8_0`, `Q4_0`, `Q4_1`,
+`splinter release export RELEASE --out DIR --gguf TIER` writes a release as one quantized GGUF a runtime loads on
+its own, through brain's `export` job (the conversion `brain quantize` runs; brain needs its artifact store): an
+adapter release merged into its base by brain first as `release merge` does (into `DIR/merge`) and the merged
+checkpoint exported; a full candidate's release, which needs no merge, published to brain's artifact store as a
+manifest of its checkpoint's files and exported from that manifest's digest. The file is fetched into `DIR` and
+checked against the digest brain reported, and `DIR/exported.json` relates it to the release, its candidate and the
+merge and its weights' digest (or the checkpoint's manifest digest), with brain's account of the file (its tier,
+architecture, tensors and how many were quantized). `TIER` is one brain's export takes: `Q8_0`, `Q4_0`, `Q4_1`,
 `Q5_0`, `Q5_1`, `Q2_K`, `Q3_K`, `Q4_K`, `Q5_K`, `Q6_K` or `Q8_K`. `exported.json` is written last: a `DIR` without it
 is carried on by the same command (a recorded merge is not merged again; brain's export job is followed, or answered
 from what it made, never asked for twice), and a `DIR` with it is answered from the record, the file checked. Another
@@ -144,8 +159,9 @@ splinter release export default --out exports/default-q4 --gguf Q4_K
 
 A name that is an existing directory, or holds a `#`, names a run's release: the run's champion's release (its
 `outputs.release`, its only release, or its newest promotion) or the release stage `STAGE` of `RUN#STAGE`. It is
-read as an adapter release like the store's: the champion's adapter (verified against the digest `release.json`
-records), the base its champion names with the digest brain reported training on, the promoted candidate's
+read like the store's: the champion's adapter (verified against the digest `release.json` records) with the base
+its champion names and the digest brain reported training on, or a full candidate's checkpoint (every file verified
+against the digest `release.json` records) with the base it was trained from, the promoted candidate's
 method and parameters, every evaluation of it as the release judged it, and the terms of the dataset it was
 trained on (unknown when it stated none; the release is made for unrestricted distribution only when those terms
 allow it). An export's `release.json` holds the run's `release.json` with the run, the stage and the candidate's

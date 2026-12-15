@@ -35,7 +35,7 @@ use splinter_core::release::ReleaseId;
 use splinter_pipelines::release::gguf::{export_gguf, EXPORTED_FILE, MERGE_DIR};
 use splinter_pipelines::release::merge::{merge, MERGED_FILE};
 use splinter_pipelines::release::standalone::{
-    export_adapter, ADAPTER_FILE, ADAPTER_MANIFEST_FILE, EVALUATION_FILE, RELEASE_FILE,
+    export_release, ADAPTER_FILE, ADAPTER_MANIFEST_FILE, EVALUATION_FILE, RELEASE_FILE,
 };
 use splinter_store::faults::injection;
 
@@ -75,7 +75,7 @@ fn probe() {
     let ctx = context(&scratch);
     match arg(OP_ARG).as_str() {
         "export" => {
-            export_adapter(&ctx, ALIAS, &out).unwrap();
+            export_release(&ctx, ALIAS, &out).unwrap();
         }
         "gguf" => {
             export_gguf(&ctx, &honest(), ALIAS, TIER, &out, &CancelToken::default()).unwrap();
@@ -191,7 +191,7 @@ fn an_export_killed_at_any_step_is_never_taken_as_complete_and_a_retry_completes
             whole_export(&out, &third, &adapter, &crash);
         }
         let done =
-            export_adapter(&ctx, ALIAS, &out).unwrap_or_else(|e| panic!("{crash}: the retry: {e}"));
+            export_release(&ctx, ALIAS, &out).unwrap_or_else(|e| panic!("{crash}: the retry: {e}"));
         assert_eq!(done.release, third.to_string(), "{crash}");
         whole_export(&out, &third, &adapter, &crash);
         assert_eq!(leftovers(&out), Vec::<String>::new(), "{crash}");
@@ -199,19 +199,19 @@ fn an_export_killed_at_any_step_is_never_taken_as_complete_and_a_retry_completes
 
     // Complete, it is not written again; changed, it is refused.
     let out = scratch.0.join("exports/whole");
-    export_adapter(&ctx, ALIAS, &out).unwrap();
+    export_release(&ctx, ALIAS, &out).unwrap();
     let written = std::fs::metadata(out.join(ADAPTER_FILE))
         .unwrap()
         .modified()
         .unwrap();
-    export_adapter(&ctx, ALIAS, &out).unwrap();
+    export_release(&ctx, ALIAS, &out).unwrap();
     let again = std::fs::metadata(out.join(ADAPTER_FILE))
         .unwrap()
         .modified()
         .unwrap();
     assert_eq!(written, again, "a complete export is not written again");
     std::fs::write(out.join(ADAPTER_FILE), b"not the adapter").unwrap();
-    let refused = export_adapter(&ctx, ALIAS, &out).unwrap_err().to_string();
+    let refused = export_release(&ctx, ALIAS, &out).unwrap_err().to_string();
     assert!(refused.contains("holds files"), "{refused}");
 }
 

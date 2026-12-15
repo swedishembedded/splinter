@@ -22,9 +22,13 @@ use splinter_core::digest::Digest;
 use splinter_orchestrator::context::Context;
 use splinter_orchestrator::error::{io, OrchestratorError};
 
-use super::adapter::AdapterRelease;
+use super::model::ModelRelease;
 use crate::train::Trainer;
 use splinter_agent::CancelToken;
+
+/// Why a checkpoint of every weight is not merged.
+const NOTHING_TO_MERGE: &str = "it holds every weight already, so there is nothing to merge: \
+                                export it, or write it as a GGUF directly";
 
 /// The record of a merge, beside the merged checkpoint's directory.
 pub const MERGED_FILE: &str = "merged.json";
@@ -64,8 +68,8 @@ pub struct Merged {
 /// its weights verified, without merging again.
 ///
 /// # Errors
-/// No such release, it is not an adapter, its artifact is missing or
-/// changed, `out` holds another release's merge or a record whose weights
+/// No such release, it is a checkpoint of every weight (nothing to merge),
+/// its artifact is missing or changed, `out` holds another release's merge or a record whose weights
 /// changed, brain refuses or fails the merge, or the weights it wrote are
 /// not the ones it reported.
 pub fn merge(
@@ -78,7 +82,7 @@ pub fn merge(
     merge_release(
         ctx,
         trainer,
-        &super::adapter::named(ctx, wanted)?,
+        &super::model::named(ctx, wanted)?,
         out,
         cancel,
     )
@@ -91,22 +95,23 @@ pub fn merge(
 pub fn merge_release(
     ctx: &Context,
     trainer: &dyn Trainer,
-    release: &AdapterRelease,
+    release: &ModelRelease,
     out: &Path,
     cancel: &CancelToken,
 ) -> Result<Merged, OrchestratorError> {
+    let adapter = release.adapter(NOTHING_TO_MERGE)?;
     release.verified()?;
     let record = out.join(MERGED_FILE);
     if record.exists() {
         return recorded(&record, &release.id);
     }
-    let base = release.base_checkpoint(ctx)?;
+    let base = adapter.base_checkpoint(ctx)?;
     std::fs::create_dir_all(out).map_err(io(out))?;
     splinter_store::faults::crash_point("release merge: directory made");
     let checkpoint = trainer.merge(
         ctx,
         &base,
-        &release.adapter,
+        &adapter.adapter,
         &out.join("checkpoint"),
         cancel,
     )?;
@@ -124,10 +129,10 @@ pub fn merge_release(
     let merged = Merged {
         release: release.id.clone(),
         candidate: release.candidate.clone(),
-        base_model: release.base_model.clone(),
+        base_model: adapter.base_model.clone(),
         base,
-        base_digest: release.base_digest.clone(),
-        adapter_digest: release.adapter_digest.clone(),
+        base_digest: adapter.base_digest.clone(),
+        adapter_digest: adapter.adapter_digest.clone(),
         checkpoint: checkpoint.dir.clone(),
         weights: checkpoint.weights.clone(),
         weights_digest: actual,

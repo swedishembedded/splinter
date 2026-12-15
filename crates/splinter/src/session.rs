@@ -562,7 +562,7 @@ impl Session {
             }) => {
                 emit(
                     format,
-                    &release::standalone::export_adapter(ctx, &release, &out)?,
+                    &release::standalone::export_release(ctx, &release, &out)?,
                 );
             }
             Command::Release(ReleaseCommand::Export {

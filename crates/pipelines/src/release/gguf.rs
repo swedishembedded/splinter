@@ -7,13 +7,16 @@
 // in shipping fine-tuned local models, you can procure our services by
 // sending an email to info@swedishembedded.com.
 
-//! An adapter release, the store's or a run's, as one quantized GGUF: the
-//! release folded into its base by brain ([`super::merge`], into `merge/`),
-//! the merged checkpoint written as a GGUF by brain's `export` job, the file
-//! fetched and checked against the digest brain reported, and a record that
-//! relates it to the release, its candidate and the merge
-//! ([`EXPORTED_FILE`]), written last: the export is complete once it is
-//! there. Nothing is converted here: the quantization is brain's.
+//! A release, the store's or a run's, as one quantized GGUF written by
+//! brain's `export` job: an adapter release folded into its base by brain
+//! first ([`super::merge`], into `merge/`) and the merge exported; a full
+//! candidate's checkpoint, which holds every weight already, published to
+//! the artifact store as a manifest and exported from its digest, with no
+//! merge. The file is fetched and checked against the digest brain
+//! reported, and a record relates it to the release, its candidate and the
+//! merge or checkpoint ([`EXPORTED_FILE`]), written last: the export is
+//! complete once it is there. Nothing is converted here: the quantization is
+//! brain's.
 //!
 //! Carried on in the same directory after its process died, an export
 //! answers from what is done: a recorded merge is not merged again, brain's
@@ -31,8 +34,8 @@ use splinter_model::served_train::{ExportSource, GgufExport};
 use splinter_orchestrator::context::Context;
 use splinter_orchestrator::error::{io, OrchestratorError};
 
-use super::adapter::AdapterRelease;
 use super::merge::merge_release;
+use super::model::{ModelRelease, ReleasedWeights};
 use crate::train::Trainer;
 
 /// The record of a GGUF export, in its directory.
@@ -52,12 +55,20 @@ pub struct GgufRelease {
     pub release: String,
     /// The candidate it was.
     pub candidate: String,
-    /// The base it was folded into, as brain's model store names it.
+    /// The base it was folded into (a full candidate: trained from), as
+    /// brain's model store names it.
     pub base_model: String,
-    /// The merged checkpoint's record ([`super::merge::MERGED_FILE`]).
-    pub merged: PathBuf,
-    /// The merged weights' digest the GGUF was made from.
-    pub merged_weights_digest: Digest,
+    /// The merged checkpoint's record ([`super::merge::MERGED_FILE`]), for
+    /// an adapter.
+    #[serde(default)]
+    pub merged: Option<PathBuf>,
+    /// The merged weights' digest the GGUF was made from, for an adapter.
+    #[serde(default)]
+    pub merged_weights_digest: Option<Digest>,
+    /// The manifest digest of the checkpoint the GGUF was made from, for a
+    /// full candidate.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checkpoint_digest: Option<Digest>,
     /// The quantized tier.
     pub tier: String,
     /// The GGUF's `general.architecture`.
@@ -96,54 +107,84 @@ pub fn export_gguf(
     export_release_gguf(
         ctx,
         trainer,
-        &super::adapter::named(ctx, wanted)?,
+        &super::model::named(ctx, wanted)?,
         tier,
         out,
         cancel,
     )
 }
 
-/// Writes `release` as a GGUF at `tier` into `out`: merged into its base
-/// (`out/merge`), the merged checkpoint exported by brain, the file fetched
-/// verified by digest, and its record written last. An `out` holding the
+/// Writes `release` as a GGUF at `tier` into `out`: an adapter merged into
+/// its base (`out/merge`) and the merge exported by brain, a checkpoint of
+/// every weight exported by brain from its published manifest; the file
+/// fetched verified by digest, and its record written last. An `out` holding the
 /// record of this release at this tier is answered from it, its file
 /// verified; one holding another's is refused.
 ///
 /// # Errors
-/// The release is not an adapter, its artifact is missing or changed, `out`
+/// Its artifact is missing or changed, `out`
 /// holds another export, brain refuses or fails the merge or the export, or a
 /// file does not hash to the digest brain reported.
 pub fn export_release_gguf(
     ctx: &Context,
     trainer: &dyn Trainer,
-    release: &AdapterRelease,
+    release: &ModelRelease,
     tier: &str,
     out: &Path,
     cancel: &CancelToken,
 ) -> Result<GgufRelease, OrchestratorError> {
-    release.verified()?;
+    let weights = release.verified()?;
     let record = out.join(EXPORTED_FILE);
     if record.exists() {
         return recorded(&record, &release.id, tier);
     }
-    let merged = merge_release(ctx, trainer, release, &out.join(MERGE_DIR), cancel)?;
-    splinter_store::faults::crash_point("release gguf: merged");
-    let source = local_model_name(&merged.checkpoint);
-    let name = merged
-        .checkpoint
-        .file_name()
-        .map_or_else(|| "model".to_owned(), |n| n.to_string_lossy().into_owned());
+    // What brain exports: a merge of an adapter into its base, by the name
+    // brain's model store gives it; a checkpoint of every weight, by the
+    // digest of its manifest.
+    let (source, name, merged, checkpoint_digest) = match weights {
+        ReleasedWeights::Adapter(_) => {
+            let merged = merge_release(ctx, trainer, release, &out.join(MERGE_DIR), cancel)?;
+            splinter_store::faults::crash_point("release gguf: merged");
+            let name = merged
+                .checkpoint
+                .file_name()
+                .map_or_else(|| "model".to_owned(), |n| n.to_string_lossy().into_owned());
+            let source = ExportSource::Model(local_model_name(&merged.checkpoint));
+            (source, name, Some(merged), None)
+        }
+        ReleasedWeights::Checkpoint(checkpoint) => {
+            let digest = trainer.publish_checkpoint(ctx, &checkpoint.dir)?;
+            let name: String = release
+                .candidate
+                .chars()
+                .map(|c| {
+                    if c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-') {
+                        c
+                    } else {
+                        '-'
+                    }
+                })
+                .collect();
+            (
+                ExportSource::Checkpoint(digest.clone()),
+                name,
+                None,
+                Some(digest),
+            )
+        }
+    };
     let file = out.join(format!("{name}-{tier}.gguf"));
-    let mut request = GgufExport::of(ExportSource::Model(source));
+    let mut request = GgufExport::of(source);
     request.tier = Some(tier.to_owned());
     let exported = trainer.export_gguf(ctx, &request, &out.join(JOB_DIR), &file, cancel)?;
     splinter_store::faults::crash_point("release gguf: fetched");
     let written = GgufRelease {
         release: release.id.clone(),
         candidate: release.candidate.clone(),
-        base_model: release.base_model.clone(),
-        merged: merged.record.clone(),
-        merged_weights_digest: merged.weights_digest.clone(),
+        base_model: release.base_model().to_owned(),
+        merged: merged.as_ref().map(|m| m.record.clone()),
+        merged_weights_digest: merged.map(|m| m.weights_digest),
+        checkpoint_digest,
         tier: exported.tier,
         architecture: exported.architecture,
         file: exported.file,

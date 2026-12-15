@@ -341,6 +341,19 @@ pub trait Trainer {
         ))
     }
 
+    /// Publishes the checkpoint directory `dir` to the artifact store as a
+    /// manifest of its files, and returns the digest a later job names it
+    /// by. A trainer without an artifact store refuses.
+    fn publish_checkpoint(
+        &self,
+        _ctx: &Context,
+        _dir: &Path,
+    ) -> Result<splinter_core::digest::Digest, OrchestratorError> {
+        Err(OrchestratorError::Refused(
+            "this trainer keeps no artifact store: a checkpoint is published to brain's".into(),
+        ))
+    }
+
     /// Writes the checkpoint `request` names as a quantized GGUF, fetched
     /// to `out` verified by digest; the job is recorded in `work_dir`, so an
     /// export carried on there is never asked for twice. A trainer that

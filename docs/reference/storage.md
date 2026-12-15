@@ -203,16 +203,18 @@ splinter publish model default --repo OWNER/NAME --license apache-2.0 --public -
 
 The revision holds what [`release export`](../guides/releases.md#serve-a-release-without-splinter) writes
 (`adapter.safetensors`, `adapter-manifest.json`, `release.json`, `evaluation.json`), served as it is by plain
-`brain serve --serve-adapters`, and a model card (`README.md`) generated from the recorded evidence: the licence and
+`brain serve --serve-adapters`; for a run's release of a full candidate, the checkpoint's files and
+`checkpoint-manifest.json` in place of the adapter and its manifest, served by `brain serve --checkpoint`. Beside them
+is a model card (`README.md`) generated from the recorded evidence: the licence and
 base model in its front matter, the base's own licence as its metadata states it, the base checkpoint and adapter digests, the training (regime, base, steps, rank,
 records, the release it continues), the datasets by id with the combined terms they came under, every check of the
 release gate as it was decided with what it measured (an unmeasured check is said to be one), the metrics with
 their intervals, and the limits.
 
-In order, nothing sent before the step that needs it: the release's artifact is verified (a full checkpoint is
-refused); its terms must allow training on the data and not forbid passing on what was built from it; a public
+In order, nothing sent before the step that needs it: the release's weights are verified (a single-file
+checkpoint of the release store is refused); its terms must allow training on the data and not forbid passing on what was built from it; a public
 publication also needs a release made for unrestricted distribution and a licence, and is approved with `--yes`
-or at a terminal; every file but the weights is screened for recognised secrets (private keys, credentials, bearer
+or at a terminal; every file but the weights (the adapter, or the checkpoint's own files) is screened for recognised secrets (private keys, credentials, bearer
 and shaped tokens, named by kind and never repeated) and for item-level evaluation material (`items`, `trials`,
 `answers`, `per_item`, `responses`), and one finding refuses it. The repository is created private when it is
 missing and its flag read back; one not stated private is refused unless public publication was approved. One

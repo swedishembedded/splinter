@@ -50,7 +50,8 @@ use splinter_orchestrator::{Context, OrchestratorError};
 use splinter_pipelines::release::gguf::{export_gguf, EXPORTED_FILE, MERGE_DIR};
 use splinter_pipelines::release::merge::{merge, MERGED_FILE};
 use splinter_pipelines::release::standalone::{
-    export_adapter, ADAPTER_FILE, ADAPTER_MANIFEST_FILE, EVALUATION_FILE, RELEASE_FILE,
+    export_release, ExportedModel, ADAPTER_FILE, ADAPTER_MANIFEST_FILE, EVALUATION_FILE,
+    RELEASE_FILE,
 };
 use splinter_pipelines::release::{rollback, RollbackRequest};
 use splinter_pipelines::train::{ModelCheckpoint, TrainPlan, Trainer};
@@ -260,7 +261,7 @@ fn an_adapter_release_is_written_as_a_directory_brain_serves_alone() {
     let ctx = context(&scratch);
     let [first, _, third] = lineage(&ctx);
     let out = scratch.0.join("export");
-    let export = export_adapter(&ctx, ALIAS, &out).unwrap();
+    let export = export_release(&ctx, ALIAS, &out).unwrap();
     assert_eq!(export.release, third.to_string());
     let stored = ctx.releases().get(&third).unwrap();
     assert_eq!(
@@ -269,7 +270,10 @@ fn an_adapter_release_is_written_as_a_directory_brain_serves_alone() {
     );
     let manifest = read_json(&out.join(ADAPTER_MANIFEST_FILE));
     assert_eq!(manifest["adapter"], ADAPTER_FILE);
-    assert_eq!(manifest["digest"], export.adapter_digest.as_str());
+    let ExportedModel::Adapter { adapter_digest, .. } = &export.model else {
+        panic!("an adapter release exports an adapter: {:?}", export.model);
+    };
+    assert_eq!(manifest["digest"], adapter_digest.as_str());
     let released = read_json(&out.join(RELEASE_FILE));
     assert_eq!(released["id"], json!(third));
     assert_eq!(
@@ -282,16 +286,16 @@ fn an_adapter_release_is_written_as_a_directory_brain_serves_alone() {
         .contains("--serve-adapters"));
 
     assert_eq!(
-        export_adapter(&ctx, ALIAS, &out).unwrap(),
+        export_release(&ctx, ALIAS, &out).unwrap(),
         export,
         "a complete export of the release is answered as it is"
     );
     assert!(
-        export_adapter(&ctx, &first.0.hex()[..12], &out).is_err(),
+        export_release(&ctx, &first.0.hex()[..12], &out).is_err(),
         "out holds another release's files"
     );
     let full = release(&ctx, "full", None, true);
-    let refused = export_adapter(&ctx, &full.0.hex()[..12], &scratch.0.join("full")).unwrap_err();
+    let refused = export_release(&ctx, &full.0.hex()[..12], &scratch.0.join("full")).unwrap_err();
     assert!(refused.to_string().contains("full checkpoint"), "{refused}");
 }
 
@@ -426,7 +430,7 @@ fn a_release_exports_as_one_gguf_of_its_merge_related_to_its_candidate() {
     );
     assert_eq!(
         merged["weights_digest"],
-        json!(exported.merged_weights_digest)
+        json!(exported.merged_weights_digest.as_ref().unwrap())
     );
     let bytes = std::fs::read(&exported.file).unwrap();
     assert_eq!(Digest::of(&bytes), exported.artifact_digest);
@@ -597,10 +601,21 @@ fn a_runs_promoted_release_is_exported_and_merged_by_the_same_functions() {
         true,
     );
     let out = scratch.0.join("run-export");
-    let export = export_adapter(&ctx, &run, &out).unwrap();
+    let export = export_release(&ctx, &run, &out).unwrap();
     assert_eq!(export.release, format!("{run}#release"));
-    assert_eq!(export.base_model, "Qwen/Qwen3-0.6B");
-    assert_eq!(export.base_digest, Digest::sha256_of(b"base"));
+    let ExportedModel::Adapter {
+        base_model,
+        base_digest,
+        ..
+    } = &export.model
+    else {
+        panic!(
+            "a run's adapter release exports an adapter: {:?}",
+            export.model
+        );
+    };
+    assert_eq!(base_model, "Qwen/Qwen3-0.6B");
+    assert_eq!(base_digest, &Digest::sha256_of(b"base"));
     assert_eq!(
         std::fs::read(out.join(ADAPTER_FILE)).unwrap(),
         b"weights of lora"
@@ -635,7 +650,7 @@ fn a_runs_promoted_release_is_exported_and_merged_by_the_same_functions() {
         &UsagePolicy::Redistributable.terms("apache-2.0"),
         false,
     );
-    let refused = export_adapter(&ctx, &kept, &scratch.0.join("kept")).unwrap_err();
+    let refused = export_release(&ctx, &kept, &scratch.0.join("kept")).unwrap_err();
     assert!(
         refused.to_string().contains("promoted no candidate"),
         "{refused}"
@@ -648,6 +663,6 @@ fn a_runs_promoted_release_is_exported_and_merged_by_the_same_functions() {
         b"x",
     )
     .unwrap();
-    let changed = export_adapter(&ctx, &run, &scratch.0.join("changed")).unwrap_err();
+    let changed = export_release(&ctx, &run, &scratch.0.join("changed")).unwrap_err();
     assert!(changed.to_string().contains("does not match"), "{changed}");
 }

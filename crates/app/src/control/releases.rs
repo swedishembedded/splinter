@@ -7,11 +7,12 @@
 // local models, you can procure our services by sending an email to
 // info@swedishembedded.com.
 
-//! The Models view's release actions, through the SDK's release tools: an
-//! adapter exported as a directory plain brain serves
-//! (`release::standalone::export_adapter`), merged into its base through
-//! brain (`release::merge::merge`), written as one quantized GGUF of that
-//! merge by brain's export job (`release::gguf::export_gguf`), published to a model repository
+//! The Models view's release actions, through the SDK's release tools: a
+//! release (an adapter, or a full candidate's checkpoint) exported as a
+//! directory plain brain serves (`release::standalone::export_release`), an
+//! adapter merged into its base through brain (`release::merge::merge`),
+//! written as one quantized GGUF by brain's export job (an adapter's merge, or
+//! the checkpoint itself: `release::gguf::export_gguf`), published to a model repository
 //! (`hub::publish_model`, private unless approved public) and an alias
 //! rolled back (`release::rollback`). A run's promoted release is named
 //! `RUN#STAGE`, a stored one by its id. A public publication and a rollback
@@ -31,7 +32,7 @@ use crate::sanitize::clean_line;
 /// A release action asked from the Models view.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ReleaseAsk {
-    /// The adapter written as a directory plain brain serves.
+    /// The release written as a directory plain brain serves.
     Export {
         /// The release: `RUN#STAGE`, or a stored release's id.
         release: String,
@@ -139,11 +140,11 @@ pub(super) fn perform(
     match ask {
         ReleaseAsk::Export { release, .. } => {
             let dir = out.ok_or("an export names a directory")?;
-            let done = release::standalone::export_adapter(&ctx, release, &dir).map_err(text)?;
+            let done = release::standalone::export_release(&ctx, release, &dir).map_err(text)?;
             Ok(Outcome::Done(clean_line(&format!(
-                "exported {} on {} into {}; serve it with brain alone: {}",
+                "exported {} ({}) into {}; serve it with brain alone: {}",
                 done.release,
-                done.base_model,
+                done.model.describe(),
                 dir.strip_prefix(root).unwrap_or(&dir).display(),
                 done.serve
             ))))
@@ -177,13 +178,19 @@ pub(super) fn perform(
                 &splinter_sdk::agent::CancelToken::new(),
             )
             .map_err(text)?;
+            let made_from = match &done.checkpoint_digest {
+                Some(digest) => format!(
+                    "from its checkpoint {digest}, trained from {}",
+                    done.base_model
+                ),
+                None => format!("its merge into {} recorded beside it", done.base_model),
+            };
             Ok(Outcome::Done(clean_line(&format!(
-                "exported {} as {} through brain: {} bytes ({}), its merge into {} recorded beside it",
+                "exported {} as {} through brain: {} bytes ({}), {made_from}",
                 done.release,
                 done.file.strip_prefix(root).unwrap_or(&done.file).display(),
                 done.bytes,
                 done.artifact_digest,
-                done.base_model
             ))))
         }
         ReleaseAsk::Publish {
@@ -205,7 +212,7 @@ pub(super) fn perform(
                 return plan_public(&ctx, ask, &request);
             }
             if let Some(drawn) = approved {
-                let now = release::adapter::named(&ctx, release).map_err(text)?;
+                let now = release::model::named(&ctx, release).map_err(text)?;
                 if &now.identity.to_string() != drawn {
                     return Err(format!(
                         "{release} is another release than the one approved ({drawn}); nothing \

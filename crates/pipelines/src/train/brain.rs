@@ -89,6 +89,14 @@ impl Trainer for BrainTrainer {
         full::merge_into(ctx, base, adapter, out_dir, cancel)
     }
 
+    fn publish_checkpoint(
+        &self,
+        ctx: &Context,
+        dir: &Path,
+    ) -> Result<splinter_core::digest::Digest, OrchestratorError> {
+        splinter_model::served_train::publish_checkpoint(&ctx.brain()?, dir).map_err(trainer_error)
+    }
+
     fn export_gguf(
         &self,
         ctx: &Context,

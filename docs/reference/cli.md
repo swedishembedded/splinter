@@ -292,7 +292,7 @@ Every command takes these.
   - [splinter goal admit](#splinter-goal-admit) - Admit documents into a selection of learning material
 - [splinter release](#splinter-release) - The releases and the aliases pointing at them (a factory run's `promotion` stage makes a release)
   - [splinter release list](#splinter-release-list) - List the releases and the aliases pointing at them
-  - [splinter release export](#splinter-release-export) - Write an adapter release as a directory plain brain serves without Splinter (`brain serve --checkpoint BASE --serve-adapters DIR`)
+  - [splinter release export](#splinter-release-export) - Write a release as a directory plain brain serves without Splinter
   - [splinter release merge](#splinter-release-merge) - Fold an adapter release into its base through brain's merge job
 - [splinter rollback](#splinter-rollback) - Point an alias back at an earlier release
 - [splinter eval](#splinter-eval) - Evaluate a factory run's candidates under another plan into a new run (`RUN --plan PLAN --out DIR`)
@@ -3719,7 +3719,7 @@ splinter release [OPTIONS] <COMMAND>
 Subcommands:
 
 - [`list`](#splinter-release-list) - List the releases and the aliases pointing at them
-- [`export`](#splinter-release-export) - Write an adapter release as a directory plain brain serves without Splinter (`brain serve --checkpoint BASE --serve-adapters DIR`)
+- [`export`](#splinter-release-export) - Write a release as a directory plain brain serves without Splinter
 - [`merge`](#splinter-release-merge) - Fold an adapter release into its base through brain's merge job
 
 #### splinter release list
@@ -3737,7 +3737,7 @@ Options:
 
 #### splinter release export
 
-Write an adapter release as a directory plain brain serves without Splinter (`brain serve --checkpoint BASE --serve-adapters DIR`): the adapter checked against the release, its manifest for `--adapter-manifest`, the release's manifest and evaluation report, and a card. With `--gguf TIER`, the release as one quantized GGUF instead: merged into its base by brain, the merge exported by brain's export job, the file checked against brain's digest, and `exported.json` relating it to the release, candidate and merge
+Write a release as a directory plain brain serves without Splinter: an adapter (`brain serve --checkpoint BASE --serve-adapters DIR`) checked against the release with its manifest for `--adapter-manifest`, or a full candidate's checkpoint (`brain serve --checkpoint DIR`) with every file checked and listed by digest in `checkpoint-manifest.json`; beside it the release's manifest and evaluation report, and a card. With `--gguf TIER`, the release as one quantized GGUF instead, written by brain's export job (an adapter merged into its base by brain first, a checkpoint exported from its digest), the file checked against brain's digest, and `exported.json` relating it to the release, candidate and merge or checkpoint
 
 ```text
 splinter release export [OPTIONS] --out <DIR> <RELEASE>
@@ -3754,7 +3754,7 @@ Options:
 
 #### splinter release merge
 
-Fold an adapter release into its base through brain's merge job; the merged checkpoint's weights are checked against the digest brain reports, and `merged.json` relates it to the release and candidate
+Fold an adapter release into its base through brain's merge job; the merged checkpoint's weights are checked against the digest brain reports, and `merged.json` relates it to the release and candidate. A full candidate's release holds every weight already and is refused
 
 ```text
 splinter release merge [OPTIONS] --out <DIR> <RELEASE>

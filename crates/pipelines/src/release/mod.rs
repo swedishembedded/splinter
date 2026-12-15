@@ -20,15 +20,15 @@
 //! `rollback` points an alias at an earlier release (the one its current
 //! release was trained from by default) whose artifact is checked present
 //! and unchanged, on approval, keeping the alias's history. A release
-//! leaves the store as a directory plain brain serves ([`standalone`]),
-//! folded into its base by brain ([`merge`]), or as one quantized GGUF of
-//! that merge written by brain ([`gguf`]).
+//! leaves the store as a directory plain brain serves ([`standalone`]), an
+//! adapter folded into its base by brain ([`merge`]), or as one quantized
+//! GGUF written by brain ([`gguf`]); a run's release of a full candidate
+//! leaves by the same ways ([`model`]).
 //!
 //! Whenever an alias moves - a release, a rollback - the manifest
 //! `brain serve --adapter-manifest` follows is rewritten to name what the
 //! alias points at ([`splinter_orchestrator::releases::ReleaseStore::publish_manifest`]).
 
-pub mod adapter;
 pub(crate) mod agentic;
 pub mod anchor;
 pub mod continual;
@@ -38,6 +38,7 @@ pub mod leakage;
 mod listing;
 pub mod meaning;
 pub mod merge;
+pub mod model;
 pub mod predictive;
 pub mod probe;
 pub mod serve;

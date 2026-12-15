@@ -31,14 +31,17 @@ pub enum ReleaseCommand {
         #[arg(long, value_name = "N", requires = "lineage")]
         depth: Option<usize>,
     },
-    /// Write an adapter release as a directory plain brain serves without
-    /// Splinter (`brain serve --checkpoint BASE --serve-adapters DIR`): the
-    /// adapter checked against the release, its manifest for
-    /// `--adapter-manifest`, the release's manifest and evaluation report,
-    /// and a card. With `--gguf TIER`, the release as one quantized GGUF
-    /// instead: merged into its base by brain, the merge exported by brain's
-    /// export job, the file checked against brain's digest, and
-    /// `exported.json` relating it to the release, candidate and merge.
+    /// Write a release as a directory plain brain serves without Splinter:
+    /// an adapter (`brain serve --checkpoint BASE --serve-adapters DIR`)
+    /// checked against the release with its manifest for
+    /// `--adapter-manifest`, or a full candidate's checkpoint (`brain serve
+    /// --checkpoint DIR`) with every file checked and listed by digest in
+    /// `checkpoint-manifest.json`; beside it the release's manifest and
+    /// evaluation report, and a card. With `--gguf TIER`, the release as one
+    /// quantized GGUF instead, written by brain's export job (an adapter
+    /// merged into its base by brain first, a checkpoint exported from its
+    /// digest), the file checked against brain's digest, and `exported.json`
+    /// relating it to the release, candidate and merge or checkpoint.
     Export {
         /// The release: an alias, its id, or a unique prefix of its digits;
         /// or a run directory (its champion's release), or `RUN#STAGE`.
@@ -57,7 +60,8 @@ pub enum ReleaseCommand {
     },
     /// Fold an adapter release into its base through brain's merge job; the
     /// merged checkpoint's weights are checked against the digest brain
-    /// reports, and `merged.json` relates it to the release and candidate.
+    /// reports, and `merged.json` relates it to the release and candidate. A
+    /// full candidate's release holds every weight already and is refused.
     Merge {
         /// The release: an alias, its id, or a unique prefix of its digits;
         /// or a run directory (its champion's release), or `RUN#STAGE`.
