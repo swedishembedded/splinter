@@ -50,6 +50,9 @@ from splinter_harbor_worker.process_environment import host_variables
 TOOLS_DIR = "/splinter/bin"
 FILES_DIR = "/splinter/files"
 # The host's dynamic loader and libraries, which sandboxes that bring their own libc get beside the tools.
+# Where the agent starts: the workspace a provider that unpacks the image itself names, else the working directory the
+# container was started in (a Docker image's ``WORKDIR``), which every image has.
+ENTER_WORKSPACE = 'cd "${SPLINTER_WORKSPACE:-.}" &&'
 HOST_LOADER = "/splinter/host/ld.so --library-path /splinter/host/lib"
 HOST_CERTIFICATES = "/splinter/host/certs/ca-certificates.crt"
 IMAGE_CERTIFICATES = ("/etc/ssl/certs/ca-certificates.crt", "/etc/pki/tls/certs/ca-bundle.crt", "/etc/ssl/cert.pem")
@@ -231,7 +234,7 @@ class SplinterAgent(BaseInstalledAgent):
             return
         served = self._start_live()
         command = (
-            'cd "${SPLINTER_WORKSPACE:-/workspace}" && '
+            f"{ENTER_WORKSPACE} "
             f"{shlex.join(self.argv(instruction, run_timeout))} "
             "</dev/null >/logs/agent/stdout.txt 2>/logs/agent/stderr.txt; "
             'printf "%s" "$?" > /logs/agent/exit-code.txt'
@@ -277,7 +280,7 @@ class SplinterAgent(BaseInstalledAgent):
                 raise RuntimeError(f"{self.BINARY} leaves no trajectory, so a conversation cannot be continued")
             await environment.upload_file(Path(continue_trace), self.TRACE_PATH)
         parts = self.interactive_argv(None if continue_trace else instruction, run_timeout, bool(continue_trace))
-        command = ('cd "${SPLINTER_WORKSPACE:-/workspace}" && '
+        command = (f"{ENTER_WORKSPACE} "
                    f"{shlex.join(parts)}; " 'printf "%s" "$?" > /logs/agent/exit-code.txt')
         seat = runtime.seat()
         try:

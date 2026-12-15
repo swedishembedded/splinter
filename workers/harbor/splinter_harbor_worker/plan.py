@@ -324,6 +324,10 @@ def _mounts(spec: ExecutionSpec, files_root: Path, out: Path) -> list[dict]:
                        "read_only": True})
     if (directory := live_socket_dir(spec, out)) is not None:
         directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if spec.sandbox.provider == "docker":
+            # A container runs the agent as its image's user, not the worker's: the agent must be able to create its
+            # socket here. The socket is private to that user and the sticky bit keeps others from replacing it.
+            directory.chmod(0o1777)
         mounts.append({"type": "bind", "source": str(directory), "target": live.SANDBOX_DIR})
     return mounts
 

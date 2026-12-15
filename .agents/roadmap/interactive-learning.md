@@ -130,8 +130,15 @@ In order; each is usable on its own and ends in its acceptance.
   `attempt.collect` on the worker, corrected through `splinter attempts`, the
   correction found by `query trial` on the committed stage) automated, which
   the test kit cannot do offline (the worker builds the task's image from a
-  registry); the docker case itself (the real sandbox with an image that sets
-  another user) not run here, as no daemon is.
+  registry); the docker case ran on a rootless daemon (`test_live_docker.py`,
+  an image built from a pinned base already in the local store): an image that
+  sets another user serves its session, the host is refused the private socket
+  and the attempt records `unavailable` with why and runs on (it had failed:
+  the agent could not bind in a directory only the worker could write, and an
+  image with no `/workspace` could not start the agent); followed and
+  corrected in docker is skipped there with its reason, since a rootless
+  daemon runs a container's root as another host user than the worker, and
+  needs a rootful daemon.
 - **IL-3 Trajectory refinement.** A project-wide Trajectories view; stable
   message identifiers; message dispositions (supervise, context only,
   omit) as append-only annotations; derived trajectories by content

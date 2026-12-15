@@ -15,6 +15,10 @@ What is versioned: the `splinter` command line and its machine configuration fil
 ### Fixed (a task just written is listed at once)
 - The workbench listed a task just written, revised, imported or admitted only at the inventory's next read, a few seconds after the notice. Saving any of them now reads the inventory again at once (`splinter_app::Effect::Reread`, which restarts the running reader of a subscription).
 
+### Fixed (an attempt in the Docker sandbox whose image sets another user)
+- The worker's agent starts in the container's working directory (the image's `WORKDIR`) when the provider names no workspace, where it looked for `/workspace` and an image without one could not start the agent at all.
+- A live attempt on `docker` binds its control socket in a directory the image's user can write (sticky, like `/tmp`), where only the worker could. An agent running as another user than the worker serves its session, the host is refused the private socket, and the attempt records `unavailable` with why and runs to the end, as for any agent the host cannot follow; it had failed with the agent's permission error.
+
 ### Added (a candidate evaluated from the workbench)
 - The Models view's menu on a candidate offers *Evaluate it on a capability and promote it* (`:evaluate CAPABILITY`, the project's one capability filled in), and the Capabilities view's on a capability *Evaluate its newest candidate and promote it*: each calls `splinter_sdk::capabilities::evaluate` as `splinter capability evaluate --promote` does, the fork started as a detached job; a read-only session says the command.
 

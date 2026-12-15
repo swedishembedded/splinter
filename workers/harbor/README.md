@@ -124,7 +124,11 @@ Running `run` again on the same `OUT_DIR` resumes the Harbor job: a trial that f
   `started_at`, `identity`, `session_id` and `socket`, or `unavailable` with the reason) before the agent starts, then
   connects to the socket from the host and records why when it cannot. The report's `live` repeats the record with the
   number of interventions the trajectory records. A harness, a played session, another agent or a Sven without
-  `sven attach` serves none and says so.
+  `sven attach` serves none and says so. On `docker` the agent runs as the image's user, so the socket's directory is
+  made writable to any user (sticky, as `/tmp` is) for the agent to bind in; the socket is private to its user, and a
+  worker that is another host user than the agent's (an image that sets `USER`, or a rootless daemon) is refused it:
+  the record says `unavailable`, the session id is kept, and the attempt runs as before. The agent starts in the
+  container's working directory (the image's `WORKDIR`) unless the provider names a workspace.
 * **Model.** With `model`, the worker runs one gateway for the job, in processes of its own (one per 128 trials the job
   runs at once) so relaying never waits for the job's own interpreter. The agent gets the trial's HMAC token as its only
   credential; the gateway forwards to `model.url` with the token read from the file `model.token_file` names (its first word; a file that
@@ -151,7 +155,10 @@ Running `run` again on the same `OUT_DIR` resumes the Harbor job: a trial that f
 
 ## Not verified here
 
-`userns` needs unprivileged user namespaces and `docker` a daemon; this container has neither, so only what they decide
-before any process starts is tested. A real `claude` or `codex` binary was not run; scripted stand-ins speak their protocols (Claude's also in `play`). `play` was run here only
+`userns` needs unprivileged user namespaces; this container has none, so only what it decides before any process starts is
+tested. `docker` is exercised when a daemon answers (`tests/test_live_docker.py`: a live attempt on an image built from
+a pinned base already in the local image store, never pulled; the test is skipped, with its reason in the summary, where
+no daemon answers). Its followed-and-corrected case needs the daemon to run a container's root as the worker's own host
+user, and is skipped with that reason under a rootless daemon. A real `claude` or `codex` binary was not run; scripted stand-ins speak their protocols (Claude's also in `play`). `play` was run here only
 on `proot` (real Sven's TUI and a scripted agent on a pseudo-terminal); the `userns` terminal path is the one `bench task play`
 ran and was ported, not run.
