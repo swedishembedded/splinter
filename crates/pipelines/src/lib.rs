@@ -92,7 +92,6 @@ pub mod graded;
 pub mod grouping;
 pub mod harbor;
 pub mod history;
-pub mod host_review;
 pub mod hub;
 pub mod improve;
 pub mod index;

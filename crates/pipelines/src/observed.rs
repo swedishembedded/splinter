@@ -29,7 +29,7 @@
 //!   experience set.
 //!
 //! A trajectory named `trajectory.json` is an execution a host recorded, and
-//! what it kept beside it is read too ([`crate::host_review`]): the
+//! what it kept beside it is read too ([`splinter_knowledge::capture::host_review`]): the
 //! verification verdict of its gates and the customer's acceptance verdict
 //! annotate the execution's last experience (the stretch that ended it), and
 //! each correction labels the step it names in the experience that holds
@@ -54,7 +54,7 @@ use splinter_orchestrator::context::Context;
 use splinter_orchestrator::error::OrchestratorError;
 use splinter_store::experiences::{ExperienceSet, SetId};
 
-use crate::host_review::{is_review_file, read_host_review, HostReview};
+use splinter_knowledge::capture::host_review::{is_review_file, read_host_review, HostReview};
 
 /// How sessions are taken in.
 #[derive(Clone, Debug)]

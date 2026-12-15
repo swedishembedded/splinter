@@ -27,6 +27,7 @@
 mod atif_keys;
 mod command;
 pub mod git;
+pub mod host_review;
 mod html;
 mod repository;
 mod session;
