@@ -46,8 +46,7 @@ use crate::curation::{file, DECISION_MODELS_FILE, EXAMPLES_FILE};
 use crate::recipe::{ModelRef, CHAMPION};
 use crate::refine::TrialName;
 use crate::resolve::Resolved;
-use crate::task_run::{map, value, yaml};
-use crate::train_form::{TrainingForm, BASE_ROLE, TRAIN_STAGE};
+use crate::train_form::{TrainingForm, TRAIN_STAGE};
 
 /// The directory of a project its decision models are kept in, one
 /// directory each, named by what the model is made from.
@@ -160,7 +159,12 @@ pub fn plan_decision_training(
     let short = id.hex()[..16].to_owned();
     let dir = PathBuf::from(DECISION_MODELS_DIR).join(&short);
     let dataset = dir.join(IMPORT_STAGE);
-    let recipe = recipe(&base, form, &dataset)?;
+    let recipe = TrainingForm {
+        base: base.to_string(),
+        ..form.clone()
+    }
+    .imported_recipe("decision-model", IMPORT_STAGE, &dataset)
+    .map_err(CurateError::one)?;
     Ok(DecisionTraining {
         schema: TRAINING_SCHEMA.into(),
         policy: policy.reference(),
@@ -171,41 +175,6 @@ pub fn plan_decision_training(
         dataset,
         recipe,
     })
-}
-
-/// The recipe that imports the records at `dataset` and trains `base` on
-/// them with `form`'s settings.
-fn recipe(base: &ModelRef, form: &TrainingForm, dataset: &Path) -> Result<String, CurateError> {
-    let import = map(vec![
-        ("id", value(IMPORT_STAGE)),
-        ("uses", value(crate::ops::names::IMPORT_DATASET)),
-        ("inputs", map(vec![("records", value("$inputs.records"))])),
-        ("with", map(vec![("target", value(BASE_ROLE))])),
-    ]);
-    let imported = yaml(&map(vec![
-        ("schema", value("splinter.recipe/v2")),
-        ("name", value("decision-model")),
-        (
-            "inputs",
-            map(vec![(
-                "records",
-                map(vec![
-                    ("kind", value("files")),
-                    ("path", value(dataset.to_string_lossy())),
-                ]),
-            )]),
-        ),
-        ("models", map(vec![(BASE_ROLE, value(base.to_string()))])),
-        ("stages", serde_yaml::Value::Sequence(vec![import])),
-    ]));
-    TrainingForm {
-        dataset: IMPORT_STAGE.into(),
-        replay: Vec::new(),
-        replay_share: None,
-        ..form.clone()
-    }
-    .forked_recipe(&imported)
-    .map_err(CurateError::one)
 }
 
 /// Writes the training records and the training record of `plan` into the

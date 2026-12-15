@@ -289,6 +289,49 @@ impl TrainingForm {
         serde_yaml::to_string(&doc).map_err(|e| e.to_string())
     }
 
+    /// A recipe of its own, named `name`, that imports the chat records in
+    /// the project directory `records` (its `train.jsonl` and
+    /// `validation.jsonl`) as the stage `import` and trains the form's base
+    /// on them: a `dataset.import`, then the stage [`Self::forked_recipe`]
+    /// adds. What a dataset made outside a run trains with, without a recipe
+    /// written by hand.
+    ///
+    /// # Errors
+    /// The base is not a model reference.
+    pub fn imported_recipe(
+        &self,
+        name: &str,
+        import: &str,
+        records: &Path,
+    ) -> Result<String, String> {
+        use crate::task_run::{map, value, yaml};
+        let base: ModelRef = self.base.parse()?;
+        let stage = map(vec![
+            ("id", value(import)),
+            ("uses", value("dataset.import")),
+            ("inputs", map(vec![("records", value("$inputs.records"))])),
+            ("with", map(vec![("target", value(BASE_ROLE))])),
+        ]);
+        let files = map(vec![
+            ("kind", value("files")),
+            ("path", value(records.to_string_lossy())),
+        ]);
+        let text = yaml(&map(vec![
+            ("schema", value("splinter.recipe/v2")),
+            ("name", value(name)),
+            ("inputs", map(vec![("records", files)])),
+            ("models", map(vec![(BASE_ROLE, value(base.to_string()))])),
+            ("stages", Yaml::Sequence(vec![stage])),
+        ]));
+        Self {
+            dataset: import.to_owned(),
+            replay: Vec::new(),
+            replay_share: None,
+            ..self.clone()
+        }
+        .forked_recipe(&text)
+    }
+
     /// The action of brain's `brain/train` the method runs.
     #[must_use]
     pub fn brain_action(&self) -> &'static str {

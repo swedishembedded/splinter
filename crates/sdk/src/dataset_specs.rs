@@ -26,6 +26,9 @@
 //!   it was made from.
 //! - [`export`] writes a snapshot for brain and other readers, after
 //!   brain's dataset check read every record.
+//! - [`plan_snapshot_training`] and [`start_snapshot_training`] train a
+//!   candidate on a snapshot without a recipe written by hand: brain checks
+//!   the run over the snapshot's records before anything is queued.
 
 use std::path::Path;
 
@@ -149,4 +152,100 @@ pub fn export(config: &Config, id: &str, out: &Path) -> Result<SnapshotExport, E
         trainer.as_ref().map(|t| t as &dyn Trainer),
     )
     .map_err(refused)
+}
+
+/// A training on a snapshot as a form or a command line asks for it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SnapshotTrainingRequest {
+    /// The snapshot: its id or identity, or a unique prefix.
+    pub snapshot: String,
+    /// The training settings; its `dataset` and `replay` are the generated
+    /// recipe's own.
+    pub form: crate::training_form::TrainingForm,
+    /// The run's directory, relative to the project; named by the snapshot
+    /// and the settings when not given.
+    pub out: Option<std::path::PathBuf>,
+}
+
+/// A training on a snapshot, planned and checked by brain: what
+/// [`plan_snapshot_training`] shows and [`start_snapshot_training`]
+/// starts.
+#[derive(Debug, serde::Serialize)]
+pub struct PlannedSnapshotTraining {
+    /// The run and its generated recipe.
+    pub plan: spec::SnapshotTraining,
+    /// What brain checked of the settings, in lines.
+    pub brain: Vec<String>,
+    /// brain's answer to the run checked over the snapshot's records as it
+    /// would be sent.
+    pub validation: crate::training_form::TrainCheck,
+    #[serde(skip)]
+    resolved: Resolved,
+}
+
+/// The training `request` asks for in the project of `config`: its recipe
+/// generated and resolved, its settings held to brain's published contract,
+/// and the run checked by brain over the snapshot's records as it would be
+/// sent (`validate_only`); nothing is queued.
+///
+/// # Errors
+/// As [`splinter_factory::dataset_spec::plan_snapshot_training`]; the
+/// recipe does not resolve (a setting the trainer refuses); brain cannot be
+/// reached, or refuses a setting or a record (in its own words).
+pub fn plan_snapshot_training(
+    config: &Config,
+    request: &SnapshotTrainingRequest,
+) -> Result<PlannedSnapshotTraining, Error> {
+    let project = config.working_dir.as_path();
+    if request.form.base.trim().is_empty() {
+        return Err(Error::Refused(
+            "name the base model (brain:Qwen/Qwen3-4B)".into(),
+        ));
+    }
+    let plan = spec::plan_snapshot_training(
+        project,
+        &request.snapshot,
+        &request.form,
+        request.out.as_deref(),
+    )
+    .map_err(refused)?;
+    let resolved = crate::factory::resolve_text(
+        config,
+        project,
+        &plan.recipe,
+        &splinter_factory::external_input::BoundInputs::default(),
+    )
+    .map_err(refused)?;
+    let brain = crate::training_form::brain_check(config, &request.form)?;
+    let records = project.join(&plan.records);
+    let validation = crate::training_form::validate_records(
+        config,
+        &request.form,
+        &crate::training_form::Records {
+            train: &records.join("train.jsonl"),
+            validation: &records.join("validation.jsonl"),
+            objective: "sft",
+            thinking: plan.thinking,
+        },
+    )?;
+    Ok(PlannedSnapshotTraining {
+        plan,
+        brain,
+        validation,
+        resolved,
+    })
+}
+
+/// Starts the training `planned` as `launch` says: the run keeps the
+/// generated recipe as its `recipe.yaml`.
+///
+/// # Errors
+/// The run cannot be started.
+pub fn start_snapshot_training(
+    config: &Config,
+    planned: &PlannedSnapshotTraining,
+    launch: crate::authoring::Launch<'_>,
+) -> Result<crate::authoring::Started, Error> {
+    let run = config.working_dir.join(&planned.plan.run);
+    crate::authoring::start_run(config, &planned.resolved, &run, launch)
 }

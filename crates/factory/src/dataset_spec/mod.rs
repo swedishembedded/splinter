@@ -32,6 +32,9 @@
 //!   changes. A failing check commits nothing and names every problem.
 //! - [`snapshots`] and [`snapshot`] read them back; [`export`] writes one
 //!   for brain and other readers, checked by brain.
+//! - [`plan_snapshot_training`] trains a candidate on one without a recipe
+//!   written by hand: its records imported, then the training form's
+//!   `model.train` stage.
 
 mod build;
 mod checks;
@@ -40,6 +43,7 @@ mod export;
 mod gather;
 mod records;
 mod store;
+mod train;
 mod views;
 
 use std::path::{Path, PathBuf};
@@ -53,6 +57,7 @@ pub use export::{export, SnapshotExport, EXPORT_FILE, PORTABLE_DIR};
 pub use gather::PinnedFile;
 pub use records::records;
 pub use store::{snapshot, snapshots, Snapshot, SnapshotRecord, SnapshotSource, SNAPSHOT_FILE};
+pub use train::{plan_snapshot_training, SnapshotTraining, IMPORT_STAGE, TRAINING_RUNS_DIR};
 
 pub use crate::run::dataset::{compatible, projections_of};
 

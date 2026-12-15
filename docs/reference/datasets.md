@@ -591,6 +591,19 @@ them, the manifest, supervision, admissions and exclusions), the portable format
 for the target first (a pair as its two conversations), and a record it refuses fails the export with each one
 named.
 
+`snapshot train` trains a candidate on a supervised (`sft`) snapshot without a recipe written by hand: a run whose
+generated recipe imports the snapshot's own records (`dataset.import` of its directory under `datasets/snapshots/`)
+and trains on them (the `model.train` stage `dataset train` adds), with the training flags of `dataset train`. Its
+settings are held to the contract brain publishes for its training action and brain checks the run over the records as
+it would be sent (`validate_only`: the memory a card would hold, each dataset's counts, or a refusal naming the
+record); `--plan` prints the recipe and brain's answer and runs nothing, otherwise the run starts as a detached job
+(`runs/NAME-trained-HEX`, named by the snapshot and the settings, or `--out`). A snapshot of another objective is
+refused with why.
+
+```bash
+splinter dataset snapshot train 3f9a1c --base brain:Qwen/Qwen3-4B --rank 16 --steps 200 --plan
+```
+
 The workbench's Datasets view lists the project's snapshots as rows beside a run's datasets, shows the selected
 snapshot's provenance (its sources, curation policy, annotation and review revisions, seed, split and checks) and
 pages its records, each leading to the trial it was made from in its own run

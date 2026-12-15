@@ -54,6 +54,9 @@ pub fn route(
         Command::Dataset(crate::cli::DatasetCommand::Train(args)) => {
             crate::proposals_session::train(splinter, config, format, controller, *args)
         }
+        Command::Dataset(crate::cli::DatasetCommand::Snapshot(
+            crate::cli::SnapshotCommand::Train(args),
+        )) => crate::dataset_spec_session::train(splinter, config, format, controller, *args),
         Command::Tasks(TasksCommand::Vary(args)) => {
             crate::proposals_session::vary(splinter, config, format, controller, *args)
         }

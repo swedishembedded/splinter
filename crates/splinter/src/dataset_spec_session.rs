@@ -13,12 +13,16 @@
 use std::fmt::Write as _;
 
 use serde::Serialize;
+use splinter_sdk::authoring::{Launch, Started};
 use splinter_sdk::dataset_specs::{
-    self, Built, CheckResult, CurationSource, DatasetPreview, DatasetSpec, Snapshot, SnapshotExport,
+    self, Built, CheckResult, CurationSource, DatasetPreview, DatasetSpec, PlannedSnapshotTraining,
+    Snapshot, SnapshotExport, SnapshotTrainingRequest,
 };
-use splinter_sdk::{Config, Error};
+use splinter_sdk::project::ControllerCommand;
+use splinter_sdk::{Config, Error, Splinter};
 
-use crate::cli::{SnapshotCommand, SpecCommand};
+use crate::cli::{SnapshotCommand, SnapshotTrainArgs, SpecCommand};
+use crate::exit::Exit;
 use crate::output::{emit, Format, Report};
 
 /// Runs one `dataset spec` verb in the working directory's project;
@@ -56,8 +60,102 @@ pub fn snapshot(config: &Config, format: Format, command: SnapshotCommand) -> Re
         SnapshotCommand::Export { id, out } => {
             emit(format, &dataset_specs::export(config, &id, &out)?);
         }
+        SnapshotCommand::Train(_) => {
+            unreachable!("training on a snapshot is routed with the project's tasks")
+        }
     }
     Ok(true)
+}
+
+/// `dataset snapshot train`: the run planned and checked by brain, then,
+/// without `--plan`, started as a detached job of `controller`.
+pub fn train(
+    splinter: &Splinter,
+    config: &Config,
+    format: Format,
+    controller: Option<&ControllerCommand>,
+    args: SnapshotTrainArgs,
+) -> Result<Exit, Error> {
+    let seed = splinter_sdk::seed::resolve("seed", args.trainer.seed);
+    let request = SnapshotTrainingRequest {
+        snapshot: args.id,
+        form: args.trainer.form(String::new(), seed),
+        out: args.out,
+    };
+    let planned = dataset_specs::plan_snapshot_training(config, &request)?;
+    let started = if args.plan {
+        None
+    } else {
+        let controller = controller.ok_or_else(|| {
+            Error::Refused(
+                "this executable cannot name itself, so no controller can be started as a job"
+                    .into(),
+            )
+        })?;
+        let jobs = splinter.jobs();
+        Some(dataset_specs::start_snapshot_training(
+            config,
+            &planned,
+            Launch::Detached {
+                jobs: &jobs,
+                controller,
+            },
+        )?)
+    };
+    emit(
+        format,
+        &SnapshotTrained {
+            planned,
+            seed,
+            started,
+        },
+    );
+    Ok(Exit::Ok)
+}
+
+/// A snapshot's training, planned and maybe started.
+#[derive(Serialize)]
+struct SnapshotTrained {
+    #[serde(flatten)]
+    planned: PlannedSnapshotTraining,
+    seed: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    started: Option<Started>,
+}
+
+impl Report for SnapshotTrained {
+    fn human(&self) -> String {
+        let plan = &self.planned.plan;
+        let mut out = format!(
+            "train on snapshot {} ({}) in {} (seed {})\n",
+            plan.snapshot,
+            plan.name,
+            plan.run.display(),
+            self.seed
+        );
+        for line in &self.planned.brain {
+            let _ = writeln!(out, "  brain: {line}");
+        }
+        for line in splinter_sdk::training_form::validation_lines(&self.planned.validation) {
+            let _ = writeln!(out, "  {line}");
+        }
+        match &self.started {
+            Some(Started::Detached(detached)) => {
+                let _ = writeln!(out, "launched as job {}", detached.job.spec.as_str());
+                out.push_str("  `splinter project status` follows it\n");
+            }
+            Some(_) => {
+                let _ = writeln!(out, "the run was carried out in this process");
+            }
+            None => {
+                out.push_str("the recipe it runs:\n");
+                for line in plan.recipe.lines() {
+                    let _ = writeln!(out, "  {line}");
+                }
+            }
+        }
+        out
+    }
 }
 
 /// A specification and its problems.

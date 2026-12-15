@@ -720,8 +720,8 @@ pub use config::ConfigCommand;
 pub use consolidate::ConsolidateArgs;
 pub use corrections::CorrectionsArgs;
 pub use dataset::{
-    CheckArgs, ConversationsArgs, DecisionFixturesArgs, SnapshotCommand, SpecCommand,
-    VerifySpeechArgs,
+    CheckArgs, ConversationsArgs, DecisionFixturesArgs, SnapshotCommand, SnapshotTrainArgs,
+    SpecCommand, VerifySpeechArgs,
 };
 pub use derive::{CorrectionsArgs as DeriveCorrectionsArgs, DeriveCommand};
 pub use env::{EnvCommand, ObjectiveArgs};

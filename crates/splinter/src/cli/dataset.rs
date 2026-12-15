@@ -175,4 +175,28 @@ pub enum SnapshotCommand {
         #[arg(long, required = true, value_name = "DIR")]
         out: std::path::PathBuf,
     },
+    /// Train a candidate on a snapshot without writing a recipe: a run whose
+    /// generated recipe imports the snapshot's records (dataset.import) and
+    /// trains on them (model.train), its settings held to the contract brain
+    /// publishes for its training action and the run checked by brain over
+    /// the records as it would be sent; --plan stops there, otherwise the run
+    /// starts as a detached job.
+    Train(Box<SnapshotTrainArgs>),
+}
+
+/// `dataset snapshot train`.
+#[derive(Debug, clap::Args)]
+pub struct SnapshotTrainArgs {
+    /// The snapshot's id or identity, or a unique prefix of its digits.
+    #[arg(value_name = "SNAPSHOT")]
+    pub id: String,
+    #[command(flatten)]
+    pub trainer: super::TrainerArgs,
+    /// The run's directory, relative to the project (default:
+    /// runs/NAME-trained-HEX, named by the snapshot and the settings).
+    #[arg(long, value_name = "DIR")]
+    pub out: Option<std::path::PathBuf>,
+    /// Print the generated recipe and what brain checked, and run nothing.
+    #[arg(long)]
+    pub plan: bool,
 }

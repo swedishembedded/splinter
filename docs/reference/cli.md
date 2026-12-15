@@ -287,6 +287,7 @@ Every command takes these.
     - [splinter dataset snapshot list](#splinter-dataset-snapshot-list) - Every snapshot, oldest first, each verified against its files
     - [splinter dataset snapshot show](#splinter-dataset-snapshot-show) - One snapshot
     - [splinter dataset snapshot export](#splinter-dataset-snapshot-export) - Write a snapshot into a new or empty directory
+    - [splinter dataset snapshot train](#splinter-dataset-snapshot-train) - Train a candidate on a snapshot without writing a recipe
   - [splinter dataset export](#splinter-dataset-export) - Copy a dataset and its manifest into a directory
 - [splinter goal](#splinter-goal) - Goal-directed learning
   - [splinter goal admit](#splinter-goal-admit) - Admit documents into a selection of learning material
@@ -3627,6 +3628,7 @@ Subcommands:
 - [`list`](#splinter-dataset-snapshot-list) - Every snapshot, oldest first, each verified against its files
 - [`show`](#splinter-dataset-snapshot-show) - One snapshot
 - [`export`](#splinter-dataset-snapshot-export) - Write a snapshot into a new or empty directory
+- [`train`](#splinter-dataset-snapshot-train) - Train a candidate on a snapshot without writing a recipe
 
 ##### splinter dataset snapshot list
 
@@ -3663,6 +3665,35 @@ Arguments:
 Options:
 
 - `--out <DIR>` (required): The directory to write into.
+
+##### splinter dataset snapshot train
+
+Train a candidate on a snapshot without writing a recipe: a run whose generated recipe imports the snapshot's records (dataset.import) and trains on them (model.train), its settings held to the contract brain publishes for its training action and the run checked by brain over the records as it would be sent; --plan stops there, otherwise the run starts as a detached job
+
+```text
+splinter dataset snapshot train [OPTIONS] --base <REF> <SNAPSHOT>
+```
+
+Arguments:
+
+- `<SNAPSHOT>` (required): The snapshot's id or identity, or a unique prefix of its digits.
+
+Options:
+
+- `--base <REF>` (required): The base model (`brain:Qwen/Qwen3-4B`)
+- `--method <METHOD>`: The method: `lora` (an adapter; `model.train` trains no other, and brain's check refuses another before anything is queued) Default: `lora`.
+- `--rank <N>`: The adapter's rank.
+- `--learning-rate <LR>`: The peak learning rate.
+- `--steps <N>`: The budget in optimiser steps.
+- `--epochs <N>`: The budget in passes over the records, in place of --steps.
+- `--precision <FORMAT>`: What the base is held in while it trains (`bf16`, `int8`, ...)
+- `--max-block <TOKENS>`: The longest training row, in tokens.
+- `--grad-accum <N>`: Records averaged into one optimiser step.
+- `--eval-every <N>`: Optimiser steps between evaluations of the monitoring records.
+- `--checkpoint-every <N>`: Optimiser steps between the saved states an interrupted run continues from (brain's interval when not given)
+- `--seed <N>`: The training seed (drawn and printed when not given)
+- `--out <DIR>`: The run's directory, relative to the project (default: runs/NAME-trained-HEX, named by the snapshot and the settings)
+- `--plan`: Print the generated recipe and what brain checked, and run nothing.
 
 #### splinter dataset export
 
