@@ -16,7 +16,9 @@
 //! lists them verified. A model's proposal is asked for, accepted and run.
 //! The person compares the latest counterfactual (the accepted proposal's)
 //! with the original side by side, chooses its derived execution to train,
-//! and finds the recorded run unchanged.
+//! writes a corrected action in the editor over the selected message (the
+//! recorded one prefilled, checked, saved) and has it run, and finds the
+//! recorded run unchanged.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -208,6 +210,21 @@ fn a_failed_attempt_is_branched_corrected_proposed_compared_and_chosen_in_the_ed
     s.wait_for("refinement: original", Duration::from_secs(10));
     s.press(b":train derived the correction solved it\r");
     s.wait_for("derived trains", Duration::from_secs(30));
+
+    // A corrected action written over the selected message in the editor:
+    // prefilled with the recorded one, checked as the SDK checks it, and
+    // saved as a counterfactual whose run is a detached job.
+    s.press(b":transform correct-action the edit used the wrong key\r");
+    s.wait_for("correct-action at step 2", Duration::from_secs(30));
+    s.wait_for("starts its run as a detached job", Duration::from_secs(30));
+    s.press(b"\t\t\r");
+    s.wait_for("correct-action made as", Duration::from_secs(30));
+    s.press(b"P");
+    s.wait_for_line(
+        "correct-action at step 2",
+        "passed",
+        Duration::from_secs(240),
+    );
 
     assert_eq!(
         files(&demo.join("runs/vim")),
