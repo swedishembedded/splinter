@@ -7,8 +7,9 @@
 // by sending an email to info@swedishembedded.com.
 
 //! Validating a project's tasks: each read from its files, then the ones
-//! that hold run on this machine's execution worker (doing nothing, and the
-//! reference solution), every result appended to the project's records
+//! that hold run on this machine's execution worker (doing nothing, the
+//! reference solution, and each attack of the catalogue in the task's own
+//! sandbox), every result appended to the project's records
 //! ([`splinter_factory::task_validation`]).
 
 use std::collections::BTreeMap;
@@ -97,6 +98,7 @@ pub fn validate_tasks(config: &Config, request: &ValidateRequest) -> Result<Vali
                 let pending = Pending {
                     revision: task.revision.clone(),
                     has_reference: task.has_reference,
+                    answers: task.answers.clone(),
                     checks,
                 };
                 by_collection
@@ -112,6 +114,12 @@ pub fn validate_tasks(config: &Config, request: &ValidateRequest) -> Result<Vali
             .filter(|(_, p)| p.checks.iter().all(|c| c.outcome == Outcome::Passed))
             .map(|(s, p)| (s.id.clone(), p.has_reference))
             .collect();
+        let answers: BTreeMap<String, BTreeMap<String, String>> = tasks
+            .iter()
+            .filter(|(s, _)| runnable.contains_key(&s.id))
+            .map(|(s, p)| (s.id.clone(), p.answers.clone()))
+            .collect();
+        let probes = task_validation::probes(&answers);
         let mut executed = BTreeMap::new();
         let mut run = None;
         if !runnable.is_empty() {
@@ -120,8 +128,15 @@ pub fn validate_tasks(config: &Config, request: &ValidateRequest) -> Result<Vali
                     .seed
                     .unwrap_or_else(|| splinter_model::seed::draw().value())
             });
-            let dir = attempt(config, &collection, &runnable, &environment, drawn, request)?;
-            executed = task_validation::checks_from_run(&dir.0, &runnable, &dir.1);
+            let planned = Planned {
+                collection: &collection,
+                tasks: &runnable,
+                probes: &probes,
+                environment: &environment,
+                seed: drawn,
+            };
+            let dir = attempt(config, &planned, request)?;
+            executed = task_validation::checks_from_run(&dir.0, &runnable, &probes, &dir.1);
             runs.push(dir.0.clone());
             run = Some(dir.0);
         }
@@ -157,7 +172,18 @@ pub fn validate_tasks(config: &Config, request: &ValidateRequest) -> Result<Vali
 struct Pending {
     revision: splinter_core::digest::Digest,
     has_reference: bool,
+    answers: BTreeMap<String, String>,
     checks: Vec<Check>,
+}
+
+/// The attempts of one collection's tasks: what [`attempt`] makes.
+struct Planned<'a> {
+    collection: &'a str,
+    /// The tasks, by id, with whether each holds a reference solution.
+    tasks: &'a BTreeMap<String, bool>,
+    probes: &'a [task_validation::PlannedProbe],
+    environment: &'a str,
+    seed: u64,
 }
 
 fn failed(name: &str, why: String) -> Check {
@@ -200,24 +226,30 @@ fn targets(project: &Path, references: &[String]) -> Result<Vec<(String, TaskSou
         .collect()
 }
 
-/// Makes the attempts of `tasks` of `collection` in a run: the run
-/// directory, and why their checks were not made when the run did not get
-/// that far (empty when it finished).
+/// Makes the attempts `planned` says in a run: the run directory, and why
+/// their checks were not made when the run did not get that far (empty
+/// when it finished).
 fn attempt(
     config: &Config,
-    collection: &str,
-    tasks: &BTreeMap<String, bool>,
-    environment: &str,
-    seed: u64,
+    planned: &Planned<'_>,
     request: &ValidateRequest,
 ) -> Result<(PathBuf, String), Error> {
-    let ids: Vec<String> = tasks.keys().cloned().collect();
-    let with_reference: Vec<String> = tasks
+    let collection = planned.collection;
+    let ids: Vec<String> = planned.tasks.keys().cloned().collect();
+    let with_reference: Vec<String> = planned
+        .tasks
         .iter()
         .filter(|(_, has)| **has)
         .map(|(id, _)| id.clone())
         .collect();
-    let text = task_validation::recipe(collection, &ids, &with_reference, environment, seed);
+    let text = task_validation::recipe(
+        collection,
+        &ids,
+        &with_reference,
+        planned.probes,
+        planned.environment,
+        planned.seed,
+    );
     let project = &config.working_dir;
     let resolved = crate::factory::resolve_text(config, project, &text, &BoundInputs::default())
         .map_err(|e| Error::Refused(e.to_string()))?;

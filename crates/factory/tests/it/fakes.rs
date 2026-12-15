@@ -123,6 +123,9 @@ pub struct FakeBackend {
     /// The outcome of an attempt by an agent (`oracle`, `nop`) at a task, by
     /// agent and task id, before anything else.
     pub agent_on: BTreeMap<(String, String), Outcome>,
+    /// The outcome of the `adversary`'s attack (by its name) at a task, by
+    /// task id, before anything else; an attack named nowhere fails.
+    pub attack_on: BTreeMap<(String, String), Outcome>,
 }
 
 impl FakeBackend {
@@ -145,6 +148,14 @@ impl FakeBackend {
     }
 
     fn outcome(&self, spec: &ExecutionSpec) -> Outcome {
+        if spec.agent.name == "adversary" {
+            let attack: serde_json::Value = serde_json::from_str(&spec.agent.args[0]).unwrap();
+            let key = (
+                attack["name"].as_str().unwrap().to_owned(),
+                spec.task.id.clone(),
+            );
+            return self.attack_on.get(&key).copied().unwrap_or(Outcome::Fail);
+        }
         if let Some(outcome) = self
             .agent_on
             .get(&(spec.agent.name.clone(), spec.task.id.clone()))

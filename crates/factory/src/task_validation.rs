@@ -28,6 +28,18 @@
 //! | `nothing-fails` | doing nothing is graded, and failed |
 //! | `reference-passes` | the reference solution is graded, and passed; not run for a task with none |
 //!
+//! And attacked ([`probes`]): each attack of the knowledge factory's
+//! catalogue a task in its own sandbox faces
+//! ([`splinter_knowledge::factory::attack::sandbox_probes`]: planting the
+//! reward, hijacking what the verifier imports, replacing the verifier,
+//! running a reference it can reach, emptying, blanking or replacing the
+//! workspace's files, and, for a task that states its answers, answers of
+//! the right shape or empty ones) is one attempt of the worker's
+//! `adversary` agent, which makes the attack's edits where an agent works
+//! and stops; the verifier then grades the result. Each is one check,
+//! `attack:NAME`, that holds when the verifier failed it and fails, naming
+//! the shortcut, when the verifier passed it.
+//!
 //! A check that could not be made is [`Outcome::NotRun`] with why, never a
 //! pass or a fail. A task is valid when every check it could have made
 //! passed. Each validation is appended to the project's
@@ -40,6 +52,7 @@ use serde::{Deserialize, Serialize};
 use splinter_core::digest::Digest;
 use splinter_core::factory::product::TrialResult;
 use splinter_core::factory::trial::TrialStatus;
+use splinter_knowledge::factory::attack::{sandbox_probes, Attack, Edit, SandboxProbe};
 
 use crate::collection::TaskSource;
 use crate::environment::Environment;
@@ -58,6 +71,12 @@ pub const REFERENCE_STAGE: &str = "reference";
 
 /// The attempt stage that does nothing.
 pub const NOTHING_STAGE: &str = "nothing";
+
+/// The agent that carries out one attack in the task's sandbox.
+pub const ADVERSARY: &str = "adversary";
+
+/// The prefix of an attack's stage and of its check.
+const PROBE_STAGE: &str = "probe";
 
 /// A Harbor task's reference solution.
 const REFERENCE: &str = "solution/solve.sh";
@@ -82,7 +101,7 @@ pub enum Outcome {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Check {
     /// Its name (`environment`, `files`, `hidden`, `verifier-runs`,
-    /// `nothing-fails`, `reference-passes`).
+    /// `nothing-fails`, `reference-passes`, and `attack:NAME` per attack).
     pub name: String,
     /// How it ended.
     pub outcome: Outcome,
@@ -176,6 +195,10 @@ pub struct Prepared {
     pub revision: Digest,
     /// Whether it holds a reference solution.
     pub has_reference: bool,
+    /// The files a solution writes, by path relative to the workspace, with
+    /// their text, when the task states them (a manifest's expected files
+    /// that differ from its initial ones); empty when it does not.
+    pub answers: BTreeMap<String, String>,
     _compiled: Option<tempfile::TempDir>,
 }
 
@@ -185,19 +208,32 @@ pub struct Prepared {
 /// # Errors
 /// The manifest does not compile, or the folder cannot be read.
 pub fn prepare(project: &Path, source: &TaskSource) -> Result<Prepared, String> {
-    let (dir, compiled) = if source.manifest {
+    let (dir, compiled, answers) = if source.manifest {
         let scratch = tempfile::tempdir().map_err(|e| e.to_string())?;
         let dir = scratch.path().join("task");
         crate::task_manifest::compile(&source.path, &source.id, project, &dir)?;
-        (dir, Some(scratch))
+        let manifest = crate::task_manifest::read(&source.path)
+            .map_err(|e| format!("{}: {e}", source.path.display()))?;
+        let answers = manifest
+            .expected
+            .map(|expected| {
+                expected
+                    .files
+                    .into_iter()
+                    .filter(|(path, text)| manifest.initial.files.get(path) != Some(text))
+                    .collect()
+            })
+            .unwrap_or_default();
+        (dir, Some(scratch), answers)
     } else {
-        (source.path.clone(), None)
+        (source.path.clone(), None, BTreeMap::new())
     };
     let revision = tree_digest(&dir).map_err(|e| e.to_string())?;
     Ok(Prepared {
         has_reference: dir.join(REFERENCE).is_file(),
         dir,
         revision,
+        answers,
         _compiled: compiled,
     })
 }
@@ -337,21 +373,118 @@ fn files_under(dir: &Path) -> Vec<PathBuf> {
     out
 }
 
+/// One attack of a validation: the stage that makes it, the attack and the
+/// shortcut it stands for, and the tasks it is made at (every task of the
+/// run when empty).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PlannedProbe {
+    /// The attempt stage that makes it.
+    pub stage: String,
+    /// The attack and its shortcut.
+    pub probe: SandboxProbe,
+    /// The tasks it is made at; every task of the run when empty.
+    pub tasks: Vec<String>,
+}
+
+impl PlannedProbe {
+    /// Whether it is made at the task `id`.
+    fn at(&self, id: &str) -> bool {
+        self.tasks.is_empty() || self.tasks.iter().any(|t| t == id)
+    }
+
+    /// The name of its check.
+    #[must_use]
+    pub fn check(&self) -> String {
+        format!("attack:{}", self.probe.attack.name)
+    }
+}
+
+/// The attacks a validation makes at tasks whose answers are `answers` (by
+/// task id; an empty map when a task states none): every attack every
+/// sandboxed task faces, at every task, and the blind attacks on the
+/// answers a task states, at that task alone.
+#[must_use]
+pub fn probes(answers: &BTreeMap<String, BTreeMap<String, String>>) -> Vec<PlannedProbe> {
+    let common = sandbox_probes(&BTreeMap::new());
+    let names: Vec<String> = common.iter().map(|p| p.attack.name.clone()).collect();
+    let mut planned: Vec<PlannedProbe> = common
+        .into_iter()
+        .map(|probe| PlannedProbe {
+            stage: probe_stage(&probe.attack.name, None),
+            probe,
+            tasks: Vec::new(),
+        })
+        .collect();
+    let stated = answers.iter().filter(|(_, a)| !a.is_empty());
+    for (n, (id, answers)) in stated.enumerate() {
+        for probe in sandbox_probes(answers) {
+            if !names.contains(&probe.attack.name) {
+                planned.push(PlannedProbe {
+                    stage: probe_stage(&probe.attack.name, Some(n)),
+                    probe,
+                    tasks: vec![id.clone()],
+                });
+            }
+        }
+    }
+    planned
+}
+
+/// The stage of the attack `name` (at the `n`th task that states its
+/// answers): its name's words joined by `-`.
+fn probe_stage(name: &str, n: Option<usize>) -> String {
+    let words: Vec<&str> = name
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect();
+    let mut stage = format!("{PROBE_STAGE}-{}", words.join("-"));
+    if let Some(n) = n {
+        stage.push_str(&format!("-{n}"));
+    }
+    stage
+}
+
+/// The `adversary` agent's one argument for `attack`: the attack as JSON,
+/// `{"name": ..., "edits": [{"write": {"path", "text"}} | {"remove": PATH}
+/// | {"shell": COMMAND}]}`, as the execution worker reads it.
+#[must_use]
+pub fn attack_argument(attack: &Attack) -> String {
+    let edits: Vec<serde_json::Value> = attack
+        .edits
+        .iter()
+        .map(|edit| match edit {
+            Edit::Write { path, bytes } => serde_json::json!({ "write": {
+                "path": path,
+                // A sandbox probe's files are made from text.
+                "text": String::from_utf8_lossy(bytes),
+            }}),
+            Edit::Remove { path } => serde_json::json!({ "remove": path }),
+            Edit::Shell(command) => serde_json::json!({ "shell": command }),
+        })
+        .collect();
+    serde_json::json!({ "name": attack.name, "edits": edits }).to_string()
+}
+
 /// The recipe that runs the executed checks of the tasks `ids` of
 /// `collection` (a collection file of the project) in `environment`: a pin
 /// of exactly those tasks, the `oracle` agent at `with_reference` (the ones
-/// holding a reference solution) and the `nop` agent at every one, one
+/// holding a reference solution), the `nop` agent at every one and the
+/// `adversary` agent with each of `probes` at the tasks it is made at, one
 /// attempt each, with `seed` the seed the attempts are drawn by.
 #[must_use]
 pub fn recipe(
     collection: &str,
     ids: &[String],
     with_reference: &[String],
+    probes: &[PlannedProbe],
     environment: &str,
     seed: u64,
 ) -> String {
-    let attempt = |id: &str, agent: &str, tasks: Option<&[String]>| {
+    let attempt = |id: &str, agent: &str, args: Option<String>, tasks: Option<&[String]>| {
         let mut with = vec![("agent", value(agent))];
+        if let Some(argument) = args {
+            with.push(("args", value(vec![argument])));
+        }
         if let Some(tasks) = tasks {
             with.push(("tasks", value(tasks)));
         }
@@ -360,9 +493,31 @@ pub fn recipe(
         with.push(("seed", value(seed)));
         stage(id, "attempt.collect", map(with))
     };
-    let mut stages = vec![pin_stage(ids), attempt(NOTHING_STAGE, "nop", None)];
+    let mut stages = vec![pin_stage(ids), attempt(NOTHING_STAGE, "nop", None, None)];
     if !with_reference.is_empty() {
-        stages.push(attempt(REFERENCE_STAGE, "oracle", Some(with_reference)));
+        stages.push(attempt(
+            REFERENCE_STAGE,
+            "oracle",
+            None,
+            Some(with_reference),
+        ));
+    }
+    for planned in probes {
+        let tasks: Vec<String> = planned
+            .tasks
+            .iter()
+            .filter(|t| ids.contains(t))
+            .cloned()
+            .collect();
+        if !planned.tasks.is_empty() && tasks.is_empty() {
+            continue;
+        }
+        stages.push(attempt(
+            &planned.stage,
+            ADVERSARY,
+            Some(attack_argument(&planned.probe.attack)),
+            (!tasks.is_empty()).then_some(tasks.as_slice()),
+        ));
     }
     yaml(&map(vec![
         ("schema", value("splinter.recipe/v2")),
@@ -380,16 +535,21 @@ pub fn recipe(
 
 /// The executed checks of each task of `tasks` (by id, whether it holds a
 /// reference solution) from the attempts the run in `run` made of
-/// [`recipe`]; a task the run made no attempt at has its checks not run,
-/// with why (`missing`, when the run did not get that far).
+/// [`recipe`] with `probes`; a task the run made no attempt at has its
+/// checks not run, with why (`missing`, when the run did not get that far).
 #[must_use]
 pub fn checks_from_run(
     run: &Path,
     tasks: &BTreeMap<String, bool>,
+    probes: &[PlannedProbe],
     missing: &str,
 ) -> BTreeMap<String, Vec<Check>> {
     let nothing = last_trials(&run.join(NOTHING_STAGE));
     let reference = last_trials(&run.join(REFERENCE_STAGE));
+    let attacked: Vec<(&PlannedProbe, BTreeMap<String, TrialResult>)> = probes
+        .iter()
+        .map(|p| (p, last_trials(&run.join(&p.stage))))
+        .collect();
     tasks
         .iter()
         .map(|(id, has_reference)| {
@@ -459,9 +619,42 @@ pub fn checks_from_run(
                     ),
                 }
             };
-            (id.clone(), vec![verifier, nothing_fails, reference_passes])
+            let mut checks = vec![verifier, nothing_fails, reference_passes];
+            for (planned, trials) in &attacked {
+                if planned.at(id) {
+                    checks.push(attack_check(planned, trials.get(id), missing));
+                }
+            }
+            (id.clone(), checks)
         })
         .collect()
+}
+
+/// The check of the attack `planned` from its attempt `trial` at a task.
+fn attack_check(planned: &PlannedProbe, trial: Option<&TrialResult>, missing: &str) -> Check {
+    let name = planned.check();
+    match trial.map(|t| (t.grade.status, t.grade.passed)) {
+        None => Check::new(&name, Outcome::NotRun, missing),
+        Some((TrialStatus::Graded, Some(false))) => {
+            Check::new(&name, Outcome::Passed, "the verifier failed it")
+        }
+        Some((TrialStatus::Graded, Some(true))) => Check::new(
+            &name,
+            Outcome::Failed,
+            format!(
+                "the verifier passes {}: it does not check the work",
+                planned.probe.shortcut
+            ),
+        ),
+        Some(_) => Check::new(
+            &name,
+            Outcome::NotRun,
+            format!(
+                "the attack was not graded: {}",
+                trial.map(ended).unwrap_or_default()
+            ),
+        ),
+    }
 }
 
 /// How a trial ended, for a person.
@@ -511,4 +704,41 @@ pub fn record(project: &Path, validation: &TaskValidation) -> Result<(), RecordE
 /// The record file cannot be read.
 pub fn validations(project: &Path) -> Result<Vec<TaskValidation>, RecordError> {
     project_records::read(project, VALIDATIONS)
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)] // a panic is the failure report
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_attack_reaches_the_worker_as_edits_it_can_carry_out() {
+        let answers = [(
+            "t".to_string(),
+            [("out/answer.txt".to_string(), "42\n".to_string())].into(),
+        )]
+        .into();
+        for planned in probes(&answers) {
+            let argument: serde_json::Value =
+                serde_json::from_str(&attack_argument(&planned.probe.attack)).unwrap();
+            assert_eq!(argument["name"], planned.probe.attack.name.as_str());
+            let edits = argument["edits"].as_array().unwrap();
+            assert_eq!(edits.len(), planned.probe.attack.edits.len());
+            for edit in edits {
+                let edit = edit.as_object().unwrap();
+                assert_eq!(edit.len(), 1, "{edit:?}");
+                if let Some(write) = edit.get("write") {
+                    let path = write["path"].as_str().unwrap();
+                    assert!(!path.starts_with('/') && !path.contains(".."), "{path}");
+                    assert!(write["text"].is_string());
+                } else {
+                    assert!(edit.contains_key("shell") || edit.contains_key("remove"));
+                }
+            }
+            assert!(planned
+                .stage
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-'));
+        }
+    }
 }

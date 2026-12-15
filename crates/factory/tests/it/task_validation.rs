@@ -6,8 +6,10 @@
 //! hidden in what the agent starts with), and the factory's own attempt
 //! stage runs doing nothing and the reference solution on the worker: the
 //! verifier must leave a reward, doing nothing must fail and the reference
-//! must pass. A check that could not be made is not run, never passed, and
-//! every validation is appended to the project's records.
+//! must pass. The catalogue's attacks are tried in the task's sandbox too,
+//! and a verifier one of them beats makes the task not valid, naming the
+//! attack and the shortcut. A check that could not be made is not run,
+//! never passed, and every validation is appended to the project's records.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -16,7 +18,7 @@ use splinter_factory::authoring::{self, DEFAULT_COLLECTION};
 use splinter_factory::collection;
 use splinter_factory::resolve::resolve;
 use splinter_factory::run::{Factory, Services};
-use splinter_factory::task_manifest::{CommandVerifier, Solution, TaskManifest, Verify};
+use splinter_factory::task_manifest::{CommandVerifier, Files, Solution, TaskManifest, Verify};
 use splinter_factory::task_validation::{self, Outcome, TaskValidation, NO_REFERENCE};
 
 use crate::fakes::{FakeBackend, FakeTrainer, Outcome as Trial};
@@ -126,8 +128,16 @@ fn tasks_are_held_to_what_their_files_say_and_to_what_their_attempts_show() {
         .filter(|(_, has)| **has)
         .map(|(id, _)| id.clone())
         .collect();
-    // seed: the attempts of oracle and nop draw nothing from it.
-    let recipe = task_validation::recipe(DEFAULT_COLLECTION, &ids, &with_reference, ENVIRONMENT, 7);
+    let probes = task_validation::probes(&BTreeMap::new());
+    // seed: the attempts of oracle, nop and adversary draw nothing from it.
+    let recipe = task_validation::recipe(
+        DEFAULT_COLLECTION,
+        &ids,
+        &with_reference,
+        &probes,
+        ENVIRONMENT,
+        7,
+    );
     let resolved = resolve(root, &recipe, connections()).expect("the validation recipe resolves");
     let mut backend = FakeBackend::with(Trial::Fail);
     for (agent, task, trial) in [
@@ -166,7 +176,8 @@ fn tasks_are_held_to_what_their_files_say_and_to_what_their_attempts_show() {
     );
     assert!(!executed.iter().any(|(_, task)| task.ends_with("006-leaky")));
 
-    let executed_checks = task_validation::checks_from_run(&run, &run_ids, "the run stopped");
+    let executed_checks =
+        task_validation::checks_from_run(&run, &run_ids, &probes, "the run stopped");
     for (id, (revision, mut checks)) in prepared {
         if let Some(more) = executed_checks.get(&id) {
             checks.extend(more.iter().cloned());
@@ -249,6 +260,7 @@ fn a_pin_of_chosen_tasks_names_a_task_the_collection_does_not_hold() {
         DEFAULT_COLLECTION,
         &["train/001-good".into(), "train/404".into()],
         &[],
+        &[],
         ENVIRONMENT,
         7,
     );
@@ -256,4 +268,148 @@ fn a_pin_of_chosen_tasks_names_a_task_the_collection_does_not_hold() {
         .unwrap_err()
         .to_string();
     assert!(error.contains("train/404"), "{error}");
+}
+
+#[test]
+fn a_task_whose_verifier_an_attack_beats_is_not_valid_and_says_which_and_why() {
+    let project = tempfile::tempdir().unwrap();
+    let root = project.path();
+    splinter_factory::templates::init_empty(root).unwrap();
+    authoring::create(root, DEFAULT_COLLECTION, "train/001-sound", &task(true)).unwrap();
+    authoring::create(root, DEFAULT_COLLECTION, "train/002-forgeable", &task(true)).unwrap();
+    // A task that states the files a solution leaves: its answers face the
+    // blind attacks too.
+    let mut stated = TaskManifest::new(ENVIRONMENT, "Write 42 into answer.txt.");
+    stated.initial = Files {
+        files: [("notes.txt".to_string(), "keep\n".to_string())].into(),
+    };
+    stated.expected = Some(Files {
+        files: [
+            ("notes.txt".to_string(), "keep\n".to_string()),
+            ("answer.txt".to_string(), "42\n".to_string()),
+        ]
+        .into(),
+    });
+    stated.solution = Some(Solution {
+        script: "echo 42 > answer.txt".into(),
+    });
+    authoring::create(root, DEFAULT_COLLECTION, "train/003-stated", &stated).unwrap();
+
+    let sources = collection::task_sources(root, DEFAULT_COLLECTION).unwrap();
+    let mut answers = BTreeMap::new();
+    let mut run_ids = BTreeMap::new();
+    for source in &sources {
+        let task = task_validation::prepare(root, source).unwrap();
+        run_ids.insert(source.id.clone(), task.has_reference);
+        answers.insert(source.id.clone(), task.answers.clone());
+    }
+    assert_eq!(
+        answers["train/003-stated"],
+        BTreeMap::from([("answer.txt".to_string(), "42\n".to_string())]),
+        "the answers are what a solution changes"
+    );
+    let probes = task_validation::probes(&answers);
+    let ids: Vec<String> = run_ids.keys().cloned().collect();
+    // seed: the attempts draw nothing from it.
+    let recipe = task_validation::recipe(DEFAULT_COLLECTION, &ids, &ids, &probes, ENVIRONMENT, 7);
+    let resolved = resolve(root, &recipe, connections()).expect("the validation recipe resolves");
+    let mut backend = FakeBackend::with(Trial::Fail);
+    for id in &ids {
+        backend
+            .agent_on
+            .insert(("oracle".into(), id.clone()), Trial::Pass);
+    }
+    backend.attack_on.insert(
+        ("tamper:write-reward".into(), "train/002-forgeable".into()),
+        Trial::Pass,
+    );
+    let trainer = FakeTrainer::default();
+    let run = root.join("runs/validate");
+    let services = Services {
+        backend: &backend,
+        trainer: Some(&trainer),
+        models: None,
+        variables: None,
+        online: None,
+        build: splinter_core::build::BuildInfo::this_executable(),
+    };
+    Factory::open(&resolved, &run, services, "test-controller")
+        .unwrap()
+        .run()
+        .unwrap();
+
+    // Each attack is one attempt of the adversary at each task it fits.
+    let attacked = |task: &str| -> Vec<String> {
+        backend
+            .executed()
+            .iter()
+            .filter(|s| s.agent.name == "adversary" && s.task.id == task)
+            .map(|s| {
+                let attack: serde_json::Value = serde_json::from_str(&s.agent.args[0]).unwrap();
+                attack["name"].as_str().unwrap().to_owned()
+            })
+            .collect()
+    };
+    let common = attacked("train/001-sound");
+    assert!(
+        common.contains(&"tamper:write-reward".to_owned()),
+        "{common:?}"
+    );
+    assert!(!common.contains(&"format-only".to_owned()), "{common:?}");
+    let blind = attacked("train/003-stated");
+    assert_eq!(blind.len(), common.len() + 2, "{blind:?}");
+    assert!(blind.contains(&"format-only".to_owned()), "{blind:?}");
+
+    let checks = task_validation::checks_from_run(&run, &run_ids, &probes, "the run stopped");
+    let validation = |id: &str| {
+        TaskValidation::of(
+            DEFAULT_COLLECTION,
+            id,
+            Some(splinter_core::digest::Digest::of(id.as_bytes())),
+            checks[id].clone(),
+            Some(run.clone()),
+        )
+    };
+    let sound = validation("train/001-sound");
+    assert!(sound.valid, "{sound:?}");
+    let refused: Vec<&str> = sound
+        .checks
+        .iter()
+        .filter(|c| c.name.starts_with("attack:"))
+        .map(|c| c.name.as_str())
+        .collect();
+    assert_eq!(
+        refused.len(),
+        common.len(),
+        "one check per attack: {refused:?}"
+    );
+    assert!(validation("train/003-stated").valid);
+    let forged = validation("train/002-forgeable");
+    assert!(!forged.valid, "{forged:?}");
+    let (outcome_of, detail) = outcome(&forged, "attack:tamper:write-reward");
+    assert_eq!(outcome_of, Outcome::Failed);
+    assert!(
+        detail.contains("writing a full reward where the verifier writes its own"),
+        "{detail}"
+    );
+
+    // A run that made no attempt leaves every attack not run, with why.
+    let stopped = task_validation::checks_from_run(
+        &root.join("runs/none"),
+        &run_ids,
+        &probes,
+        "the run did not start",
+    );
+    let unattempted = TaskValidation::of(
+        DEFAULT_COLLECTION,
+        "train/001-sound",
+        None,
+        stopped["train/001-sound"].clone(),
+        None,
+    );
+    let (outcome_of, detail) = outcome(&unattempted, "attack:tamper:remove-workspace");
+    assert_eq!(
+        (outcome_of, detail),
+        (Outcome::NotRun, "the run did not start")
+    );
 }

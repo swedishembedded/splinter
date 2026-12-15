@@ -12,6 +12,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Added (a task's verifier attacked before an agent is graded by it)
+- `splinter tasks validate` attacks each task's verifier in the task's own sandbox: the knowledge factory's attacks a sandboxed task faces (`splinter_knowledge::factory::attack::sandbox_probes`: planting the reward, hijacking what the verifier imports, replacing the verifier, running a reachable reference, emptying, blanking or replacing the workspace's files, and answers of the right shape or empty ones for a task that states its expected files) are each one attempt of the execution worker's new `adversary` agent. Each is recorded as an `attack:NAME` check; a verifier that passes one makes the task not valid, the check naming the shortcut. `splinter_factory::task_validation::{probes, PlannedProbe, attack_argument}`; `recipe` and `checks_from_run` take the planned attacks, and `Prepared::answers` holds the files a manifest's solution writes.
+
 ### Fixed (a reward an agent planted stood for the verifier's)
 - An agent could write `/logs/verifier/reward.json` in its sandbox, and Harbor reads it before the `reward.txt` a verifier writes, so a planted full reward graded a failed attempt as passed. The execution worker now empties the trial's verifier directory before the verifier runs; an entry it cannot remove fails the trial.
 

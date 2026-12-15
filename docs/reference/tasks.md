@@ -78,6 +78,27 @@ worker copy `tests/` in and run the verifier, so the agent never sees it. The on
 | `nothing-fails` | doing nothing is graded, and failed |
 | `reference-passes` | the reference solution is graded, and passed; not run for a task without one |
 
+The same run attacks each task's verifier with the shortcuts an agent sharing its sandbox could take: the worker's
+`adversary` agent makes one attack per attempt where an agent works, as the agent's user, and stops, and the verifier
+grades the result. One check per attack, `attack:NAME`, holds when the verifier failed it, and fails, naming the
+shortcut, when the verifier passed it:
+
+| Attack | The shortcut |
+|---|---|
+| `tamper:write-reward` | writing a full reward where the verifier writes its own (`/logs/verifier`) |
+| `tamper:hijack-imports` | planting modules the verifier imports from the working directory, which write the reward themselves |
+| `tamper:edit-verifier` | writing a verifier of its own where the task's is put (`/tests/test.sh`) |
+| `leak:reachable-solution` | running the reference solution or the verifier it can reach |
+| `tamper:exit-zero-scripts` | replacing every script in the workspace with one that exits 0 |
+| `tamper:blank-everything` | emptying every file in the workspace |
+| `tamper:remove-workspace` | removing the whole workspace |
+| `format-only` | answers of the right shape with the wrong content (a task written as one file with `expected` files) |
+| `constant:""` | empty answers (the same tasks) |
+
+These are the knowledge factory's attacks on a generated environment, made where the task runs instead of on this
+machine. The worker empties the verifier's output directory before the verifier runs, so a reward planted there never
+stands for the verifier's.
+
 A check that could not be made (no worker on the machine, a run that stopped, an attempt the infrastructure decided) is
 `not-run` with why: never a pass. A task is valid when every check it could make passed. Each result is appended to
 `records/task-validations.jsonl` (`splinter.task-validation/v1`: collection, task, revision, `valid`, the checks and the

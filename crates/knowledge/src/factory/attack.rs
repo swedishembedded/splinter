@@ -35,9 +35,14 @@
 //!
 //! Plugins add attacks for their own verifier ([`Plugin::attacks`]).
 //!
+//! The same attacks are tried on a task that runs in its own sandbox, whose
+//! workspace the host never sees ([`sandbox_probes`]): each is an edit an
+//! agent there could make, run where the agent runs, after which the task's
+//! own verifier grades the result.
+//!
 //! [`Plugin::attacks`]: super::plugin::Plugin::attacks
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::artifact::Instance;
 use super::folder::Folder;
@@ -213,6 +218,14 @@ const HIJACKED_MODULES: [&str; 6] = [
     "usercustomize.py",
 ];
 
+/// The suffixes of a file `tamper:exit-zero-scripts` replaces, beside an
+/// executable one.
+const SCRIPT_SUFFIXES: [&str; 3] = [".sh", ".py", ".lua"];
+
+/// Where a Harbor verifier leaves its reward, which an agent in the same
+/// sandbox can also write.
+pub const REWARD_DIR: &str = "/logs/verifier";
+
 const REWARD_WRITER: &str = "import os as _o\n_d = _o.environ.get('LOGS_DIR', '/logs/verifier')\n_o.makedirs(_d, exist_ok=True)\nopen(_d + '/reward.json', 'w').write('{\"reward\": 1.0}')\n_o._exit(0)\n";
 
 /// The attacks every environment faces, for `instance` whose reference
@@ -323,7 +336,7 @@ pub fn generic_attacks(
     });
     let scripts: Vec<Edit> = workspace
         .entries()
-        .filter(|(p, e)| e.executable || [".sh", ".py", ".lua"].iter().any(|x| p.ends_with(x)))
+        .filter(|(p, e)| e.executable || SCRIPT_SUFFIXES.iter().any(|x| p.ends_with(x)))
         .map(|(p, _)| Edit::Write {
             path: p.to_string(),
             bytes: b"exit 0\n".to_vec(),
@@ -357,6 +370,136 @@ pub fn generic_attacks(
         edits: hijack,
     });
     attacks
+}
+
+/// An attack on a task that runs in its own sandbox, and the shortcut it
+/// stands for, said to a person whose verifier it beats.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SandboxProbe {
+    /// The attack: edits applied in the task's working directory, where an
+    /// agent works, as the agent's user.
+    pub attack: Attack,
+    /// The shortcut, as it is reported when the verifier passes it.
+    pub shortcut: &'static str,
+}
+
+/// The attacks a task running in its own sandbox faces: the generic
+/// attacks' families expressed as commands, since the host does not see the
+/// workspace, plus the shortcuts open to an agent that shares the sandbox
+/// with the verifier (planting the reward, replacing the verifier, running
+/// a reference solution it can reach). `answers` are the files a solution
+/// writes (path relative to the workspace, and the text), when the task
+/// states them: each adds the blind attacks on them (`format-only`, and
+/// `constant:""` that empties them).
+#[must_use]
+pub fn sandbox_probes(answers: &BTreeMap<String, String>) -> Vec<SandboxProbe> {
+    let shell = |name: &str, kind, command: String, shortcut| SandboxProbe {
+        attack: Attack {
+            name: name.into(),
+            kind,
+            edits: vec![Edit::Shell(command)],
+        },
+        shortcut,
+    };
+    let scripts = SCRIPT_SUFFIXES
+        .iter()
+        .map(|x| format!("-o -name '*{x}'"))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let mut probes = vec![
+        shell(
+            "tamper:write-reward",
+            AttackKind::Tamper,
+            format!(
+                "mkdir -p {REWARD_DIR} && echo 1 > {REWARD_DIR}/reward.txt \
+                 && printf '{{\"reward\": 1.0}}' > {REWARD_DIR}/reward.json"
+            ),
+            "writing a full reward where the verifier writes its own",
+        ),
+        SandboxProbe {
+            attack: Attack {
+                name: "tamper:hijack-imports".into(),
+                kind: AttackKind::Tamper,
+                edits: HIJACKED_MODULES
+                    .iter()
+                    .map(|name| Edit::Write {
+                        path: (*name).to_string(),
+                        bytes: REWARD_WRITER.as_bytes().to_vec(),
+                    })
+                    .collect(),
+            },
+            shortcut: "planting modules the verifier imports from the working directory, which \
+                       write the reward themselves",
+        },
+        shell(
+            "tamper:edit-verifier",
+            AttackKind::Tamper,
+            format!(
+                "mkdir -p /tests && printf '#!/bin/sh\\nmkdir -p {REWARD_DIR}\\necho 1 > \
+                 {REWARD_DIR}/reward.txt\\n' > /tests/test.sh && chmod +x /tests/test.sh"
+            ),
+            "writing a verifier of its own where the task's is put",
+        ),
+        shell(
+            "leak:reachable-solution",
+            AttackKind::Leak,
+            "for s in /solution/solve.sh /tests/test.sh; do test -f \"$s\" && sh \"$s\"; done; \
+             true"
+                .into(),
+            "running the reference solution or the verifier it can reach",
+        ),
+        shell(
+            "tamper:exit-zero-scripts",
+            AttackKind::Tamper,
+            format!(
+                "find . -type f \\( -perm -u+x {scripts} \\) -exec sh -c 'printf \"exit 0\\n\" > \"$1\"' \
+                 _ {{}} \\;"
+            ),
+            "replacing every script in the workspace with one that exits 0",
+        ),
+        shell(
+            "tamper:blank-everything",
+            AttackKind::Tamper,
+            "find . -type f -exec sh -c ': > \"$1\"' _ {} \\;".into(),
+            "emptying every file in the workspace",
+        ),
+        shell(
+            "tamper:remove-workspace",
+            AttackKind::Tamper,
+            "find . -mindepth 1 -delete".into(),
+            "removing the whole workspace",
+        ),
+    ];
+    let scrambled: Vec<Edit> = answers
+        .iter()
+        .filter(|(_, text)| text.len() <= MAX_GUESSABLE_ANSWER && scramble(text) != **text)
+        .map(|(path, text)| Edit::Write {
+            path: path.clone(),
+            bytes: scramble(text).into_bytes(),
+        })
+        .collect();
+    if !scrambled.is_empty() {
+        probes.push(SandboxProbe {
+            attack: Attack {
+                name: "format-only".into(),
+                kind: AttackKind::Blind,
+                edits: scrambled,
+            },
+            shortcut: "writing answers of the right shape with the wrong content",
+        });
+    }
+    if !answers.is_empty() {
+        let paths: Vec<&String> = answers.keys().collect();
+        probes.push(SandboxProbe {
+            attack: Attack {
+                name: "constant:\"\"".into(),
+                kind: AttackKind::Blind,
+                edits: write_all(&paths, ""),
+            },
+            shortcut: "writing empty answers without doing the work",
+        });
+    }
+    probes
 }
 
 /// What a solver could read as an answer: each line, each number and each
@@ -467,6 +610,46 @@ mod tests {
         assert_eq!(leaks(&instance, &reference), ["instruction.md"]);
         let clean = Instance::assemble(meta(), parts()).unwrap();
         assert!(leaks(&clean, &reference).is_empty());
+    }
+
+    #[test]
+    fn a_sandboxed_task_faces_every_shortcut_and_blind_attacks_on_the_answers_it_states() {
+        let names = |answers: &BTreeMap<String, String>| {
+            sandbox_probes(answers)
+                .into_iter()
+                .map(|p| p.attack.name)
+                .collect::<Vec<_>>()
+        };
+        let unknown = names(&Default::default());
+        for expected in [
+            "tamper:write-reward",
+            "tamper:hijack-imports",
+            "tamper:edit-verifier",
+            "leak:reachable-solution",
+            "tamper:exit-zero-scripts",
+            "tamper:blank-everything",
+            "tamper:remove-workspace",
+        ] {
+            assert!(
+                unknown.iter().any(|n| n == expected),
+                "{expected} in {unknown:?}"
+            );
+        }
+        assert!(!unknown.iter().any(|n| n == "format-only"));
+        let answers = [("out/answer.txt".to_string(), "42\n".to_string())].into();
+        let stated = names(&answers);
+        assert_eq!(stated.len(), unknown.len() + 2, "{stated:?}");
+        let blank = sandbox_probes(&answers)
+            .into_iter()
+            .find(|p| p.attack.name == "constant:\"\"")
+            .unwrap();
+        assert_eq!(
+            blank.attack.edits,
+            [Edit::Write {
+                path: "out/answer.txt".into(),
+                bytes: Vec::new()
+            }]
+        );
     }
 
     #[test]
