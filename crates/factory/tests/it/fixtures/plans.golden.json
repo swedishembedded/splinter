@@ -1697,6 +1697,11 @@
         ],
         "parameters": {
           "$defs": {
+            "Digest": {
+              "description": "A content address: blake3 or sha256, 64 lowercase hex digits.",
+              "pattern": "^(blake3|sha256):[0-9a-f]{64}$",
+              "type": "string"
+            },
             "SessionControl": {
               "description": "A negative control a `dataset.sessions` stage makes in place of the real\ntraining records.",
               "oneOf": [
@@ -1733,6 +1738,36 @@
                 {
                   "const": "exam",
                   "description": "The sessions held for examination.",
+                  "type": "string"
+                }
+              ]
+            },
+            "UsagePolicy": {
+              "description": "The usage-policy classification a source's data is under: the label a\nperson states, mapped by [`UsagePolicy::terms`] onto the three axes of\n[`Terms`]. The mapping is a decision recorded here, not inferred:\n\n| label | training | commercial use | redistribution |\n|---|---|---|---|\n| `redistributable` | allowed | allowed | allowed |\n| `research_only` | allowed | forbidden | forbidden |\n| `noncommercial` | allowed | forbidden | allowed |\n| `restricted_DUA` | allowed | forbidden | forbidden, plus the condition that the data use agreement governs every use |\n| `unknown` | unknown | unknown | unknown |\n\n`unknown` fails closed: no axis is allowed, so no release made from it is\ndistributable. A label allows training only where the data holder permits\nit; a source whose licence forbids training has no label here and is\nstated as explicit [`Terms`] instead.",
+              "oneOf": [
+                {
+                  "const": "redistributable",
+                  "description": "Free to use, release and pass on.",
+                  "type": "string"
+                },
+                {
+                  "const": "research_only",
+                  "description": "Research use only: no commercial use, no redistribution.",
+                  "type": "string"
+                },
+                {
+                  "const": "noncommercial",
+                  "description": "Any non-commercial use; may be passed on.",
+                  "type": "string"
+                },
+                {
+                  "const": "restricted_DUA",
+                  "description": "Held under a data use agreement that restricts every use.",
+                  "type": "string"
+                },
+                {
+                  "const": "unknown",
+                  "description": "Not stated or not read.",
                   "type": "string"
                 }
               ]
@@ -1827,6 +1862,17 @@
               "description": "The model role the records are for.",
               "type": "string"
             },
+            "usage_policy": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/UsagePolicy"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "What is stated about sessions that carry no usage record, such as the\noperator's own; a session with a record keeps the record's terms,\nwhich this can only narrow. Without it such a session is under unknown\nterms, and a dataset that holds one cannot be trained on."
+            },
             "validation": {
               "anyOf": [
                 {
@@ -1848,6 +1894,20 @@
                 "integer",
                 "null"
               ]
+            },
+            "withdrawn_grants": {
+              "description": "Grant references withdrawn: a session whose usage record names one is\nleft out and counted (`withdrawn` among the exclusions). A run does not\nread the workspace's withdrawal record, so the list is the recipe's.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "withdrawn_sessions": {
+              "description": "Session files withdrawn, by the SHA-256 of their bytes: each is left\nout and counted like a withdrawn grant's.",
+              "items": {
+                "$ref": "#/$defs/Digest"
+              },
+              "type": "array"
             }
           },
           "required": [
