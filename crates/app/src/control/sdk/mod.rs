@@ -324,6 +324,16 @@ impl SdkControl {
                 self.launched(&detached, &[], None)
             }
             Request::SaveDocument {
+                kind: kind @ DocumentKind::Written { .. },
+                text,
+            } => super::written::start_written(
+                self.config(),
+                &self.splinter.jobs(),
+                self.controller()?,
+                kind,
+                text,
+            )?,
+            Request::SaveDocument {
                 kind: DocumentKind::CurationBatch(_),
                 text,
             } => {

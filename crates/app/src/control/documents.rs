@@ -133,6 +133,20 @@ pub(super) fn open(config: &Config, kind: &DocumentKind) -> Outcome {
                      commit --edits` commits it; the recorded trajectory is unchanged"
                 .into(),
         },
+        DocumentKind::Written {
+            trial,
+            step,
+            kind: transformation,
+            ..
+        } => Outcome::DocumentOpened {
+            kind: kind.clone(),
+            text: super::written::starter(root, trial, *step, *transformation),
+            fields: Vec::new(),
+            origin: "what takes the recorded message's place in a counterfactual, as `splinter \
+                     trajectories transform --message FILE` reads it; the recorded trajectory is \
+                     unchanged"
+                .into(),
+        },
         DocumentKind::NewTask(_) => Outcome::DocumentOpened {
             kind: kind.clone(),
             text: Ok(super::tasks::starter()),
@@ -222,6 +236,7 @@ pub(super) fn check(config: &Config, kind: &DocumentKind, text: &str, generation
             step,
             insert,
         } => super::refine::message_check(root, trial, *step, *insert, text),
+        DocumentKind::Written { .. } => super::written::check(config, kind, text),
         DocumentKind::NewTask(reference) => {
             let (collection, id) = super::tasks::named(reference);
             super::tasks::check(root, collection, id, text, false)
@@ -261,6 +276,7 @@ pub(super) fn save(config: &Config, kind: &DocumentKind, text: &str) -> Result<O
         DocumentKind::TaskRun { .. }
         | DocumentKind::TaskVariants { .. }
         | DocumentKind::CurationBatch(_)
+        | DocumentKind::Written { .. }
         | DocumentKind::Training { .. } => {
             Err("a run is started as a detached job, not saved".into())
         }

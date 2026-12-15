@@ -31,6 +31,7 @@ mod sdk;
 mod sentence;
 mod tasks;
 mod training;
+mod written;
 
 pub use sdk::SdkControl;
 

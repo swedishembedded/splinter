@@ -11,7 +11,8 @@
 //! trajectory it shows: a branch at the selected message (`>`) or a
 //! generated correction of a failed step (`!`), each with a reason typed
 //! first; any transformation of the marked messages (`:transform KIND
-//! REASON`); a model asked for proposals (`:propose-transforms MODEL`) and
+//! REASON`, a corrected action or a replaced call written in the editor over
+//! the message); a model asked for proposals (`:propose-transforms MODEL`) and
 //! one accepted (`:accept-transform [PROPOSAL] [N]`); a counterfactual set
 //! beside its source (`:cf-compare [ID]`) and which side trains (`:train
 //! original|derived|both [ID] REASON`). Each leaves as an
@@ -24,6 +25,7 @@ use super::NOTICE_FOR;
 use crate::command::CounterfactualCmd;
 use crate::control::counterfactual::{CounterfactualAct, TEACHER_ROLE};
 use crate::control::Request;
+use crate::document::DocumentKind;
 use crate::ids::{Pane, RowId};
 use crate::model::{MessageId, Refinement, TrialKey};
 use crate::project::refinement::step_id;
@@ -107,6 +109,33 @@ fn make(
     })))
 }
 
+/// Opens the editor on the message that a corrected action or a replaced
+/// call is written over, the one message of `messages`.
+fn write(
+    state: &mut State,
+    trial: TrialKey,
+    messages: &[MessageId],
+    kind: TransformationKind,
+    reason: String,
+    now: Instant,
+    effects: &mut Vec<Effect>,
+) {
+    let [message] = messages else {
+        return say(
+            state,
+            format!("{kind} is written over one message: mark one or none"),
+            now,
+        );
+    };
+    let written = DocumentKind::Written {
+        trial: Box::new(trial),
+        step: message.step,
+        kind,
+        reason,
+    };
+    super::document::open(state, written, effects);
+}
+
 /// The typed reason of a counterfactual was submitted.
 pub(super) fn submit(
     state: &mut State,
@@ -152,6 +181,12 @@ pub(super) fn command(
             let Some((trial, messages)) = chosen(state, model) else {
                 return say(state, "select or mark messages once they are read", now);
             };
+            if matches!(
+                kind,
+                TransformationKind::CorrectAction | TransformationKind::ReplaceToolCall
+            ) {
+                return write(state, trial, &messages, kind, reason, now, effects);
+            }
             let messages = if kind.at(&[]).is_ok() {
                 Vec::new()
             } else {

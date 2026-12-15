@@ -16,6 +16,11 @@
 //! * `:transform KIND REASON` transforms the marked messages (else the
 //!   selected one); a transformation that names no message takes none, and
 //!   one given the wrong messages is refused before anything is asked.
+//! * `:transform correct-action REASON` and `:transform replace-tool-call
+//!   REASON` open the editor on the selected message, prefilled with it and
+//!   checked as the SDK checks a counterfactual; saving makes the
+//!   counterfactual from what was written and starts its run as a detached
+//!   job, which needs a controller.
 //! * `:cf-compare`, `:train SIDE REASON`, `:propose-transforms MODEL` and
 //!   `:accept-transform [PROPOSAL] [N]` ask for the comparison, the choice,
 //!   the proposals and their acceptance.
@@ -29,6 +34,7 @@
 
 use splinter_app::control::counterfactual::{CounterfactualAct, TEACHER_ROLE};
 use splinter_app::control::{Outcome, Request};
+use splinter_app::document::DocumentKind;
 use splinter_app::ids::View;
 use splinter_app::input::Key;
 use splinter_app::model::{CounterfactualLine, ProposalLine, Refinement, TrialKey};
@@ -36,9 +42,9 @@ use splinter_app::project::conversation_view;
 use splinter_app::state::Mode;
 use splinter_app::value::Slot;
 use splinter_app::Effect;
-use splinter_sdk::counterfactuals::{Trains, Transformation};
+use splinter_sdk::counterfactuals::{Trains, Transformation, TransformationKind};
 
-use crate::fixture::{key, model, Session, ENTER};
+use crate::fixture::{key, model, Session, ENTER, ESC};
 
 const TRACE: &str = "sha256:abababababababababababababababababababababababababababababababab";
 
@@ -253,6 +259,7 @@ fn a_read_only_session_refuses_every_change_and_names_the_command() {
     }
     for line in [
         "transform branch why",
+        "transform correct-action why",
         "train derived why",
         "accept-transform",
     ] {
@@ -348,4 +355,141 @@ fn the_demo_counterfactual_is_compared_and_refused_where_it_cannot_go_through_th
         before,
         "the run is left as it was"
     );
+}
+
+#[test]
+fn a_corrected_action_and_a_replaced_call_are_written_in_the_editor_on_the_selected_message() {
+    let mut s = session(false);
+    s.keys(&[Key::ch('j')]);
+    for (word, kind) in [
+        ("correct-action", TransformationKind::CorrectAction),
+        ("replace-tool-call", TransformationKind::ReplaceToolCall),
+    ] {
+        command(&mut s, &format!("transform {word} the command was wrong"));
+        let written = DocumentKind::Written {
+            trial: Box::new(trial()),
+            step: 2,
+            kind,
+            reason: "the command was wrong".into(),
+        };
+        assert_eq!(requests(&mut s), [Request::OpenDocument(written.clone())]);
+        let Mode::Document(form) = &s.state.mode else {
+            panic!("{:?}", s.state.mode);
+        };
+        assert_eq!(form.kind, written);
+        s.keys(&[ESC]);
+        assert!(matches!(s.state.mode, Mode::Normal));
+    }
+    // What is written replaces one message: two marked are refused before
+    // the editor opens.
+    s.keys(&[Key::ch('c'), Key::ch('k'), Key::ch('c')]);
+    command(&mut s, "transform correct-action two messages");
+    assert!(requests(&mut s).is_empty());
+    assert!(matches!(s.state.mode, Mode::Normal));
+    assert!(s
+        .state
+        .notice
+        .as_ref()
+        .unwrap()
+        .text
+        .contains("one message"));
+}
+
+#[test]
+fn a_written_action_is_prefilled_checked_as_the_sdk_checks_it_and_started_only_with_a_controller() {
+    use splinter_app::demo;
+    use splinter_sdk::trajectories::{NewCall, NewMessage, TrialName};
+
+    let dir = tempfile::tempdir().unwrap();
+    let project = demo::build(dir.path()).unwrap();
+    let config = splinter_sdk::Config::from_vars(|_| None, &project.root.join(".home"));
+    let control = demo::control(&project.root, &config, None, 3).unwrap();
+    let trial = TrialKey {
+        run: splinter_app::model::RunId(demo::RUN.into()),
+        stage: "local".into(),
+        pass: "local".into(),
+        task: "train/001-first".into(),
+        slot: 2,
+        attempt: 0,
+    };
+    let written = |kind| DocumentKind::Written {
+        trial: Box::new(trial.clone()),
+        step: 2,
+        kind,
+        reason: "the command was wrong".into(),
+    };
+    let checked = |kind: &DocumentKind, text: &str| match control.perform(&Request::CheckDocument {
+        kind: kind.clone(),
+        text: text.into(),
+        generation: 1,
+    }) {
+        Outcome::DocumentChecked {
+            problems, preview, ..
+        } => (problems, preview),
+        other => panic!("{other:?}"),
+    };
+    let opened = |kind: &DocumentKind| match control.perform(&Request::OpenDocument(kind.clone())) {
+        Outcome::DocumentOpened { text, .. } => text.unwrap(),
+        other => panic!("{other:?}"),
+    };
+
+    // The action is prefilled with the recorded one, its calls unanswered:
+    // a run records their results.
+    let action = written(TransformationKind::CorrectAction);
+    let written_action = opened(&action);
+    let message: NewMessage = serde_yaml::from_str(&written_action).unwrap();
+    assert_eq!(message.role, "assistant");
+    assert!(!message.tool_calls.is_empty(), "{written_action}");
+    assert!(message.tool_calls.iter().all(|c| c.result.is_none()));
+    let (problems, preview) = checked(&action, &written_action);
+    assert!(problems.is_empty(), "{problems:?}");
+    assert!(
+        preview.iter().any(|l| l.contains("detached job")),
+        "{preview:?}"
+    );
+    // The SDK's own refusals are the problems listed: a reply that calls no
+    // tool ends the attempt, and text that is no message does not read.
+    let (problems, _) = checked(&action, "role: assistant\ncontent: done\n");
+    assert!(
+        problems.iter().any(|p| p.contains("calls a tool")),
+        "{problems:?}"
+    );
+    let (problems, _) = checked(&action, "role: [");
+    assert!(
+        problems.iter().any(|p| p.contains("does not read")),
+        "{problems:?}"
+    );
+
+    // The recorded calls are prefilled as the calls that take their place.
+    let replace = written(TransformationKind::ReplaceToolCall);
+    let starter = opened(&replace);
+    let calls: Vec<NewCall> = serde_yaml::from_str(&starter).unwrap();
+    assert!(!calls.is_empty(), "{starter}");
+    let (problems, _) = checked(&replace, &starter);
+    assert!(problems.is_empty(), "{problems:?}");
+    let (problems, _) = checked(&replace, "[]");
+    assert!(
+        problems.iter().any(|p| p.contains("name the calls")),
+        "{problems:?}"
+    );
+
+    // Saving starts a run, so it needs a controller; nothing is made
+    // without one.
+    let Outcome::Failed { error, .. } = control.perform(&Request::SaveDocument {
+        kind: action,
+        text: written_action,
+    }) else {
+        panic!("refused");
+    };
+    assert!(error.contains("cannot name itself"), "{error}");
+    let made = splinter_sdk::counterfactuals::counterfactuals(
+        &project.root,
+        &TrialName {
+            run: project.root.join(demo::RUN),
+            stage: "local".into(),
+            slot: "local/train/001-first/2".into(),
+        },
+    )
+    .unwrap();
+    assert!(made.is_empty(), "{made:?}");
 }

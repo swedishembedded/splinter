@@ -20,6 +20,7 @@
 //! edit found no problem.
 
 use serde_yaml::{Mapping, Value as Yaml};
+use splinter_sdk::counterfactuals::TransformationKind;
 
 use crate::editor::TextEditor;
 use crate::model::TrialKey;
@@ -127,6 +128,22 @@ pub enum DocumentKind {
         /// replacing it.
         insert: bool,
     },
+    /// The message of a correct-action or replace-tool-call counterfactual
+    /// as a person writes it, over the recorded message of step `step`:
+    /// saving makes the counterfactual and starts its run as a detached job
+    /// (`splinter trajectories transform --message FILE`), the recorded
+    /// trajectory unchanged.
+    Written {
+        /// The trial.
+        trial: Box<TrialKey>,
+        /// The action corrected, or whose calls are replaced.
+        step: u64,
+        /// `correct-action` (the message) or `replace-tool-call` (the
+        /// calls).
+        kind: TransformationKind,
+        /// Why, recorded with the counterfactual.
+        reason: String,
+    },
 }
 
 /// What a batch's form starts from: the policy and the trajectories chosen.
@@ -187,6 +204,9 @@ impl DocumentKind {
             DocumentKind::Message { trial, step, .. } => {
                 format!("A message after step {step} of {}", trial.label())
             }
+            DocumentKind::Written {
+                trial, step, kind, ..
+            } => format!("{kind} at step {step} of {}", trial.label()),
         }
     }
 
@@ -219,6 +239,9 @@ impl DocumentKind {
             }
             DocumentKind::Message { .. } => {
                 "Commit it as a derived trajectory, the recorded one unchanged (Enter)"
+            }
+            DocumentKind::Written { .. } => {
+                "Make the counterfactual and run it as a detached job, the recorded one unchanged (Enter)"
             }
         }
     }
@@ -261,6 +284,12 @@ impl DocumentKind {
             ),
             DocumentKind::Message { trial, .. } => format!(
                 "`splinter trajectories commit {} --stage {} --slot SLOT --edits FILE` commits it",
+                trial.run.0, trial.stage
+            ),
+            DocumentKind::Written {
+                trial, step, kind, ..
+            } => format!(
+                "`splinter trajectories transform {} --stage {} --slot SLOT --kind {kind} --step {step} --message FILE` makes it",
                 trial.run.0, trial.stage
             ),
         }

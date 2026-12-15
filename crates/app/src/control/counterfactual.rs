@@ -134,7 +134,7 @@ fn short_text(digest: &str) -> String {
 }
 
 /// The SDK's name of `trial` in the project `root`.
-fn name(root: &Path, trial: &TrialKey) -> Result<TrialName, String> {
+pub(super) fn name(root: &Path, trial: &TrialKey) -> Result<TrialName, String> {
     let run = root.join(&trial.run.0);
     let slot = crate::slots::slot_of(&run, trial)?;
     Ok(TrialName {
@@ -198,7 +198,7 @@ pub(super) fn perform(
                 author,
                 proposal: None,
             };
-            start(config, jobs, controller()?, &request, teacher.clone())
+            start(config, jobs, controller()?, &request, teacher.clone()).map(Outcome::Done)
         }
         CounterfactualAct::Compare { id, .. } => {
             let id = pick(config, &trial, id.as_deref())?;
@@ -262,14 +262,15 @@ pub(super) fn perform(
     }
 }
 
-/// Makes `request`'s counterfactual and starts its run, the seed drawn.
-fn start(
+/// Makes `request`'s counterfactual and starts its run, the seed drawn;
+/// what was done, for the status line.
+pub(super) fn start(
     config: &Config,
     jobs: &Jobs<'_>,
     controller: &ControllerCommand,
     request: &CounterfactualRequest,
     teacher: Option<String>,
-) -> Result<Outcome, String> {
+) -> Result<String, String> {
     let seed = splinter_sdk::model::seed::draw().value();
     let settings = RunSettings {
         out: None,
@@ -285,12 +286,12 @@ fn start(
         .unwrap_or(&started.out)
         .display()
         .to_string();
-    Ok(Outcome::Done(clean_line(&format!(
+    Ok(clean_line(&format!(
         "{} made as {}; its run started as job {} into {out}; drew the run's seed = {seed}; the original is unchanged",
         request.transformation.kind(),
         short(&started.committed.id),
         short_text(&started.job.job.spec.to_string())
-    ))))
+    )))
 }
 
 fn accept(

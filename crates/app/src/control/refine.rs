@@ -221,17 +221,13 @@ pub(super) fn message_fields() -> Vec<DocField> {
     ]
 }
 
-/// The document a message's form starts from: the recorded agent message
-/// it replaces, or an empty one to add.
-pub(super) fn message_starter(
+/// The recorded agent message of step `step` of `trial`, as a person
+/// writes one.
+pub(super) fn recorded_message(
     root: &Path,
     trial: &TrialKey,
     step: u64,
-    insert: bool,
-) -> Result<String, String> {
-    if insert {
-        return Ok("role: assistant\ncontent: ''\ntool_calls: []\n".to_owned());
-    }
+) -> Result<NewMessage, String> {
     let named = name(root, trial)?;
     let page = query::Page::new(0, query::MAX_PAGE_SIZE).map_err(text)?;
     let detail = query::trial(&named.run, &named.stage, &named.slot, None, page).map_err(text)?;
@@ -239,7 +235,7 @@ pub(super) fn message_starter(
         .trace
         .and_then(|t| t.steps.items.into_iter().find(|s| s.step_id == step))
         .ok_or_else(|| format!("the trajectory has no step {step}"))?;
-    let message = NewMessage {
+    Ok(NewMessage {
         role: "assistant".into(),
         content: recorded.content,
         tool_calls: recorded
@@ -251,7 +247,21 @@ pub(super) fn message_starter(
                 result: c.result,
             })
             .collect(),
-    };
+    })
+}
+
+/// The document a message's form starts from: the recorded agent message
+/// it replaces, or an empty one to add.
+pub(super) fn message_starter(
+    root: &Path,
+    trial: &TrialKey,
+    step: u64,
+    insert: bool,
+) -> Result<String, String> {
+    if insert {
+        return Ok("role: assistant\ncontent: ''\ntool_calls: []\n".to_owned());
+    }
+    let message = recorded_message(root, trial, step)?;
     serde_yaml::to_string(&message)
         .map(|t| clean(&t))
         .map_err(text)

@@ -662,7 +662,11 @@ of dispositions not committed yet, or committed as a derived trajectory (its con
   the kept steps' tool calls again, lets the agent go on through sven, and has the task's verifier grade the end; the
   recorded trajectory is not changed. `:transform KIND REASON` makes any transformation of the marked messages (else
   the selected one): `branch`, `remove-redundant`, `remove-instructions`, `alternative-solution` (no message),
-  `inject-fault`, `shorten` (the first and last action of a span) or `generate-correction`. The projected record (`P`)
+  `inject-fault`, `shorten` (the first and last action of a span) or `generate-correction`. `:transform correct-action REASON` and `:transform
+  replace-tool-call REASON` open the editor on the selected message, prefilled with it (the action as a message, or its calls) and checked as the SDK checks a
+  counterfactual while it is typed; saving makes the counterfactual from what was written and starts its run as a
+  detached job, the recorded trajectory unchanged (`splinter trajectories transform --message FILE` reads the same
+  document). The projected record (`P`)
   lists each counterfactual with its transformation, branch point, run, evidence class and which side trains, and each
   proposal a model made. `:propose-transforms MODEL` asks a model for proposals as a detached batch;
   `:accept-transform [PROPOSAL] [N]` accepts the latest (or the one named, or one transformation of it), makes it and
