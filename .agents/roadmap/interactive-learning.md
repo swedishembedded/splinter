@@ -716,12 +716,51 @@ In order; each is usable on its own and ends in its acceptance.
   a capability judged its acceptance criteria whatever it required, so a
   release requiring only retention could not name the capability
   (`capability_acceptance`).
+  On a served model (`make test/e2e/workbench/served`, `qualify.py
+  --model`): the same procedure with sven on a model of the store, served
+  by brain on one card, as the base agent and the evaluated candidate; the
+  model's files are linked into brain's own store under the run's
+  directory, so the store is only read. Its capability is a ledger format
+  the held-out tasks name and never define (both numbers joined by `+`,
+  `->`, the sum): the base does not know it, the person corrects the live
+  attempt through sven, and six failed variants are corrected by replacing
+  the action that wrote the answer, each committed and replayed (verified
+  by the task's verifier); four plain sums the base solves are kept beside
+  them, and retention is six plain sums. Chosen: Qwen3-4B on gpu0 (CUDA,
+  `--max-batch 8`): serving it took about 20 GB of the 24 GB card and a
+  rank-16 LoRA on its 3.3k-token records about 20.6 GB (brain's
+  `validate_only`), so the two share the card in turn; Qwen3-1.7B (about
+  15 GB serving, 14 GB training) could not follow a format it was given
+  (it copied the example), and Qwen3-8B does not fit training on one card.
+  Budget: 11 records, 30 steps of one record, learning rate 2e-4, rank 16;
+  brain trained at about 116 optimiser tokens per second on the P40 (load
+  224 s, steps 817 s, finalising 155 s of 1203 s). Result (2026-12-15, the
+  format then putting the sum first, `5 (2+3)`): 48 checks passed through
+  the export (live attempt corrected, refinement replayed, variants
+  corrected and replayed, curation, dataset, training with the controller
+  killed and recovered, no stage computed again and every step once,
+  `capability evaluate`, the release over the same evaluations); the gate
+  refused the candidate with each requirement judged: held-out 1 of 6
+  against the base's 0 of 6 (`min_pass_rate` and `min_difference` failed),
+  transfer 1 of 3 against 0 of 3, retention 6 of 6 against 6 of 6 (met);
+  the candidate wrote the format on six of nine unseen tasks but a wrong
+  sum, which it had to write before the numbers it adds. Card hours: 0.618
+  for the run, 0.339 of them training. The format now puts the sum last and
+  the corrected variants span the held-out values' range, 40 steps; that
+  run has not been made (gpu0 was taken by other work). Fixed on the way,
+  each with a regression test: `trajectories commit --edits` refused its
+  documented `{replace: ...}` maps and every JSON file (`trajectories_cli`).
+  Seen, by design: a user turn cannot be omitted or replaced in a derived
+  trajectory, so a correction a person sent stays in its record as
+  context, and a training request that defines what the held-out tasks
+  only name teaches nothing (an earlier run: held-out 0 of 6, and the
+  candidate lost the newline on retention, 0 of 6).
 
 ## Needs a GPU run or hardware
 
-- The end-to-end qualification on Qwen3 with a real agent model: sven on a
-  served Qwen3 as the base agent and as the evaluated candidate, so the
-  capability's gate can promote a verified improvement (on the toy base the
-  gate's refusal is what is shown), with card hours measured (IL-8).
+- The served qualification with the sum-last ledger format on gpu0
+  (`make test/e2e/workbench/served`), to see whether the gate promotes a
+  verified improvement; the first served run's refusal is recorded under
+  IL-8.
 - The research series on the hash-transformation benchmark (IL-8), with
   Qwen3-8B as the target.
