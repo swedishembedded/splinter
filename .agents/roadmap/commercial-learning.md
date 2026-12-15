@@ -133,6 +133,22 @@ Decisions taken here:
   session, whose producer can state consent when the execution happens, is
   refused training while its terms are unknown.
 
+## Test status
+
+- Four `splinter` specs that failed after sessions began stating terms were
+  run on the commit before (`1687e5ad`) under the same shared-node load, with
+  `TMPDIR` on a scratch directory outside any git repository: the
+  `tui_journey` pty journeys fail there too (seven of them, the demo screen
+  not shown in time) and so does `documents_cli`'s killed-run resume (the run
+  did not reach the student in 120 s). At the current head the killed-run
+  resume passes run alone (500 s) and fails under load. They are timing
+  failures of a loaded node, not of the change.
+- `jobs_cli`'s wall-clock spec passed on both commits; its margin (15 s
+  against a 30 s sleeper) was too thin for a loaded node, so the sleeper now
+  sleeps 600 s and the bound is judged against half of that.
+- The `timeline_*` specs of `splinter-pipelines` need a `brain` binary on
+  `PATH` and fail with that message without one.
+
 ## Finish for release
 
 - Factory runs take withdrawals as stage parameters; the controller is not

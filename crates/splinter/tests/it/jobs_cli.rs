@@ -175,7 +175,12 @@ fn reconcile_completes_a_clean_exit_and_fails_a_nonzero_one() {
 
 /// Reconcile until `digest`'s record reaches `wanted`, returning it.
 fn until_reconciled(state: &Path, digest: &str, wanted: &str) -> Value {
-    let deadline = Instant::now() + Duration::from_secs(20);
+    until_reconciled_within(state, digest, wanted, Duration::from_secs(20))
+}
+
+/// [`until_reconciled`] waiting at most `limit`.
+fn until_reconciled_within(state: &Path, digest: &str, wanted: &str, limit: Duration) -> Value {
+    let deadline = Instant::now() + limit;
     loop {
         let (_, reconciled) = splinter(state, &["jobs", "reconcile"]);
         if let Some(job) = job_with(&reconciled, digest) {
@@ -230,7 +235,13 @@ fn a_failed_attempt_is_retried_while_the_policy_allows_one() {
 #[test]
 fn a_wall_clock_bound_stops_a_worker_that_outlives_it() {
     let scratch = Scratch::new("wall-clock");
+    // The worker would sleep ten minutes, so ending in under half of that is
+    // the one-second bound enforced, with room for a node whose commands are
+    // slowed by other work: the margin is what the test measures against,
+    // not how fast the node is.
+    let waited_out = Duration::from_secs(600);
     let started = Instant::now();
+    let sleep = format!("sleep {}", waited_out.as_secs());
     let submit = [
         "jobs",
         "submit",
@@ -239,18 +250,18 @@ fn a_wall_clock_bound_stops_a_worker_that_outlives_it() {
         "--",
         "/bin/sh",
         "-c",
-        "sleep 30",
+        &sleep,
     ];
     let (_, submitted) = splinter(&scratch.state(), &submit);
     let digest = submitted["job"]["spec"].as_str().unwrap().to_owned();
 
-    let failed = until_reconciled(&scratch.state(), &digest, "failed");
+    let failed = until_reconciled_within(&scratch.state(), &digest, "failed", waited_out / 2);
     assert_eq!(
         failed["exit_code"], 124,
         "the wall clock stopped it: {failed}"
     );
     assert!(
-        started.elapsed() < Duration::from_secs(15),
+        started.elapsed() < waited_out / 2,
         "the bound was enforced, not waited out"
     );
 }
