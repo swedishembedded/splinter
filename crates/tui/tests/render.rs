@@ -709,11 +709,35 @@ fn guide_path() -> std::path::PathBuf {
     std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/guides/workbench.md")
 }
 
+/// `line` with every date (`YYYY-MM-DD`) written as `yyyy-mm-dd`: a
+/// snapshot is dated by the day the demo was built.
+fn undated(line: &str) -> String {
+    let chars: Vec<char> = line.chars().collect();
+    let shape = "dddd-dd-dd";
+    let mut out = String::new();
+    let mut at = 0;
+    while at < chars.len() {
+        let date = chars.len() - at >= shape.len()
+            && shape.chars().zip(&chars[at..]).all(|(s, c)| match s {
+                'd' => c.is_ascii_digit(),
+                _ => *c == s,
+            });
+        if date {
+            out.push_str("yyyy-mm-dd");
+            at += shape.len();
+        } else {
+            out.push(chars[at]);
+            at += 1;
+        }
+    }
+    out
+}
+
 /// A view of the demo at 100x30 as the guide shows it: each line without
 /// trailing blanks, the mark of a cut-off cell as `~` (the manual's
-/// punctuation is ASCII, and one cell keeps the columns aligned), and a
+/// punctuation is ASCII, and one cell keeps the columns aligned), a
 /// derived trajectory's identifier, which names the moment its annotations
-/// were written, as `x`s.
+/// were written, as `x`s, and a date as `yyyy-mm-dd`.
 fn guide_screen(keys: &[Key]) -> String {
     let mut s = screen(100, 30);
     s.keys(keys);
@@ -729,7 +753,7 @@ fn guide_screen(keys: &[Key]) -> String {
     s.lines
         .iter()
         .map(|l| {
-            let line = l.trim_end().replace('\u{2026}', "~");
+            let line = undated(&l.trim_end().replace('\u{2026}', "~"));
             derived
                 .iter()
                 .fold(line, |l, id| l.replace(id, &"x".repeat(12)))

@@ -226,7 +226,7 @@ view changes.
 ┌ Datasets of runs/vim and the project's snapshots (2) ────────────────────────────────────────────┐
 │dataset               kind     objective  train   valid   excluded digest       created    sources│
 │sft                   stage    sft        5       0       6        n/m          n/m        n/m    │
-│vim-sft               snapshot sft        1       0       n/m      2da78c1ac975 2026-12-14 1      │
+│vim-sft               snapshot sft        1       0       n/m      2da78c1ac975 yyyy-mm-dd 1      │
 │                                                                                                  │
 │                                                                                                  │
 │                                                                                                  │
@@ -378,7 +378,7 @@ to export it (`:snapshot-export`), and `m` on a record only the trial.
 ┌ Datasets of runs/vim and the project's snapshots (2) ────────────────────────────────────────────┐
 │dataset               kind     objective  train   valid   excluded digest       created    sources│
 │sft                   stage    sft        5       0       6        n/m          n/m        n/m    │
-│vim-sft               snapshot sft        1       0       n/m      2da78c1ac975 2026-12-14 1      │
+│vim-sft               snapshot sft        1       0       n/m      2da78c1ac975 yyyy-mm-dd 1      │
 │                                                                                                  │
 │                                                                                                  │
 │                                                                                                  │
