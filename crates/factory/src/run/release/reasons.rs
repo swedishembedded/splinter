@@ -53,7 +53,13 @@ pub(super) fn reason(
 ) -> String {
     let statistics = &result.statistics;
     if gate == Gate::Unsigned {
-        return "a protected evaluation without the examiner's signature".to_owned();
+        return if result.protected {
+            "a protected evaluation without the examiner's signature".to_owned()
+        } else {
+            "the promotion requires an examiner-signed verdict (require_signed), and this \
+             evaluation's plan is not protected"
+                .to_owned()
+        };
     }
     let Some(counted) = counts(statistics) else {
         return examiner_reason(statistics, gate, margin);

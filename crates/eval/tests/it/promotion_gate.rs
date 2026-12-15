@@ -21,6 +21,10 @@
 //! * A verdict about another candidate or predecessor, or at another level, is
 //!   rejected, typed.
 //! * The examiner's public key is read from its hex line and nothing else.
+//! * A release verdict (`bench.release/1`) about one agent configuration
+//!   verifies as the candidate's absolute verdict: its model's adapter must be
+//!   the candidate, it names no predecessor and is compared with none, and
+//!   whether the criterion holds is its outcome.
 
 // Helpers outside a #[test] fn unwrap too: a panic is the failure report.
 #![allow(clippy::unwrap_used)]
@@ -266,4 +270,83 @@ fn a_stored_no_gain_reason_reads_as_numbers_and_says_the_interval_is_not_above_z
         high: 0.2,
     };
     assert!(unknown.to_string().contains("gain unreported"), "{unknown}");
+}
+
+/// A release verdict as the examiner writes it (`bench.release/1`): the
+/// configuration whose model is the candidate, the criterion it was held to,
+/// the sealed collection and whether the criterion holds.
+fn release_verdict(holds: bool) -> Value {
+    signed_by(
+        &examiner(),
+        &json!({
+            "schema": "bench.release/1", "role": "release",
+            "configuration": {"schema": "bench.configuration/1", "harness_package": null,
+                              "model": {"served_by": "brain", "id": "student",
+                                        "base_digest": "sha256:aa", "adapter_digest": CANDIDATE,
+                                        "proof": "served"},
+                              "sven_sha256": "bb"},
+            "configuration_sha256": "cc",
+            "criterion": {"schema": "bench.criterion/1", "id": "commercial-leads.precision-at-10",
+                          "statistic": "clustered-mean-reward", "threshold": 0.7, "alpha": ALPHA,
+                          "min_items": 40, "min_families": 8, "limitations": "", "veto": []},
+            "collection": {"name": "commercial-leads", "exam_sha256": "dd", "items": 60, "sealed": true},
+            "valid": true, "invalid_reasons": [],
+            "estimate": {"mean": 0.82, "lower_bound": 0.74, "design_effect": 1.3},
+            "holds": holds, "integrity_flags": [],
+            "burn": {"exam_sha256": "dd", "candidate": "cc", "predecessor": null},
+        }),
+    )
+}
+
+#[test]
+fn a_release_verdict_is_the_candidates_absolute_verdict_with_no_predecessor() {
+    // The champion it would replace does not enter an absolute criterion.
+    let against_champion = Pair {
+        candidate: Some(CANDIDATE.into()),
+        predecessor: Some("sha256:00".into()),
+    };
+    let held = verify(
+        &release_verdict(true),
+        &key(),
+        &against_champion,
+        ALPHA,
+        Role::Sealed,
+    )
+    .unwrap();
+    assert_eq!(held.outcome(), Outcome::Promote);
+    assert_eq!(held.aggregate().collection, "commercial-leads");
+    assert!(held.aggregate().sealed);
+    let missed = verify(
+        &release_verdict(false),
+        &key(),
+        &pair(),
+        ALPHA,
+        Role::Sealed,
+    )
+    .unwrap();
+    assert_eq!(missed.outcome(), Outcome::Reject);
+
+    let other = Pair {
+        candidate: Some("sha256:22".into()),
+        predecessor: None,
+    };
+    assert!(matches!(
+        verify(&release_verdict(true), &key(), &other, ALPHA, Role::Sealed).unwrap_err(),
+        Rejection::Candidate { .. }
+    ));
+    let invalid = edited(release_verdict(true), |d| {
+        d["valid"] = json!(false);
+        d["invalid_reasons"] = json!(["configuration: 5 items without a log"]);
+    });
+    assert!(matches!(
+        verify(&invalid, &key(), &pair(), ALPHA, Role::Sealed).unwrap_err(),
+        Rejection::Invalid { .. }
+    ));
+    let mut forged = release_verdict(true);
+    forged["holds"] = json!(true);
+    forged["estimate"]["lower_bound"] = json!(0.9);
+    assert_eq!(
+        verify(&forged, &key(), &pair(), ALPHA, Role::Sealed).unwrap_err(),
+        Rejection::BadSignature
+    );
 }

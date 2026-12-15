@@ -106,6 +106,9 @@ pub(crate) fn promotion_problems(
         if params.requires.is_some() {
             out.push("requires is a promotion's, and this one promotes nothing".to_owned());
         }
+        if params.require_signed {
+            out.push("require_signed is a promotion's, and this one promotes nothing".to_owned());
+        }
         return out;
     }
     let evaluations = stage.sources("evaluations");

@@ -93,6 +93,19 @@ Built:
   training from the base); `release list` flags such a release
   (`holds_withdrawn`). Nothing is unlearned or claimed to be
   (`splinter-pipelines/it` `commercial_lineage`).
+- **Signed-only promotion (SPL-012).** A `promotion` with `require_signed:
+  true` counts an evaluation of a required purpose only as a protected
+  plan's verified, signed verdict; an unprotected plan's result leaves the
+  candidate `unsigned` (`splinter-factory` release spec). The examiner may
+  answer with bench's release verdict (`bench.release/1`): it verifies as the
+  candidate's absolute verdict (its configuration's adapter is the
+  candidate, no predecessor is compared, `holds` is the outcome, the level is
+  the criterion's), so a protected plan can run one of bench's commercial
+  suites (`commercial-leads`, `market-research`, `document-extraction`,
+  `knowledge-refinement`, `specifications`, `engineering-delivery`) through its
+  `exam.<suite>` operator (`splinter-eval/it` `promotion_gate`). A release
+  verdict carries no paired gain, so it decides a target or transfer purpose;
+  a retention purpose it measures stays inconclusive.
 
 Decisions taken here:
 
@@ -134,3 +147,7 @@ Decisions taken here:
 - The factory's `model.train` and `champion:RUN` are not held to `Held`: a
   run has no state root (above), and a run's release is not in the release
   store.
+- A recipe for each bench suite (protected plans on `exam.<suite>` with
+  `require_signed: true`) belongs to the recipe repository that holds the
+  operators; no suite has a sealed exam or a met criterion yet (bench's
+  ledger), so none is written here.

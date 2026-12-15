@@ -130,7 +130,7 @@ pub(crate) fn produce(
     > = std::collections::BTreeMap::new();
     for (purpose, result) in &evaluated {
         let (margin, bound) = (params.retention_margin, params.max_unpaired_share);
-        let gate = gate(*purpose, result, margin, bound);
+        let gate = gate_under(*purpose, result, &params);
         let why = reasons::reason(*purpose, result, gate, margin, bound);
         let held = gates.entry(result.name.clone()).or_default();
         if held.get(purpose).is_none_or(|(worse, _)| gate < *worse) {
@@ -331,6 +331,27 @@ impl Gate {
             Self::Improved => "improved",
         }
     }
+}
+
+/// The gate `result` meets for `purpose` under the promotion's `params`:
+/// [`gate`], except that an evaluation of a required purpose that is not an
+/// examiner-signed verdict is [`Gate::Unsigned`] when the promotion
+/// requires one.
+fn gate_under(
+    purpose: Purpose,
+    result: &splinter_core::factory::product::EvalResult,
+    params: &PromotionParams,
+) -> Gate {
+    let signed = result.protected && result.signature.is_some();
+    if params.require_signed && !signed && params.required().contains(&purpose) {
+        return Gate::Unsigned;
+    }
+    gate(
+        purpose,
+        result,
+        params.retention_margin,
+        params.max_unpaired_share,
+    )
 }
 
 /// The gate `result` meets for `purpose`.
@@ -577,6 +598,37 @@ mod retention_spec {
             statistics,
             signature: protected.then(|| "signed".into()),
         }
+    }
+
+    /// A promotion that requires signed verdicts holds a required purpose to
+    /// one: an unprotected plan's improvement does not count, an examiner's
+    /// signed one does, and a purpose it does not require is judged as before.
+    #[test]
+    fn a_promotion_requiring_signed_verdicts_counts_only_the_examiners() {
+        let improved = |protected| EvalResult {
+            decision: Decision::Improved,
+            ..result(protected, json!({}))
+        };
+        let params = |require_signed, requires: Option<Vec<Purpose>>| PromotionParams {
+            promote: true,
+            requires,
+            retention_margin: 0.05,
+            divergence_window: 3,
+            max_unpaired_share: None,
+            capability: None,
+            require_signed,
+        };
+        let target =
+            |protected, p: &PromotionParams| gate_under(Purpose::Target, &improved(protected), p);
+        assert_eq!(target(false, &params(false, None)), Gate::Improved);
+        assert_eq!(target(false, &params(true, None)), Gate::Unsigned);
+        assert_eq!(target(true, &params(true, None)), Gate::Improved);
+        let transfer_only = params(true, Some(vec![Purpose::Transfer]));
+        assert_eq!(
+            target(false, &transfer_only),
+            Gate::Improved,
+            "not required"
+        );
     }
 
     fn retention(protected: bool, statistics: serde_json::Value) -> Gate {

@@ -1741,7 +1741,13 @@ compiles its collection evaluates on the same compiled tasks:
   level, and the examiner's own outcome decides: whether the step holds for a
   direct-completion examination (`bench.examination/2`, or the same document
   as the paper's examiner signs it, `materials.examination/2`), `Promote` or
-  `Reject` for an agent-protocol verdict (`bench.verdict/3`).
+  `Reject` for an agent-protocol verdict (`bench.verdict/3`), and whether the
+  criterion holds for a release verdict (`bench.release/1`). A release verdict
+  judges one agent configuration against a criterion registered before the run
+  (a bench suite's `<suite>.<measure>`): its model's adapter must be the
+  candidate, no predecessor enters it, and it carries no paired gain, so it
+  decides a `target` or `transfer` evaluation (a `retention` one it measures
+  stays `inconclusive`).
 - **Release** (`promotion`). Records every decision and the gates each candidate met; with
   `promote: true` it promotes the best candidate that meets them all. Each evaluation states its
   `purpose`: `target` (the default: what it was trained for, must be `improved`), `transfer`
@@ -1765,7 +1771,11 @@ compiles its collection evaluates on the same compiled tasks:
   generation of the champion (its target and transfer pass rates), carried from the champion's
   own release; a candidate whose point shows the target climbing over the last
   `divergence_window` generations (3) while transfer stays flat trips the divergence alarm and is
-  not promoted: it is learning to please its verifier, not the task. It names the champion the run leaves in use
+  not promoted: it is learning to please its verifier, not the task. With `require_signed: true`
+  every evaluation of a required purpose must be a protected plan's verdict that the examiner
+  signed and that verified; an unprotected plan's result leaves its candidate `unsigned`, however
+  much it improved. A recipe that trains on customer data sets it, so that only the independent
+  examiner releases what it made. It names the champion the run leaves in use
   (below).
 
   ```yaml

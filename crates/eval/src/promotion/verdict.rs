@@ -44,6 +44,11 @@ pub const MATERIALS_EXAMINATION_SCHEMA: &str = "materials.examination/2";
 /// The schema of the agent-protocol verdicts the gate reads.
 pub const AGENT_SCHEMA: &str = "bench.verdict/3";
 
+/// The schema of a release verdict: whether one agent configuration meets
+/// a criterion registered before the run, an absolute question with no
+/// predecessor.
+pub const RELEASE_SCHEMA: &str = "bench.release/1";
+
 /// The signature algorithm the examiner signs with.
 pub const SIGNATURE_ALGORITHM: &str = "ed25519";
 
@@ -66,7 +71,7 @@ pub enum Rejection {
     )]
     BadSignature,
     /// It is not a verdict of a schema the gate reads.
-    #[error("the verdict's schema is {found:?}, not {EXAMINATION_SCHEMA}, {MATERIALS_EXAMINATION_SCHEMA} or {AGENT_SCHEMA}")]
+    #[error("the verdict's schema is {found:?}, not {EXAMINATION_SCHEMA}, {MATERIALS_EXAMINATION_SCHEMA}, {AGENT_SCHEMA} or {RELEASE_SCHEMA}")]
     Schema {
         /// The schema it names.
         found: Option<String>,
@@ -361,15 +366,31 @@ pub fn verify(
             };
             (found, aggregate, outcome)
         }
+        Some(RELEASE_SCHEMA) => {
+            let (found, aggregate) = release(document)?;
+            let holds = document
+                .get("holds")
+                .and_then(Value::as_bool)
+                .ok_or_else(|| malformed("/holds"))?;
+            let outcome = if holds {
+                Outcome::Promote
+            } else {
+                Outcome::Reject
+            };
+            (found, aggregate, outcome)
+        }
         _ => return Err(Rejection::Schema { found: schema }),
     };
+    let absolute = schema.as_deref() == Some(RELEASE_SCHEMA);
     if found.candidate != expected.candidate {
         return Err(Rejection::Candidate {
             expected: expected.candidate.clone(),
             found: found.candidate,
         });
     }
-    if found.predecessor != expected.predecessor {
+    // A release verdict judges the candidate against a criterion, not
+    // against a predecessor, so it names none to compare.
+    if !absolute && found.predecessor != expected.predecessor {
         return Err(Rejection::Predecessor {
             expected: expected.predecessor.clone(),
             found: found.predecessor,
@@ -447,6 +468,61 @@ fn examination(document: &Value) -> Result<(Pair, Aggregate), Rejection> {
         families: document
             .pointer("/paired_gain/families")
             .and_then(Value::as_u64),
+        burns,
+    };
+    Ok((pair, aggregate))
+}
+
+/// The configuration and aggregates of a release verdict: its model's
+/// adapter is the candidate, there is no predecessor, the level is the
+/// criterion's, and the estimate is the absolute share the criterion is
+/// held to (no paired gain).
+fn release(document: &Value) -> Result<(Pair, Aggregate), Rejection> {
+    schema_checks(document, "/valid", "/invalid_reasons")?;
+    let flags: Vec<String> = document
+        .get("integrity_flags")
+        .and_then(Value::as_array)
+        .ok_or_else(|| malformed("/integrity_flags"))?
+        .iter()
+        .filter_map(Value::as_str)
+        .filter(|flag| *flag != NO_MATERIAL_FLAG)
+        .map(String::from)
+        .collect();
+    if !flags.is_empty() {
+        return Err(Rejection::Flagged { flags });
+    }
+    let pair = Pair {
+        candidate: text(document, "/configuration/model/adapter_digest")?,
+        predecessor: None,
+    };
+    let exam = text(document, "/collection/exam_sha256")?
+        .ok_or_else(|| malformed("/collection/exam_sha256"))?;
+    let collection = text(document, "/collection/name")?.unwrap_or_default();
+    let burns = match document.get("burn") {
+        None | Some(Value::Null) => Vec::new(),
+        Some(_) => vec![burn_of(document, "/burn")?],
+    };
+    let aggregate = Aggregate {
+        schema: RELEASE_SCHEMA.into(),
+        exams: vec![Exam {
+            collection: collection.clone(),
+            digest: exam,
+        }],
+        collection,
+        sealed: document
+            .pointer("/collection/sealed")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
+        items: document
+            .pointer("/collection/items")
+            .and_then(Value::as_u64)
+            .ok_or_else(|| malformed("/collection/items"))?,
+        alpha: number(document, "/criterion/alpha")?
+            .ok_or_else(|| malformed("/criterion/alpha"))?,
+        gain: None,
+        interval: None,
+        one_sided_lower: None,
+        families: None,
         burns,
     };
     Ok((pair, aggregate))

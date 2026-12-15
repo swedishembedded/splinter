@@ -126,6 +126,13 @@ pub struct PromotionParams {
     /// each judged on its evaluations and recorded with its evidence.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub capability: Option<String>,
+    /// Hold every evaluation of a required purpose to an examiner-signed
+    /// verdict: one measured by an unprotected plan, or by a protected plan
+    /// whose verdict did not verify, leaves its candidate ineligible. A
+    /// release made from customer data sets it, so that only the independent
+    /// examiner's verdict releases it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub require_signed: bool,
 }
 
 fn divergence_window() -> usize {
