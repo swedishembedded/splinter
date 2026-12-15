@@ -204,6 +204,7 @@ pub async fn solve_in_workspace(
     // work that asks it; the episode's deadline starts once it is held, and
     // every request of the episode goes out under it.
     let (_turn, model) = crate::solve::admitted(model, &options.solve).await?;
+    let passages = std::mem::take(&mut options.passages);
     let mut worker = match options.knowledge.take() {
         Some(knowledge) => {
             Worker::start_with_knowledge(&tree, model, options, &confined, &knowledge).await?
@@ -212,7 +213,11 @@ pub async fn solve_in_workspace(
     };
 
     let started = Instant::now();
-    let mut message = task.instruction.clone();
+    let mut message = if passages.is_empty() {
+        task.instruction.clone()
+    } else {
+        crate::solve::open_book_prompt(&task.instruction, &passages)
+    };
     let mut feedback_rounds = 0;
     let mut sum = Sum::default();
     let last = loop {

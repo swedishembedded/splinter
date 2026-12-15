@@ -282,6 +282,7 @@ pub fn solve_set(
             harness: None,
             cancel: cancel.clone(),
             resume,
+            passages: None,
         },
     )
 }

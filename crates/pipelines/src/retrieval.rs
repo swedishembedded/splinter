@@ -121,12 +121,16 @@ impl Retrieved<'_> {
     /// section.
     #[must_use]
     pub fn prompt(&self, question: &str) -> String {
-        let material: Vec<String> = self
-            .passages
+        open_book_prompt(question, &self.material())
+    }
+
+    /// The passages as they are shown, each under its part and section.
+    #[must_use]
+    pub fn material(&self) -> Vec<String> {
+        self.passages
             .iter()
             .map(|p| format!("--- {}, section {} ---\n{}", p.part, p.section + 1, p.text))
-            .collect();
-        open_book_prompt(question, &material)
+            .collect()
     }
 
     /// Whether one of the passages overlaps a span `task` is grounded in:

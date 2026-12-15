@@ -97,6 +97,7 @@ fn solve_through_endpoint(test: &str, width: usize) -> (usize, Vec<Recorded>) {
             harness: None,
             cancel: CancelToken::new(),
             resume: None,
+            passages: None,
         },
     )
     .unwrap();
@@ -157,6 +158,7 @@ fn a_policy_the_endpoint_does_not_serve_is_refused_by_name_and_never_run_here() 
             harness: None,
             cancel: CancelToken::new(),
             resume: None,
+            passages: None,
         },
     )
     .unwrap_err()
@@ -195,6 +197,7 @@ fn the_configured_sampling_reaches_the_endpoint_with_every_attempt() {
             harness: None,
             cancel: CancelToken::new(),
             resume: None,
+            passages: None,
         },
     )
     .unwrap();

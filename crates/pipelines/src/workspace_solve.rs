@@ -40,12 +40,19 @@ pub(crate) struct WorkspaceInputs {
     /// The process that solves the task, a sven harness document its author
     /// adapted to it, when it brings one.
     process: Option<String>,
+    /// Passages the agent is shown before the task's instruction.
+    passages: Vec<String>,
 }
 
 impl WorkspaceInputs {
     /// The snapshot archive the task's tree is laid out from.
     pub(crate) fn archive(&self) -> &Path {
         &self.archive
+    }
+
+    /// The same inputs, the agent shown `passages` before the instruction.
+    pub(crate) fn showing(self, passages: Vec<String>) -> Self {
+        Self { passages, ..self }
     }
 
     /// The harness document that solves the task: its own process, else
@@ -78,6 +85,7 @@ impl WorkspaceInputs {
                 .iter()
                 .find(|item| item.kind == PrivilegedKind::Other(SOLVE_PROCESS.into()))
                 .map(|item| item.content.clone()),
+            passages: Vec::new(),
         })
     }
 }
@@ -117,7 +125,10 @@ pub(crate) async fn solve_attempt(
         &inputs.archive,
         &inputs.visible,
         model.provider(),
-        WorkOptions::new(options),
+        WorkOptions {
+            passages: inputs.passages.clone(),
+            ..WorkOptions::new(options)
+        },
         protocol,
     )
     .await?;

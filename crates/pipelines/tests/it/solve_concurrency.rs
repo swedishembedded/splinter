@@ -154,6 +154,7 @@ fn solve_with(
             harness: None,
             cancel: CancelToken::new(),
             resume: None,
+            passages: None,
         },
     )
     .unwrap();
@@ -268,6 +269,7 @@ fn every_solved_attempt_keeps_the_facts_the_experience_cannot() {
             harness: None,
             cancel: CancelToken::new(),
             resume: None,
+            passages: None,
         },
     )
     .unwrap();

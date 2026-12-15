@@ -106,6 +106,7 @@ pub mod factory;
 pub mod family;
 pub mod harness;
 pub mod host_review;
+pub mod improvement;
 pub mod job;
 pub mod kinds;
 pub mod longitudinal;

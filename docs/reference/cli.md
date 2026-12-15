@@ -2557,11 +2557,12 @@ splinter improve [OPTIONS] <EXPERIMENT>...
 
 Arguments:
 
-- `<EXPERIMENT>...` (required): Improvement experiments, each a TOML file: the capability (a task set), the incumbent, the interventions to consider (more samples, another episode protocol, a trained candidate, no change) and what a success is worth. Each intervention is measured against the incumbent on the same tasks and the one with the greatest net value is chosen, or none; nothing is applied.
+- `<EXPERIMENT>...` (required): Improvement experiments, each a TOML file: the capability (a task set), the incumbent, the interventions to consider (more samples, another episode protocol, retrieval from stored sources, a trained candidate, no change) and what a success is worth. Each intervention is measured against the incumbent on the same tasks, those that train nothing first, and the one with the greatest net value is chosen, or none; nothing is applied. The report says whether training is permitted: only when a harness or retrieval arm was measured and none of the arms that train nothing is worth applying.
 
 Options:
 
 - `--compare-fixed`: Beside the choices, what applying one intervention to every experiment would have come to.
+- `--decision <FILE>`: Write the decision of the one experiment given here as an improvement decision file (`splinter.improvement-decision/1`): what it means for training the capability. A learning-factory recipe's `model.train` stage names it as `improvement: FILE` and trains only when it permits training.
 
 ### splinter session
 

@@ -117,6 +117,7 @@ pub fn teach(ctx: &Context, request: &TeachRequest<'_>) -> Result<Taught, Orches
             harness: None,
             cancel: request.cancel.clone(),
             resume: None,
+            passages: None,
         },
     )?;
     let verify = verify_set(

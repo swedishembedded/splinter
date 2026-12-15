@@ -152,6 +152,10 @@ pub struct SolveRequest<'a> {
     /// not solved again, and its experiences are members of the new set.
     /// Needs one attempt per task.
     pub resume: Option<&'a SetId>,
+    /// Passages shown before each task's instruction, by task id: what
+    /// retrieval found for that task. A task with none is asked its
+    /// instruction alone; a teacher's solve shows its own material instead.
+    pub passages: Option<&'a BTreeMap<Digest, Vec<String>>>,
 }
 
 /// The episode bounds every comparison runs under: the follow-ups and the
@@ -261,6 +265,12 @@ pub fn solve_tasks(ctx: &Context, request: &SolveRequest<'_>) -> Result<Solved, 
             && Catalogue::builtin()
                 .get(&task.task.kind)
                 .is_some_and(|kind| kind.dialogue);
+        let shown = request
+            .passages
+            .and_then(|by_task| by_task.get(&entry.task))
+            .filter(|_| !request.teacher)
+            .cloned()
+            .unwrap_or_default();
         let prompt = if request.teacher && workspace.is_none() {
             let material = teacher_material(&ctx.sources(), &task)?;
             if material.is_empty() {
@@ -273,9 +283,14 @@ pub fn solve_tasks(ctx: &Context, request: &SolveRequest<'_>) -> Result<Solved, 
                 task.instruction.clone()
             };
             open_book_prompt(&instruction, &material)
+        } else if !shown.is_empty() && workspace.is_none() {
+            open_book_prompt(&task.instruction, &shown)
         } else {
             task.instruction.clone()
         };
+        // An agent in a workspace is sent the task's instruction itself,
+        // with the passages before it.
+        let workspace = workspace.map(|inputs| inputs.showing(shown));
         plans.push(Planned {
             entry,
             task,

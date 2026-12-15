@@ -296,6 +296,7 @@ pub fn rehearse_on(
             harness: None,
             cancel: request.cancel.clone(),
             resume: None,
+            passages: None,
         },
     )?;
     let verified = verify_set(

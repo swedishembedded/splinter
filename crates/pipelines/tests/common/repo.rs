@@ -240,6 +240,16 @@ impl ModelProvider for Agent {
 pub struct Mender {
     mends: bool,
     peeks: Vec<usize>,
+    /// Mends only a module whose repair note the request carries.
+    needs_note: bool,
+}
+
+/// The note that tells a [`Mender::reading_notes`] how to repair module `n`.
+pub fn repair_note(n: usize) -> String {
+    format!(
+        "Repair note for tier{n}: above ten units it returns {}.",
+        20 + n
+    )
 }
 
 impl Mender {
@@ -248,6 +258,17 @@ impl Mender {
         Arc::new(Self {
             mends,
             peeks: Vec::new(),
+            needs_note: false,
+        })
+    }
+
+    /// An agent that restores a module only when its request carries the
+    /// module's [`repair_note`]: it knows how once it is told.
+    pub fn reading_notes() -> Arc<Self> {
+        Arc::new(Self {
+            mends: true,
+            peeks: Vec::new(),
+            needs_note: true,
         })
     }
 
@@ -257,6 +278,7 @@ impl Mender {
         Arc::new(Self {
             mends: true,
             peeks: modules.to_vec(),
+            needs_note: false,
         })
     }
 }
@@ -279,11 +301,13 @@ impl ModelProvider for Mender {
     }
     async fn complete(&self, req: CompletionRequest) -> anyhow::Result<ResponseStream> {
         let calls = tool_calls(&req);
-        let events = match (calls.len(), module_of(&request_of(&req))) {
+        let request = request_of(&req);
+        let told = |n: usize| !self.needs_note || request.contains(&repair_note(n));
+        let events = match (calls.len(), module_of(&request)) {
             (0, Some(n)) if self.peeks.contains(&n) => {
                 shell(&format!("cat tests/test_tier{n}.py # peek"))
             }
-            (0, Some(n)) if self.mends => restore(n),
+            (0, Some(n)) if self.mends && told(n) => restore(n),
             (1, Some(n)) if self.peeks.contains(&n) && calls[0].contains("# peek") => restore(n),
             _ => vec![ResponseEvent::TextDelta("done".into()), ResponseEvent::Done],
         };

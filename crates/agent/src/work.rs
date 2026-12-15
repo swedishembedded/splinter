@@ -131,6 +131,10 @@ pub struct WorkOptions {
     pub knowledge: Option<Knowledge>,
     /// Offer the worker no tool at all: it answers in its reply.
     pub toolless: bool,
+    /// Passages [`solve_in_workspace`] shows before the task's instruction
+    /// in its first message, as an open-book question shows its material;
+    /// none shows the instruction alone.
+    pub passages: Vec<String>,
 }
 
 impl WorkOptions {
@@ -145,6 +149,7 @@ impl WorkOptions {
             tree_observer: None,
             knowledge: None,
             toolless: false,
+            passages: Vec::new(),
         }
     }
 }

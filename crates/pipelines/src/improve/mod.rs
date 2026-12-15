@@ -19,8 +19,15 @@
 //! or chooses to change nothing. This pipeline only decides: it does not
 //! apply the choice, train, or move an alias.
 //!
+//! The arms that train nothing (a harness change, retrieval, more samples)
+//! are measured before any trained candidate, and the report says what the
+//! decision means for training ([`TrainingPrecondition`]): permitted only when
+//! a harness or retrieval arm was measured and none of the arms that train
+//! nothing is worth applying. [`decision_of`] writes that as the precondition
+//! file a learning-factory recipe's `model.train` stage reads.
+//!
 //! An intervention whose mechanism is not in the tree (a search policy until
-//! sven's search facility lands, retrieval, a decision model) is declared
+//! sven's search facility lands, a decision model) is declared
 //! [`InterventionSpec::Unavailable`] with its reason and is reported as not
 //! measured, never as a gain of zero.
 
@@ -31,6 +38,9 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 use splinter_agent::work::WorkProtocol;
+use splinter_core::improvement::{
+    ImprovementDecision, TrainingPrecondition, IMPROVEMENT_DECISION_SCHEMA,
+};
 use splinter_core::model_ref::ModelRef;
 use splinter_core::prompt::CodingPrompt;
 use splinter_eval::intervention::{decide, ArmResult, Pricing, Verdict};
@@ -109,6 +119,16 @@ pub enum InterventionSpec {
         /// The protocol.
         protocol: ProtocolSpec,
     },
+    /// The incumbent shown, before each task, the passages of `sources`
+    /// that retrieval finds for that task's instruction.
+    Retrieval {
+        /// What the experiment calls it.
+        label: String,
+        /// The stored sources searched, by id or a unique prefix.
+        sources: Vec<String>,
+        /// How many passages each task is shown, at most.
+        passages: usize,
+    },
     /// A model trained by an intervention - a teacher's demonstrations and
     /// supervised training, preference training, rehearsal - and the seconds
     /// it took to train.
@@ -138,9 +158,23 @@ impl InterventionSpec {
             Self::NoChange => "no-change".into(),
             Self::MoreSamples { samples } => format!("samples-{samples}"),
             Self::Protocol { label, .. }
+            | Self::Retrieval { label, .. }
             | Self::Candidate { label, .. }
             | Self::Unavailable { label, .. } => label.clone(),
         }
+    }
+
+    /// Whether the arm is a trained model.
+    #[must_use]
+    pub fn trains(&self) -> bool {
+        matches!(self, Self::Candidate { .. })
+    }
+
+    /// Whether the arm changes the harness or adds retrieval: what must be
+    /// tried before training.
+    #[must_use]
+    pub fn is_tooling_or_retrieval(&self) -> bool {
+        matches!(self, Self::Protocol { .. } | Self::Retrieval { .. })
     }
 }
 
@@ -193,6 +227,16 @@ impl ImprovementExperiment {
                 if *samples < 2 {
                     return Err(OrchestratorError::Refused(format!(
                         "an arm of {samples} sample(s) is the incumbent"
+                    )));
+                }
+            }
+            if let InterventionSpec::Retrieval {
+                sources, passages, ..
+            } = intervention
+            {
+                if sources.is_empty() || *passages == 0 {
+                    return Err(OrchestratorError::Refused(format!(
+                        "the retrieval arm {label:?} names no source or shows no passage"
                     )));
                 }
             }
@@ -287,6 +331,57 @@ pub struct ImprovementReport {
     pub arms: Vec<ArmEvidence>,
     /// The decision and every measured arm's score.
     pub verdict: Verdict,
+    /// The arms measured that train nothing, by label.
+    pub measured_without_training: Vec<String>,
+    /// What the decision means for training a model for the capability.
+    pub training: TrainingPrecondition,
+}
+
+/// What the measured arms say about training: permitted only when a harness
+/// or retrieval arm was measured and, among the arms that train nothing, the
+/// rule chooses to change nothing.
+fn training_precondition(
+    experiment: &ImprovementExperiment,
+    measured: &[(&InterventionSpec, &ArmResult)],
+) -> TrainingPrecondition {
+    if !measured
+        .iter()
+        .any(|(spec, _)| spec.is_tooling_or_retrieval())
+    {
+        return TrainingPrecondition::Unmet {
+            reason: "no harness or retrieval arm was measured; measure one before training".into(),
+        };
+    }
+    let without: Vec<ArmResult> = measured
+        .iter()
+        .filter(|(spec, _)| !spec.trains())
+        .map(|(_, result)| (*result).clone())
+        .collect();
+    match decide(&without, &experiment.pricing).decision {
+        splinter_eval::intervention::Decision::Apply { label, .. } => {
+            TrainingPrecondition::NotNeeded { arm: label }
+        }
+        splinter_eval::intervention::Decision::NoChange { .. } => TrainingPrecondition::Permitted,
+    }
+}
+
+/// The precondition file of the decision `recorded` made.
+#[must_use]
+pub fn decision_of(recorded: &Recorded<ImprovementReport>) -> ImprovementDecision {
+    let report = &recorded.report;
+    ImprovementDecision {
+        schema: IMPROVEMENT_DECISION_SCHEMA.into(),
+        capability: report.target_capability.clone(),
+        target_tasks: report.target_tasks.0.to_string(),
+        incumbent: report.incumbent.clone(),
+        run: recorded.run.clone(),
+        measured_without_training: report.measured_without_training.clone(),
+        chosen: match &report.verdict.decision {
+            splinter_eval::intervention::Decision::Apply { label, .. } => Some(label.clone()),
+            splinter_eval::intervention::Decision::NoChange { .. } => None,
+        },
+        precondition: report.training.clone(),
+    }
 }
 
 /// Measures every intervention of `experiment` with `runner` and chooses;
@@ -298,12 +393,18 @@ pub fn improve(
 ) -> Result<Recorded<ImprovementReport>, OrchestratorError> {
     experiment.validate()?;
     record(ctx, "improve", experiment, |_run| {
-        let mut arms = Vec::with_capacity(experiment.interventions.len());
-        let mut results = Vec::new();
-        for spec in &experiment.interventions {
+        let specs = &experiment.interventions;
+        // The arms that train nothing first: training is spent on only
+        // after the harness and retrieval were tried.
+        let order = (0..specs.len())
+            .filter(|i| !specs[*i].trains())
+            .chain((0..specs.len()).filter(|i| specs[*i].trains()));
+        let mut arms: Vec<Option<ArmEvidence>> = vec![None; specs.len()];
+        for index in order {
+            let spec = &specs[index];
             let label = spec.label();
             if let InterventionSpec::Unavailable { reason, .. } = spec {
-                arms.push(ArmEvidence {
+                arms[index] = Some(ArmEvidence {
                     label,
                     measured: None,
                     experience_set: None,
@@ -312,27 +413,40 @@ pub fn improve(
                 continue;
             }
             let measured = runner.measure(experiment, spec)?;
-            let result = ArmResult {
-                label: label.clone(),
-                deltas: measured.deltas,
-                one_time_cost: measured.one_time_cost,
-                per_use_cost: measured.per_use_cost,
-            };
-            results.push(result.clone());
-            arms.push(ArmEvidence {
+            arms[index] = Some(ArmEvidence {
+                measured: Some(ArmResult {
+                    label: label.clone(),
+                    deltas: measured.deltas,
+                    one_time_cost: measured.one_time_cost,
+                    per_use_cost: measured.per_use_cost,
+                }),
                 label,
-                measured: Some(result),
                 experience_set: measured.experience_set,
                 note: measured.note,
             });
         }
+        let arms: Vec<ArmEvidence> = arms.into_iter().flatten().collect();
+        let measured: Vec<(&InterventionSpec, &ArmResult)> = specs
+            .iter()
+            .zip(&arms)
+            .filter_map(|(spec, arm)| arm.measured.as_ref().map(|result| (spec, result)))
+            .collect();
+        let results: Vec<ArmResult> = measured.iter().map(|(_, r)| (*r).clone()).collect();
+        let training = training_precondition(experiment, &measured);
+        let measured_without_training = measured
+            .iter()
+            .filter(|(spec, _)| !spec.trains())
+            .map(|(_, result)| result.label.clone())
+            .collect();
         Ok(ImprovementReport {
             target_capability: experiment.target_capability.clone(),
             target_tasks: experiment.target_tasks.clone(),
             incumbent: experiment.incumbent.to_string(),
             pricing: experiment.pricing,
-            arms,
             verdict: decide(&results, &experiment.pricing),
+            measured_without_training,
+            training,
+            arms,
         })
     })
 }

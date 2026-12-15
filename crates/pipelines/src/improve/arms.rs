@@ -22,11 +22,16 @@
 //!   the unbiased pass@k of its graded attempts (a task with fewer than k
 //!   graded has none), which in use needs something that picks the verified
 //!   attempt (a visible check, a search), and the arm says so;
+//! * a **retrieval** arm solves with the incumbent, each task shown the
+//!   passages of the arm's sources that retrieval finds for its own
+//!   instruction; making the library (embedding the passages, or reading the
+//!   kept index) is its one-time cost;
 //! * a **candidate** arm solves with a model trained by an intervention (a
 //!   teacher's demonstrations and training, for one), its one-time cost
 //!   given with it.
 
 use std::collections::BTreeMap;
+use std::time::Instant;
 
 use splinter_agent::CancelToken;
 use splinter_core::digest::Digest;
@@ -35,6 +40,7 @@ use splinter_store::decision::decide;
 use splinter_store::experiences::SetId;
 
 use super::{ArmRunner, ImprovementExperiment, InterventionSpec, Measured};
+use crate::retrieval::{library_of, Retrieval};
 use crate::solving::{solve_tasks, SolveRequest};
 use crate::verify::{exposure_failure, verify_set, Grading};
 use splinter_core::model_ref::ModelRef;
@@ -162,24 +168,23 @@ impl<'a> SolveArms<'a> {
     fn solve(
         &self,
         experiment: &ImprovementExperiment,
-        solver: &ModelRef,
-        attempts: usize,
-        work: splinter_agent::work::WorkProtocol,
+        arm: &Arm,
     ) -> Result<SetId, OrchestratorError> {
         let pass_at_k = experiment.evaluation.pass_at_k;
         let solved = solve_tasks(
             self.ctx,
             &SolveRequest {
                 task_set: &experiment.target_tasks,
-                solver,
-                attempts,
+                solver: &arm.solver,
+                attempts: arm.attempts,
                 sampling: pass_at_k.sampling_choice(),
                 teacher: false,
                 system: None,
-                work,
+                work: arm.work.clone(),
                 deadline: None,
                 harness: None,
                 resume: None,
+                passages: arm.passages.as_ref(),
                 cancel: self.cancel.clone(),
             },
         )?;
@@ -201,9 +206,7 @@ impl<'a> SolveArms<'a> {
         if self.incumbent.is_none() {
             let set = self.solve(
                 experiment,
-                &experiment.incumbent,
-                experiment.evaluation.pass_at_k.k,
-                experiment.evaluation.protocol.into(),
+                &Arm::incumbent(experiment, experiment.evaluation.protocol.into()),
             )?;
             let attempts = read(self.ctx, &set)?;
             self.incumbent = Some((set, attempts));
@@ -220,9 +223,8 @@ impl ArmRunner for SolveArms<'_> {
         experiment: &ImprovementExperiment,
         spec: &InterventionSpec,
     ) -> Result<Measured, OrchestratorError> {
-        let k = experiment.evaluation.pass_at_k.k;
         let protocol = experiment.evaluation.protocol;
-        let (solver, attempts, work, counting, one_time, samples, note) = match spec {
+        let arm = match spec {
             InterventionSpec::NoChange => {
                 let (_, incumbent) = self.incumbent(experiment)?;
                 let units = family_deltas(incumbent, incumbent, Counting::Rate).len();
@@ -234,60 +236,121 @@ impl ArmRunner for SolveArms<'_> {
                     note: None,
                 });
             }
-            InterventionSpec::Protocol { protocol, .. } => (
-                experiment.incumbent.clone(),
-                k,
-                (*protocol).into(),
-                Counting::Rate,
-                0.0,
-                1,
-                None,
-            ),
-            InterventionSpec::MoreSamples { samples } => (
-                experiment.incumbent.clone(),
-                *samples,
-                protocol.into(),
-                Counting::AtK(*samples),
-                0.0,
-                *samples,
-                Some(
+            InterventionSpec::Protocol { protocol, .. } => {
+                Arm::incumbent(experiment, (*protocol).into())
+            }
+            InterventionSpec::MoreSamples { samples } => Arm {
+                attempts: *samples,
+                counting: Counting::AtK(*samples),
+                samples: *samples,
+                note: Some(
                     "pass@k: counts a task solved when any sample is verified, which in use needs \
                      a selector that picks the verified one"
                         .to_string(),
                 ),
-            ),
+                ..Arm::incumbent(experiment, protocol.into())
+            },
+            InterventionSpec::Retrieval {
+                sources, passages, ..
+            } => {
+                let started = Instant::now();
+                let shown = self.retrieved(experiment, sources, *passages)?;
+                Arm {
+                    one_time: started.elapsed().as_secs_f64(),
+                    passages: Some(shown),
+                    ..Arm::incumbent(experiment, protocol.into())
+                }
+            }
             InterventionSpec::Candidate {
                 model,
                 one_time_seconds,
                 ..
-            } => (
-                model.clone(),
-                k,
-                protocol.into(),
-                Counting::Rate,
-                *one_time_seconds,
-                1,
-                None,
-            ),
+            } => Arm {
+                solver: model.clone(),
+                one_time: *one_time_seconds,
+                ..Arm::incumbent(experiment, protocol.into())
+            },
             InterventionSpec::Unavailable { reason, .. } => {
                 return Err(OrchestratorError::Refused(format!(
                     "an intervention that is not available cannot be measured: {reason}"
                 )))
             }
         };
-        let set = self.solve(experiment, &solver, attempts, work)?;
-        let arm = read(self.ctx, &set)?;
+        let set = self.solve(experiment, &arm)?;
+        let measured = read(self.ctx, &set)?;
         let (_, incumbent) = self.incumbent(experiment)?;
         // The incumbent's attempt is one use; the arm's use is `samples` of
         // its attempts.
-        let per_use = samples as f64 * seconds_per_attempt(&arm) - seconds_per_attempt(incumbent);
+        let per_use =
+            arm.samples as f64 * seconds_per_attempt(&measured) - seconds_per_attempt(incumbent);
         Ok(Measured {
-            deltas: family_deltas(incumbent, &arm, counting),
-            one_time_cost: one_time,
+            deltas: family_deltas(incumbent, &measured, arm.counting),
+            one_time_cost: arm.one_time,
             per_use_cost: per_use,
             experience_set: Some(set),
-            note,
+            note: arm.note,
         })
+    }
+}
+
+impl SolveArms<'_> {
+    /// The passages of `sources` retrieval finds for each target task's
+    /// instruction, `passages` at most, by task.
+    fn retrieved(
+        &self,
+        experiment: &ImprovementExperiment,
+        sources: &[String],
+        passages: usize,
+    ) -> Result<BTreeMap<Digest, Vec<String>>, OrchestratorError> {
+        let embedder = self.ctx.embedder()?;
+        let (_, library) = library_of(self.ctx, sources, &*embedder)?;
+        let retrieval = Retrieval {
+            library: &library,
+            embedder: &*embedder,
+            passages,
+            rerank: None,
+        };
+        let mut shown = BTreeMap::new();
+        for entry in self.ctx.tasks().get_set(&experiment.target_tasks)?.members {
+            let task = self.ctx.tasks().get(&entry.task)?;
+            shown.insert(entry.task, retrieval.find(&task.instruction)?.material());
+        }
+        Ok(shown)
+    }
+}
+
+/// How one arm is solved and counted.
+struct Arm {
+    solver: ModelRef,
+    /// Attempts per task.
+    attempts: usize,
+    work: splinter_agent::work::WorkProtocol,
+    counting: Counting,
+    /// Seconds spent once to have the arm.
+    one_time: f64,
+    /// Attempts one use of the arm takes.
+    samples: usize,
+    note: Option<String>,
+    /// What each task is shown before its instruction, by task.
+    passages: Option<BTreeMap<Digest, Vec<String>>>,
+}
+
+impl Arm {
+    /// The incumbent as the experiment evaluates it, under `work`.
+    fn incumbent(
+        experiment: &ImprovementExperiment,
+        work: splinter_agent::work::WorkProtocol,
+    ) -> Self {
+        Self {
+            solver: experiment.incumbent.clone(),
+            attempts: experiment.evaluation.pass_at_k.k,
+            work,
+            counting: Counting::Rate,
+            one_time: 0.0,
+            samples: 1,
+            note: None,
+            passages: None,
+        }
     }
 }
 

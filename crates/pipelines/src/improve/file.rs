@@ -35,6 +35,11 @@
 //! label = "more follow-ups"
 //! follow_ups = 5
 //! [[intervention]]
+//! kind = "retrieval"
+//! label = "the library's manual"
+//! sources = ["<source id>"]           # stored sources; each task is shown its own passages
+//! passages = 3
+//! [[intervention]]
 //! kind = "candidate"
 //! label = "teacher demonstrations + sft"
 //! candidate = "candidate-0193..."     # a kept candidate: its adapter, its cost from its run
@@ -116,6 +121,11 @@ enum InterventionFile {
         max_tool_calls: Option<u32>,
         max_repeated_results: Option<u32>,
     },
+    Retrieval {
+        label: String,
+        sources: Vec<String>,
+        passages: usize,
+    },
     Candidate {
         label: String,
         /// A candidate `practice`, `learn` or `train` kept: its adapter is
@@ -177,6 +187,15 @@ impl ExperimentFile {
                             max_tool_calls,
                             max_repeated_results,
                         },
+                    },
+                    InterventionFile::Retrieval {
+                        label,
+                        sources,
+                        passages,
+                    } => InterventionSpec::Retrieval {
+                        label,
+                        sources,
+                        passages,
                     },
                     InterventionFile::Candidate {
                         label,

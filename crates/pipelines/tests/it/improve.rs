@@ -20,7 +20,15 @@
 //!   measured, never as a zero gain;
 //! * measured by solving real tasks with scripted agents, a trained
 //!   candidate that mends what the incumbent cannot is chosen, and the
-//!   decision is a recorded run.
+//!   decision is a recorded run;
+//! * the arms that train nothing are measured before any trained candidate,
+//!   and the report says what the decision means for training: not needed
+//!   when a harness or retrieval arm is worth applying, permitted when none
+//!   of the arms that train nothing is, unmet when no harness or retrieval
+//!   arm was measured; written as the precondition file a recipe reads;
+//! * a retrieval arm shows each task the passages retrieval finds for its
+//!   own instruction: an incumbent that mends a module once told how is
+//!   chosen with retrieval, and training is then not needed.
 
 // Helpers outside a #[test] fn unwrap too: a panic is the failure report.
 #![allow(clippy::unwrap_used)]
@@ -28,21 +36,24 @@
 use crate::common;
 
 use common::gate::put_base;
-use common::repo::{project, Mender};
+use common::repo::{project, repair_note, Mender, MODULES};
 use common::{config, workspace_tasks, Scratch};
 use splinter_agent::solve::Model;
 use splinter_agent::CancelToken;
 use splinter_core::clock::FixedClock;
 use splinter_core::digest::Digest;
+use splinter_core::improvement::{ImprovementDecision, TrainingPrecondition};
 use splinter_core::model_ref::ModelRef;
 use splinter_eval::intervention::{Decision, Pricing, DEFAULT_CONFIDENCE};
+use splinter_knowledge::retrieve::{EmbedError, Embedder};
 use splinter_orchestrator::error::OrchestratorError;
 use splinter_orchestrator::Context;
 use splinter_pipelines::curriculum::frontier::PassAtK;
 use splinter_pipelines::improve::{
-    fixed_comparison, improve, ArmRunner, Evaluation, ImprovementExperiment, InterventionSpec,
-    Measured, ProtocolSpec, SolveArms,
+    decision_of, fixed_comparison, improve, ArmRunner, Evaluation, ImprovementExperiment,
+    InterventionSpec, Measured, ProtocolSpec, SolveArms,
 };
+use splinter_pipelines::sources::{self, SourceTarget};
 use splinter_store::runs::{read_run, RunStatus};
 use splinter_store::tasks::TaskSetId;
 
@@ -414,4 +425,190 @@ fn a_trained_candidate_that_mends_what_the_incumbent_cannot_is_measured_by_solvi
 
     let run = read_run(ctx.workspace(), &recorded.run).unwrap();
     assert_eq!(run.status, RunStatus::Completed);
+}
+
+/// The world's runner, keeping the order the arms were measured in.
+struct Logged<'a> {
+    world: World<'a>,
+    order: Vec<String>,
+}
+
+impl ArmRunner for Logged<'_> {
+    fn measure(
+        &mut self,
+        experiment: &ImprovementExperiment,
+        spec: &InterventionSpec,
+    ) -> Result<Measured, OrchestratorError> {
+        self.order.push(spec.label());
+        self.world.measure(experiment, spec)
+    }
+}
+
+#[test]
+fn the_arms_that_train_nothing_come_first_and_decide_whether_training_may_follow() {
+    let (scratch, ctx) = context("improve-precondition");
+    let tasks = some_tasks(&ctx, &scratch);
+    let mut asked = interventions();
+    // Trained candidates asked first are still measured last.
+    asked.rotate_left(3);
+    let run = |cluster: &Cluster, asked: Vec<InterventionSpec>| {
+        let mut runner = Logged {
+            world: World(cluster),
+            order: Vec::new(),
+        };
+        let recorded = improve(&ctx, &experiment(tasks.clone(), asked), &mut runner).unwrap();
+        (recorded, runner.order)
+    };
+
+    let (harness, order) = run(&CLUSTERS[0], asked.clone());
+    assert_eq!(
+        order,
+        [
+            "no-change",
+            "samples-8",
+            "longer-protocol",
+            "sft",
+            "teacher-sft"
+        ]
+    );
+    let labels: Vec<&str> = harness
+        .report
+        .arms
+        .iter()
+        .map(|a| a.label.as_str())
+        .collect();
+    assert_eq!(labels[0], "sft", "the report keeps the order asked");
+    assert_eq!(
+        harness.report.training,
+        TrainingPrecondition::NotNeeded {
+            arm: "longer-protocol".into()
+        }
+    );
+
+    let (knowledge, _) = run(&CLUSTERS[1], asked);
+    assert_eq!(knowledge.report.training, TrainingPrecondition::Permitted);
+    let file = decision_of(&knowledge);
+    assert_eq!(file.chosen.as_deref(), Some("teacher-sft"));
+    assert_eq!(file.run, knowledge.run);
+    assert!(file
+        .measured_without_training
+        .contains(&"longer-protocol".to_string()));
+    let read = ImprovementDecision::parse(&serde_json::to_vec(&file).unwrap()).unwrap();
+    assert!(read.permits_training().is_ok());
+    let refused = decision_of(&harness).permits_training().unwrap_err();
+    assert!(refused.contains("longer-protocol"), "{refused}");
+
+    let only_training: Vec<InterventionSpec> = interventions()
+        .into_iter()
+        .filter(InterventionSpec::trains)
+        .collect();
+    let (untried, _) = run(&CLUSTERS[1], only_training);
+    assert!(
+        matches!(&untried.report.training, TrainingPrecondition::Unmet { reason } if reason.contains("harness or retrieval")),
+        "{:?}",
+        untried.report.training
+    );
+}
+
+/// An embedder whose dimensions are the modules a text names (`tier0`,
+/// `tier1`, ...), each a word of its own.
+struct ModuleWords;
+
+impl Embedder for ModuleWords {
+    fn name(&self) -> String {
+        "module-words".into()
+    }
+
+    fn embed(&self, texts: &[&str]) -> Result<Vec<Vec<f32>>, EmbedError> {
+        Ok(texts
+            .iter()
+            .map(|text| {
+                let words: Vec<&str> = text.split(|c: char| !c.is_ascii_alphanumeric()).collect();
+                let mut vector: Vec<f32> = (0..MODULES)
+                    .map(|n| {
+                        let name = format!("tier{n}");
+                        words.iter().filter(|w| **w == name).count() as f32
+                    })
+                    .collect();
+                vector.push(0.1);
+                vector
+            })
+            .collect())
+    }
+}
+
+/// A manual with one section per module, its repair note among words that
+/// name no module.
+fn manual() -> String {
+    let filler = "The shop keeps its prices in modules, one for each tier of order, and a \
+                  careful reader checks the threshold, the price above it and the price below \
+                  it against the ledger before changing anything at all. ";
+    let mut text = String::from("# Pricing manual\n\n");
+    for n in 0..MODULES {
+        text.push_str(&format!(
+            "## Module tier{n}\n\n{} {}\n\n",
+            repair_note(n),
+            filler.repeat(4)
+        ));
+    }
+    text
+}
+
+#[test]
+fn a_retrieval_arm_shows_each_task_its_own_passages_and_needs_no_training() {
+    let (scratch, ctx) = context("improve-retrieval");
+    let ctx = ctx.with_model(
+        ModelRef::policy_default(),
+        Model::new(Mender::reading_notes(), "scripted/reader-1"),
+    );
+    ctx.set_embedder(std::sync::Arc::new(ModuleWords));
+    let tasks = some_tasks(&ctx, &scratch);
+    let path = scratch.0.join("manual.md");
+    std::fs::write(&path, manual()).unwrap();
+    let source = sources::add(
+        &ctx,
+        &SourceTarget::from_learn_arg(&path.display().to_string()).unwrap(),
+    )
+    .unwrap()
+    .source
+    .id;
+    let interventions = vec![
+        InterventionSpec::NoChange,
+        InterventionSpec::Protocol {
+            label: "more follow-ups".into(),
+            protocol: ProtocolSpec {
+                follow_ups: 4,
+                ..ProtocolSpec::default()
+            },
+        },
+        InterventionSpec::Retrieval {
+            label: "manual".into(),
+            sources: vec![source.to_string()],
+            passages: 1,
+        },
+    ];
+    let mut arms = SolveArms::new(&ctx, CancelToken::new());
+    let recorded = improve(&ctx, &experiment(tasks, interventions), &mut arms).unwrap();
+    let report = &recorded.report;
+    match &report.verdict.decision {
+        Decision::Apply { label, .. } => assert_eq!(label, "manual"),
+        Decision::NoChange { reason } => panic!("nothing was chosen: {reason}"),
+    }
+    // Told nothing, the reader mends nothing; shown the passage retrieval
+    // found for its own task, every task of every family is mended, which a
+    // passage of another module's note would not do.
+    let manual = report
+        .arms
+        .iter()
+        .find(|a| a.label == "manual")
+        .and_then(|a| a.measured.clone())
+        .unwrap();
+    assert!(manual.deltas.len() >= 4, "{manual:?}");
+    assert!(manual.deltas.iter().all(|d| *d > 0.99), "{manual:?}");
+    assert_eq!(
+        report.training,
+        TrainingPrecondition::NotNeeded {
+            arm: "manual".into()
+        }
+    );
 }

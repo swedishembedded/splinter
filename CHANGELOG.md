@@ -12,6 +12,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Added (improvement selection before training)
+- `improve` takes a retrieval arm (`kind = "retrieval"`, `sources`, `passages`): each task is shown the passages retrieval finds for its own instruction (`SolveRequest::passages`, `WorkOptions::passages` in a workspace). The arms that train nothing are measured before any trained candidate, the report says whether training is permitted (`training`: permitted, not needed, not permitted), and `improve --decision FILE` writes it as a `splinter.improvement-decision/1` file (`splinter_core::improvement`).
+
 ### Added (a curation proposal changed in the conversation viewer)
 - The Curation view's menu on a queued proposal offers *Change its dispositions in the conversation*: the trajectory opens in the conversation viewer with the proposal's dispositions as a draft in place of the refinement's; the refinement's disposition commands (`S`, `X`, `D`, `U`) change the draft and write nothing, and `W` writes the change as the person's decision through the verdict's save (`decide`, the review and annotation writers, a curation example of the correction). `splinter_app::state::CurationDraft`.
 

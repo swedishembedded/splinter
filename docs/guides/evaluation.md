@@ -201,12 +201,24 @@ memory; nearest-passage similarity and an authorship embedding are not measured.
 ## Choose how to improve
 
 `splinter improve EXPERIMENT.toml...` measures each intervention an experiment names (more
-samples, another episode protocol, a candidate that a `model.train` stage kept, no change)
-against the incumbent on the same target tasks and chooses the one with the greatest net value:
+samples, another episode protocol, retrieval, a candidate that a `model.train` stage kept, no
+change) against the incumbent on the same target tasks and chooses the one with the greatest net value:
 the one-sided lower confidence bound of the paired gain per family (Student's t over the families, at the
 pricing's `confidence`, 0.95 unless named), times what a success is worth and how often it is used, less its one-time and per-use cost, or no change when none pays. Nothing is
 applied. An intervention whose mechanism is not there yet is reported as not measured.
 `--compare-fixed` shows what applying one intervention to every experiment would have come to.
+
+A retrieval arm (`kind = "retrieval"`, `sources = ["SOURCE-ID", ...]`, `passages = N`) solves with
+the incumbent, each task shown the passages of those stored sources that retrieval finds for its
+own instruction; making the library is its one-time cost. The arms that train nothing are
+measured before any trained candidate, and the report says what the decision means for
+training: **permitted** only when a harness (`protocol`) or retrieval arm was measured and none of
+the arms that train nothing is worth applying, **not needed** when one is (apply it instead), and
+**not permitted** when neither a harness nor a retrieval arm was measured. `--decision FILE`
+writes that for one experiment as a `splinter.improvement-decision/1` file. A recipe's
+`model.train` stage that names it (`improvement: decisions/repair.json`, a repository file pinned
+with the run's inputs) is refused when the recipe resolves unless the file permits training, so a
+capability is trained only after the harness and retrieval were shown not to fix it.
 
 `make qualify/list` shows the qualification matrix and the mandatory ablations
 `scripts/qualify/qualify.py` runs as one recorded command.

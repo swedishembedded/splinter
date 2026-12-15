@@ -185,6 +185,19 @@ Built:
   covers, including one a repository's own operator built from a withdrawn
   session file; the run refuses a `champion:RUN` whose release's dataset does,
   whether served or continued (`splinter-factory/it` `sessions_terms`).
+- **Improvement selection before training (section 12.4).** `improve` has
+  a retrieval arm (`InterventionSpec::Retrieval`, `kind = "retrieval"`):
+  `solving::solve_tasks` takes per-task passages (`SolveRequest::passages`,
+  shown before the instruction, in a workspace through
+  `WorkOptions::passages`), and `SolveArms` gives each task what retrieval
+  over the arm's sources finds for its own instruction, the library's
+  making its one-time cost. The arms that train nothing are measured before
+  any trained candidate, and the report's `training`
+  (`splinter_core::improvement::TrainingPrecondition`) is permitted only when
+  a harness or retrieval arm was measured and the rule over the arms that
+  train nothing changes nothing; `improve --decision FILE` writes it as a
+  `splinter.improvement-decision/1` file (`splinter-pipelines/it`
+  `improve`).
 - **Manual page.** `docs/concepts/customer-data.md`: availability, limits,
   deletion behaviour and the statement that nothing is unlearned.
 
@@ -242,12 +255,10 @@ Decisions taken here:
   store's `Held` walk.
 - A full candidate's release cannot be admitted to the release store, which
   keeps one file per release; it leaves the run by export or publication.
-- Improvement selection before training (SC-2): `improve` measures harness
-  (`protocol`), sample and candidate arms against the incumbent; a retrieval
-  arm needs `solving::solve_tasks` to show each task its own retrieved
-  passages (it takes one system prompt for every task), and recording the
-  decision as a precondition a recipe's `model.train` checks needs a decision
-  file the factory can read, since the controller holds no state root.
+- Improvement selection: no recipe stage reads the decision file yet.
+  `improve` runs in
+  the state root, not as factory stages: one intervention interface and one
+  execution path for both is SC-2 in `engineering-cleanup.md`.
 - A recipe for each bench suite (protected plans on `exam.<suite>` with
   `require_signed: true`) belongs to the recipe repository that holds the
   operators; no suite has a sealed exam or a met criterion yet (bench's

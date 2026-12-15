@@ -13,11 +13,13 @@ use std::fmt::Write as _;
 
 use serde::Serialize;
 use splinter_sdk::improve::{
-    fixed_comparison, improve, parse_experiment, FixedComparison, ImprovementReport, SolveArms,
+    decision_of, fixed_comparison, improve, parse_experiment, FixedComparison, ImprovementReport,
+    SolveArms,
 };
 use splinter_sdk::measure::intervention::Decision;
 use splinter_sdk::runs::Recorded;
 use splinter_sdk::tasks::resolve_set;
+use splinter_sdk::vocabulary::improvement::TrainingPrecondition;
 use splinter_sdk::{Context, Error};
 
 use crate::cli::ImproveArgs;
@@ -71,6 +73,17 @@ impl Report for ImproveOutput {
                     let _ = writeln!(out, "  change nothing: {reason}");
                 }
             }
+            let _ = writeln!(
+                out,
+                "  training: {}",
+                match &report.training {
+                    TrainingPrecondition::Permitted =>
+                        "permitted: no arm that trains nothing is worth applying".to_string(),
+                    TrainingPrecondition::NotNeeded { arm } =>
+                        format!("not needed: apply {arm}, which trains nothing"),
+                    TrainingPrecondition::Unmet { reason } => format!("not permitted: {reason}"),
+                }
+            );
         }
         if let Some(fixed) = &self.fixed {
             let _ = writeln!(out, "choices {:.0}s in all", fixed.selected_net);
@@ -97,6 +110,11 @@ impl Report for ImproveOutput {
 
 /// Runs `improve` over the files named.
 pub fn improve_command(ctx: &Context, format: Format, args: ImproveArgs) -> Result<Exit, Error> {
+    if args.decision.is_some() && args.experiments.len() != 1 {
+        return Err(Error::Refused(
+            "--decision writes the decision of one experiment; name exactly one".into(),
+        ));
+    }
     let mut experiments = Vec::new();
     for file in &args.experiments {
         let text = std::fs::read_to_string(file).map_err(|e| {
@@ -110,6 +128,12 @@ pub fn improve_command(ctx: &Context, format: Format, args: ImproveArgs) -> Resu
         let experiment = parsed.into_experiment(ctx, tasks)?;
         let mut arms = SolveArms::new(ctx, splinter_sdk::agent::CancelToken::new());
         experiments.push(improve(ctx, &experiment, &mut arms)?);
+    }
+    if let (Some(file), [recorded]) = (&args.decision, experiments.as_slice()) {
+        let text = serde_json::to_string_pretty(&decision_of(recorded))
+            .map_err(|e| Error::Refused(format!("the improvement decision: {e}")))?;
+        std::fs::write(file, format!("{text}\n"))
+            .map_err(|e| Error::Refused(format!("cannot write {}: {e}", file.display())))?;
     }
     let fixed = (args.compare_fixed || experiments.len() > 1)
         .then(|| fixed_comparison(&experiments.iter().map(|e| &e.report).collect::<Vec<_>>()));
