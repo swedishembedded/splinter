@@ -166,7 +166,8 @@ Built:
   sessions covered are part of its identity, so a new withdrawal of one of
   them rebuilds the dataset and an unrelated one changes nothing; `model.train`
   refuses a dataset (and a rehearsed one) whose sources or grant a withdrawal
-  covers; the run refuses a `champion:RUN` whose release's dataset does,
+  covers, including one a repository's own operator built from a withdrawn
+  session file; the run refuses a `champion:RUN` whose release's dataset does,
   whether served or continued (`splinter-factory/it` `sessions_terms`).
 - **Manual page.** `docs/concepts/customer-data.md`: availability, limits,
   deletion behaviour and the statement that nothing is unlearned.
@@ -207,9 +208,7 @@ Decisions taken here:
 
 - `dataset.sessions` still takes `withdrawn_grants` and `withdrawn_sessions`
   beside the record its controller is given; removing them is removing a
-  recipe parameter, which needs a decision record first. The `model.train`
-  refusal for a dataset holding withdrawn sessions is reached only by a
-  dataset no withdrawal-aware stage built (an import); no spec reaches it.
+  recipe parameter, which needs a decision record first.
 - `affected` covers the state root's stores. A factory run's own datasets
   and releases are found through `DatasetProduct.sources` (the session files)
   only; the factory's run index does not feed the lineage graph.

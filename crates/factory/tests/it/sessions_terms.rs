@@ -284,3 +284,110 @@ fn a_champion_trained_on_a_withdrawn_session_is_refused() {
         "{why}"
     );
 }
+
+/// A repository's own operator that makes a dataset of the session files it
+/// is given, naming each by the SHA-256 of its bytes: a dataset no
+/// withdrawal-aware stage built.
+const MINER: &str = "schema: splinter.operator/v1
+name: sessions.mine
+revision: 1
+summary: a dataset of session files, made by the repository's own program
+inputs: [{ name: sessions, kind: files, many: false, optional: false }]
+output: { name: dataset, kind: dataset, many: false, optional: false }
+parameters: { type: object, additionalProperties: false }
+reproducibility: deterministic
+command: [./bin/mine.sh]
+code: [bin/mine.sh]
+";
+
+const MINE: &str = r#"#!/bin/sh
+exec python3 - "$2" <<'PY'
+import hashlib, json, os, sys
+request = json.load(open(sys.argv[1]))
+root = request["inputs"]["sessions"][0]
+out = request["out"]
+digests = []
+for top, _, names in sorted(os.walk(root)):
+    for name in sorted(n for n in names if n.endswith(".json")):
+        digests.append("sha256:" + hashlib.sha256(open(os.path.join(top, name), "rb").read()).hexdigest())
+record = {"messages": [{"role": "user", "content": "do it", "train": False},
+                       {"role": "assistant", "content": "done", "train": True}],
+          "tools": [], "metadata": {"group": "a"}}
+open(os.path.join(out, "train.jsonl"), "w").write(json.dumps(record) + "\n")
+empty = "sha256:" + hashlib.sha256(b"").hexdigest()
+for name in ["validation.jsonl", "accepted.jsonl", "excluded.jsonl", "supervision.jsonl"]:
+    open(os.path.join(out, name), "w").close()
+def ref(name):
+    return {"path": name, "digest": empty}
+json.dump({"schema": "splinter.dataset/1", "name": "mined", "objective": "sft",
+           "projection": "mined", "admission": "own-program", "target": "brain:org/student",
+           "sources": digests, "train": ref("train.jsonl"), "validation": ref("validation.jsonl"),
+           "accepted": ref("accepted.jsonl"), "excluded": ref("excluded.jsonl"),
+           "supervision": ref("supervision.jsonl"), "waterfall": [], "exclusions": {},
+           "terms": {"training": "allowed", "commercial_use": "allowed",
+                     "redistribution": "allowed", "name": "own"}},
+          open(os.path.join(out, "dataset.json"), "w"))
+PY
+"#;
+
+#[test]
+fn training_refuses_a_dataset_another_program_built_from_a_withdrawn_session() {
+    use splinter_core::digest::Digest;
+    use splinter_core::withdrawal::{Withdrawal, Withdrawals, Withdrawn};
+    use std::os::unix::fs::PermissionsExt;
+    assert!(
+        splinter_sandbox::landlock::abi_version().is_some(),
+        "an external operator runs in the process sandbox, which needs Landlock"
+    );
+    let repo = repo();
+    repo.write("operators/mine.yaml", MINER);
+    repo.write("bin/mine.sh", MINE);
+    std::fs::set_permissions(
+        repo.root.join("bin/mine.sh"),
+        std::fs::Permissions::from_mode(0o755),
+    )
+    .unwrap();
+    // seed: a recipe states every seed; the fake trainer draws nothing from it.
+    let recipe = "schema: splinter.recipe/v2
+name: mined
+inputs:
+  sessions: { kind: files, path: sessions }
+models:
+  student: \"brain:org/student\"
+stages:
+  - { id: mined, uses: sessions.mine, inputs: { sessions: $inputs.sessions } }
+  - id: tuned
+    uses: model.train
+    inputs: { dataset: $stages.mined.dataset }
+    with: { base: student, method: lora, params: { steps: 2, rank: 4 }, seed: 1 }
+";
+    let session = Digest::sha256_of(&std::fs::read(repo.root.join("sessions/a.json")).unwrap());
+    let withdrawn = |what: Withdrawn| {
+        Withdrawals::new(vec![Withdrawal {
+            withdrawn: what,
+            at: "2026-12-15T10:00:00.000Z".into(),
+            reason: String::new(),
+        }])
+    };
+
+    let unrelated = withdrawn(Withdrawn::Session {
+        sha256: Digest::sha256_of(b"another session"),
+    });
+    let trainer = FakeTrainer::default();
+    let (_, ran) = attempt_knowing(&repo, recipe, Some(&trainer), Some(&unrelated));
+    ran.unwrap();
+    assert_eq!(trainer.trained.lock().unwrap().len(), 1);
+
+    let trainer = FakeTrainer::default();
+    let record = withdrawn(Withdrawn::Session { sha256: session });
+    let (_, refused) = attempt_knowing(&repo, recipe, Some(&trainer), Some(&record));
+    let why = refused.unwrap_err();
+    assert!(
+        why.contains("holds withdrawn data") && why.contains("tuned"),
+        "{why}"
+    );
+    assert!(
+        trainer.trained.lock().unwrap().is_empty(),
+        "nothing was trained"
+    );
+}
