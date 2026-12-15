@@ -15,6 +15,7 @@
 //! promoted release reads as a full model.
 
 use serde_json::Value;
+use splinter_core::digest::Digest;
 use splinter_core::factory::product::{CandidateKind, ModelCandidate};
 use splinter_factory::champion;
 use splinter_factory::promoted::promoted;
@@ -62,6 +63,14 @@ fn a_full_candidate_is_served_by_name_evaluated_and_promoted_with_its_checkpoint
     );
     assert_eq!(candidate.served_as.as_deref(), Some(installed.as_str()));
     assert!(candidate.adapter_artifact().is_none());
+    assert_eq!(
+        candidate.base_manifest_digest,
+        Some(Digest::of(b"the base's manifest"))
+    );
+    assert_eq!(
+        candidate.installed_manifest_digest,
+        Some(Digest::of(b"the installed manifest"))
+    );
     let files: Vec<&str> = candidate
         .checkpoint_artifacts()
         .iter()
@@ -108,4 +117,29 @@ fn a_full_candidate_is_served_by_name_evaluated_and_promoted_with_its_checkpoint
     std::fs::write(checkpoint.join("model.safetensors"), b"changed").unwrap();
     let refused = champion::load(runs.path(), &reference, &registry).unwrap_err();
     assert!(refused.contains("does not match"), "{refused}");
+}
+
+#[test]
+fn a_checkpoint_brain_does_not_serve_is_no_candidate_and_the_run_says_why() {
+    let repo = repo();
+    let recipe = full_recipe();
+    let backend = FakeBackend::with(Outcome::Fail);
+    backend.script("train/001-first", &[Outcome::Pass, Outcome::Pass]);
+    let refusal = "brain serves no model local/candidate-full-8: start it with --checkpoint";
+    let trainer = FakeTrainer {
+        refuses_installed: Some(refusal.into()),
+        ..FakeTrainer::default()
+    };
+    let runs = tempfile::tempdir().unwrap();
+    let dir = runs.path().join("run");
+
+    let failed = run(&resolved(&repo, &recipe), &dir, &backend, &trainer).unwrap_err();
+
+    let text = failed.to_string();
+    assert!(
+        text.contains("installed local/candidate-full-8") && text.contains("did not serve it"),
+        "{text}"
+    );
+    assert!(text.contains(refusal), "brain's own words: {text}");
+    assert!(!dir.join("full-8/candidate.json").exists(), "{text}");
 }

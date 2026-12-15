@@ -73,6 +73,8 @@ pub(super) fn candidate(
         report: model.report,
         served_as: model.served_as,
         installed_as: None,
+        base_manifest_digest: None,
+        installed_manifest_digest: None,
         load_checked: model.load_checked,
     })
 }

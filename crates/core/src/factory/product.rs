@@ -277,6 +277,16 @@ pub struct ModelCandidate {
     /// and for weights the trainer did not install.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub installed_as: Option<String>,
+    /// The checkpoint-manifest digest of the base a full candidate was
+    /// trained from, as the trainer reported it; `None` for an adapter and
+    /// when the trainer did not report it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base_manifest_digest: Option<Digest>,
+    /// The checkpoint-manifest digest of the files the trainer installed as
+    /// `installed_as`; `None` for an adapter and when the trainer did not
+    /// report it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub installed_manifest_digest: Option<Digest>,
     /// The serving check passed: the trainer's server loaded the candidate
     /// and answered.
     pub load_checked: bool,

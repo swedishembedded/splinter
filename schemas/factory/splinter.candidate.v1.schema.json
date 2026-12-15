@@ -15,6 +15,17 @@
       "description": "The base model reference (`brain:Qwen/Qwen3-4B`).",
       "type": "string"
     },
+    "base_manifest_digest": {
+      "description": "The checkpoint-manifest digest of the base a full candidate was\ntrained from, as the trainer reported it; `None` for an adapter and\nwhen the trainer did not report it.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Digest"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "dataset": {
       "description": "The dataset product it was trained on.",
       "$ref": "#/$defs/Digest"
@@ -24,6 +35,17 @@
       "type": [
         "string",
         "null"
+      ]
+    },
+    "installed_manifest_digest": {
+      "description": "The checkpoint-manifest digest of the files the trainer installed as\n`installed_as`; `None` for an adapter and when the trainer did not\nreport it.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Digest"
+        },
+        {
+          "type": "null"
+        }
       ]
     },
     "kind": {

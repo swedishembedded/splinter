@@ -399,20 +399,46 @@ pub(crate) fn produce(
         });
     }
     // The load check: the candidate counts only once the trainer's server lists it.
-    let (kind, served_as, installed_as) = match &trained.model {
+    let (kind, served_as) = match &trained.model {
         TrainedModel::Adapter(adapter) => {
             let committed = adapter.file_name().map(|n| staging.path().join(n));
             let served = trainer
                 .serve(&variant.base, committed.as_deref())
                 .map_err(|e| stage_error(&stage.key, e))?;
-            (CandidateKind::Adapter, served, None)
+            (CandidateKind::Adapter, served)
         }
-        TrainedModel::Checkpoint { installed_as, .. } => {
-            let served = trainer
+        TrainedModel::Checkpoint {
+            installed_as,
+            served,
+            ..
+        } => {
+            // A trainer that says it did not serve the checkpoint is asked
+            // anyway: the load check is what lists the model, and its
+            // refusal is why the candidate is none.
+            let listed = trainer
                 .serve(&installed(&variant.base, installed_as), None)
-                .map_err(|e| stage_error(&stage.key, e))?;
-            (CandidateKind::Full, served, Some(installed_as.clone()))
+                .map_err(|e| match served {
+                    Some(false) => stage_error(
+                        &stage.key,
+                        format!("the trainer installed {installed_as} but did not serve it: {e}"),
+                    ),
+                    _ => stage_error(&stage.key, e),
+                })?;
+            (CandidateKind::Full, listed)
         }
+    };
+    let (installed_as, base_manifest_digest, installed_manifest_digest) = match &trained.model {
+        TrainedModel::Adapter(_) => (None, None, None),
+        TrainedModel::Checkpoint {
+            installed_as,
+            base_manifest_digest,
+            installed_manifest_digest,
+            ..
+        } => (
+            Some(installed_as.clone()),
+            base_manifest_digest.clone(),
+            installed_manifest_digest.clone(),
+        ),
     };
     let candidate = ModelCandidate {
         schema: CANDIDATE_SCHEMA.into(),
@@ -428,6 +454,8 @@ pub(crate) fn produce(
         report: trained.report.clone(),
         served_as: Some(served_as),
         installed_as,
+        base_manifest_digest,
+        installed_manifest_digest,
         load_checked: true,
     };
     write_json(&staging.path().join("report.json"), &trained.report)?;

@@ -13,6 +13,9 @@ use std::sync::Mutex;
 // Shared with the specs that include this file by path.
 #[path = "fake_checkpoint.rs"]
 mod fake_checkpoint;
+#[path = "fake_harbor.rs"]
+mod fake_harbor;
+pub use fake_harbor::{harbor_trial, unfinished_harbor_trial};
 
 use serde_json::json;
 use splinter_core::factory::attempt::{AttemptReport, ATTEMPT_SCHEMA};
@@ -191,32 +194,6 @@ fn copy_tree(from: &Path, to: &Path) {
             std::fs::copy(&path, to.join(entry.file_name())).unwrap();
         }
     }
-}
-
-/// A finished Harbor trial of `task` (its `task.toml` name) under `job`,
-/// carrying a real Sven trial's request log and trajectory, with `reward`.
-pub fn harbor_trial(job: &Path, trial: &str, task: &str, reward: f64) {
-    let dir = job.join(trial);
-    write(&dir.join("config.json"), b"{}");
-    let result = json!({
-        "trial_name": trial, "task_name": task,
-        "agent_info": {"name": "sven", "version": "5.9.2",
-                       "model_info": {"name": "sven-hosted-sft", "provider": "bench"}},
-        "config": {"agent": {"name": "agents.sven:SvenAgent", "model_name": "bench/sven-hosted-sft"}},
-        "agent_execution": {"started_at": "2026-11-22T10:00:00Z", "finished_at": "2026-11-22T10:01:00Z"},
-        "verifier": {"started_at": "2026-11-22T10:01:00Z"},
-        "verifier_result": {"rewards": {"reward": reward}},
-        "exception_info": null,
-    });
-    write(&dir.join("result.json"), result.to_string().as_bytes());
-    for name in ["agent/requests.jsonl", "agent/trajectory.json"] {
-        write(&dir.join(name), &fixture_file(name, None));
-    }
-}
-
-/// A trial Harbor started under `job` and never finished.
-pub fn unfinished_harbor_trial(job: &Path, trial: &str) {
-    write(&job.join(trial).join("config.json"), b"{}");
 }
 
 /// Write the trial directory and report of one attempt.
@@ -587,6 +564,9 @@ pub struct FakeTrainer {
     pub fails_with: Option<String>,
     /// Stand for a trainer whose servers are not on this machine.
     pub away: bool,
+    /// A full candidate's checkpoint is installed but not served: the
+    /// trainer says so, and refuses to serve it in these words (brain's own).
+    pub refuses_installed: Option<String>,
     /// Refuse to measure records, in these words (brain's own, for a
     /// target whose chat template refuses what it is shown).
     pub refuses_to_measure: Option<String>,
@@ -744,7 +724,11 @@ impl Trainer for FakeTrainer {
             return Err(TrainError(why.clone()));
         }
         if request.method == splinter_factory::training::FULL {
-            return Ok(fake_checkpoint::trained(request, records));
+            return Ok(fake_checkpoint::trained(
+                request,
+                records,
+                self.refuses_installed.is_none(),
+            ));
         }
         let adapter = request.out.join("adapter.safetensors");
         std::fs::write(
@@ -784,6 +768,9 @@ impl Trainer for FakeTrainer {
     }
 
     fn serve(&self, base: &ModelRef, adapter: Option<&Path>) -> Result<String, TrainError> {
+        if let (Some(why), true) = (&self.refuses_installed, base.model.starts_with("local/")) {
+            return Err(TrainError(why.clone()));
+        }
         Ok(match adapter {
             Some(file) => {
                 let bytes = std::fs::read(file).map_err(|e| TrainError(e.to_string()))?;

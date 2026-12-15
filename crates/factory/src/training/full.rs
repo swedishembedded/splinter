@@ -171,6 +171,9 @@ pub(super) fn train(
         model: TrainedModel::Checkpoint {
             dir: checkpoint.dir,
             installed_as,
+            served: checkpoint.served,
+            base_manifest_digest: checkpoint.base_manifest_digest,
+            installed_manifest_digest: checkpoint.installed_manifest_digest,
         },
         params: serde_json::to_value(&params).map_err(error)?,
         report,

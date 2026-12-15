@@ -107,6 +107,15 @@ pub enum TrainedModel {
         /// The model-store name it is installed and served under
         /// (`local/<name>`).
         installed_as: String,
+        /// Whether the trainer's server serves it by that name, as it said
+        /// when it installed it; `None` when it did not say.
+        served: Option<bool>,
+        /// The checkpoint-manifest digest of the base it was trained from,
+        /// when the trainer reports it.
+        base_manifest_digest: Option<Digest>,
+        /// The checkpoint-manifest digest of the files installed, when the
+        /// trainer reports it.
+        installed_manifest_digest: Option<Digest>,
     },
 }
 

@@ -603,11 +603,21 @@ fn a_full_variant_is_checked_trained_installed_and_served_by_name() {
     let TrainedModel::Checkpoint {
         dir: installed,
         installed_as,
+        served,
+        base_manifest_digest,
+        installed_manifest_digest,
     } = &trained.model
     else {
         panic!("a full variant is a checkpoint: {:?}", trained.model);
     };
     assert_eq!(installed_as, "local/full-8-0123456789ab");
+    assert_eq!(
+        *served,
+        Some(true),
+        "brain serves what it installed at once"
+    );
+    assert!(base_manifest_digest.is_some() && installed_manifest_digest.is_some());
+    assert_ne!(base_manifest_digest, installed_manifest_digest);
     assert_eq!(installed, &models.join("local/full-8-0123456789ab"));
     assert!(trained.files.iter().all(|f| f.starts_with(installed)));
     assert_eq!(trained.report["regime"], "full");

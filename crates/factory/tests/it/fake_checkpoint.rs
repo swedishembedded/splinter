@@ -11,10 +11,14 @@
 //! candidate.
 
 use serde_json::json;
+use splinter_core::digest::Digest;
 use splinter_factory::training::{TrainRequest, Trained, TrainedModel};
 
 /// The checkpoint `request` trains over `records` records.
-pub fn trained(request: &TrainRequest<'_>, records: usize) -> Trained {
+///
+/// The fake installs it served, under manifest digests of its own, unless
+/// `served` says brain did not serve it.
+pub fn trained(request: &TrainRequest<'_>, records: usize, served: bool) -> Trained {
     let dir = request.out.join("checkpoint");
     std::fs::create_dir_all(&dir).unwrap();
     let (config, weights) = (dir.join("config.json"), dir.join("model.safetensors"));
@@ -29,6 +33,9 @@ pub fn trained(request: &TrainRequest<'_>, records: usize) -> Trained {
         model: TrainedModel::Checkpoint {
             dir,
             installed_as: format!("local/candidate-{}", request.resume_key),
+            served: Some(served),
+            base_manifest_digest: Some(Digest::of(b"the base's manifest")),
+            installed_manifest_digest: Some(Digest::of(b"the installed manifest")),
         },
         params: request.params.clone(),
         report: json!({"regime": "full", "records": records}),
