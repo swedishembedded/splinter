@@ -12,6 +12,10 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Fixed
+
+- The `tlc` that `make deps/tlaplus` installs gives every run a temporary directory of its own. TLC unpacks its standard modules into the shared `/tmp` and parses them from there, so a run that read a module while another model check on the machine wrote it failed to parse.
+
 ## [1.0.1] - 2026-12-16
 
 ### Fixed

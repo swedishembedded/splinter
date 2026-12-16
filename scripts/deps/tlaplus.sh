@@ -47,8 +47,13 @@ install -m 0644 "$dest/dl/tla2tools.jar" "$dest/tla2tools.jar"
 
 cat > "$dest/bin/tlc" <<WRAP
 #!/usr/bin/env bash
-# Runs TLC (tla2tools.jar) on the pinned JRE; arguments are TLC's.
-exec "$dest/jre/bin/java" -XX:+UseParallelGC -cp "$dest/tla2tools.jar" tlc2.TLC "\$@"
+# Runs TLC (tla2tools.jar) on the pinned JRE; arguments are TLC's. TLC
+# unpacks its standard modules into java.io.tmpdir and parses them from
+# there: in a shared /tmp a run reads a module another run is writing and
+# fails to parse, so each run has a directory of its own.
+tmp="\$(mktemp -d)"
+trap 'rm -rf "\$tmp"' EXIT
+"$dest/jre/bin/java" -XX:+UseParallelGC -Djava.io.tmpdir="\$tmp" -cp "$dest/tla2tools.jar" tlc2.TLC "\$@"
 WRAP
 chmod 0755 "$dest/bin/tlc"
 
