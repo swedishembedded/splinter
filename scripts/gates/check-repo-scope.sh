@@ -16,7 +16,7 @@
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)" || exit 1
 
-OUT_OF_SCOPE='\bwhale\b'
+OUT_OF_SCOPE='\b(whale|stasi)\b'
 
 if [ "$#" -gt 0 ]; then
     files=("$@")
