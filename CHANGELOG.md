@@ -12,6 +12,8 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-16
+
 ### Fixed
 - `make check/clippy` works in a checkout that has not built yet: it made no directory for its log under `target/` and failed before clippy ran (a CI runner, a new clone).
 - `make release/patch|minor|major` run the static checks first (`RELEASE_CHECKS`: `check/gates`, `check/fmt`, `check/clippy`) and bump nothing when one fails; a release ran no check before.
